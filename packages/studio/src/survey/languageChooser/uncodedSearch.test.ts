@@ -8,7 +8,7 @@ import { dialectRows } from "@keyboard-studio/glottolog/dialects";
 import { loadLangtags } from "../../lib/langtagsDefaults.ts";
 import { languageResultsFor } from "../resolveTypedLanguage.ts";
 import { loadChooserModifier, type ChooserModifier } from "./chooserSearch.ts";
-import { fold, type ChooserLanguage } from "./dialectSearch.ts";
+import { fold, makeDialectSearcher, searchDialectExact, type ChooserLanguage } from "./dialectSearch.ts";
 import { plainText } from "./LanguageCard.tsx";
 import { proposeScriptForUncoded, proposeUncodedTag } from "./uncodedLanguage.ts";
 
@@ -50,12 +50,30 @@ describe("uncoded languages in the search", () => {
     expect(checked).toBeGreaterThan(0);
   });
 
-  it("SC-011: all no-code languages with countries are listed by name, and each ends in a tag and a script", () => {
+  // SC-011, restructured 2026-11-30 (main-CI timeout, run 46504658308):
+  // the listing check used to call the full chooser pipeline
+  // (`languageResultsFor`) once per row. One such call costs ~1.1 s: five
+  // Fuse passes over EthnoLib's ~8,400 coded languages (~850 ms) plus five
+  // more over the ~14,000 dialect rows (~200 ms) — so 752 rows cost ~820 s
+  // and tripped the 900 s timeout on a slower runner (the same head passed
+  // at 822 s the day before, so this was runner variance on an
+  // intrinsically slow test, not a regression). EthnoLib does not index
+  // uncoded languages, so its passes contribute nothing here: an uncoded
+  // row reaches the results only through the dialect searcher. The
+  // enumeration therefore checks listing at that layer, with one exact-match
+  // Fuse pass per name (~5 ms) — an exact folded-name match is a
+  // word-prefix match, so the merge rule lists the row in the close tier,
+  // which implies the full pipeline lists it. A spread sample still goes
+  // through the full pipeline as the end-to-end anchor. The tag and script
+  // checks are unchanged, and still run for every row.
+  it("SC-011: all no-code languages with countries are listed by name, and each ends in a tag and a script", async () => {
     const rows = dialectRows.filter((r) => r.kind === "uncoded-language" && r.countries.length > 0);
     expect(rows.length).toBe(752);
+    const mod = await loadLangtags();
+    const searcher = makeDialectSearcher(dialectRows, mod.allDialectTagsets);
     const missing: string[] = [];
     for (const r of rows) {
-      const hit = languageResultsFor(r.name, modifier).find((x) => x.uncoded?.glottocode === r.glottocode);
+      const hit = searchDialectExact(searcher, r.name).find((x) => x.uncoded?.glottocode === r.glottocode);
       if (hit === undefined) {
         missing.push(`${r.name} (${r.glottocode})`);
         continue;
@@ -68,5 +86,11 @@ describe("uncoded languages in the search", () => {
       expect(["relatives", "country", "fallback"]).toContain(script.source);
     }
     expect(missing).toEqual([]);
-  }, 900_000);
+    // End-to-end anchor: a spread of rows through the full chooser pipeline,
+    // proving the exact-match listing above is what the chooser actually shows.
+    for (const r of rows.filter((_, i) => i % 75 === 0)) {
+      const hit = languageResultsFor(r.name, modifier).find((x) => x.uncoded?.glottocode === r.glottocode);
+      expect(hit, r.name).toBeDefined();
+    }
+  }, 180_000);
 });
