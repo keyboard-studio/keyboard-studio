@@ -45,11 +45,10 @@ import {
   useWorkingCopyStore,
   bindManifest,
 } from "./stores/workingCopyStore.ts";
-import { useTestingStore } from "./stores/testingStore.ts";
 import { useSurveySessionStore } from "./stores/surveySessionStore.ts";
+import { resetSession } from "./lib/freshSession.ts";
 import {
   deriveProjectKeyFromWorkingCopy,
-  discardActiveDraft,
   installDraftAutosave,
   clearDraft,
   startCloudSync,
@@ -74,11 +73,8 @@ import {
   readPaneSplitPct,
   useViewStateStore,
 } from "./stores/viewStateStore.ts";
-import { useStepWalkStore } from "./stores/stepWalkStore.ts";
-import { useStepNavStore } from "./stores/stepNavStore.ts";
 import { useSurveyAnswerStore } from "./stores/surveyAnswerStore.ts";
 import { useDecisionStore, getDecisionSnapshot, selectTrack } from "./stores/decisionStore.ts";
-import { useCriteriaRecordStore } from "./stores/criteriaRecordStore.ts";
 import { deriveScaffoldSpec, deriveSurveyContext } from "./decisions/identitySelectors.ts";
 import { useProjectSwitchStore } from "./stores/projectSwitchStore.ts";
 import {
@@ -394,7 +390,6 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   const cloudSyncAccessToken = githubToken?.accessToken ?? null;
 
   // Store actions needed by SurveyView (not delegated to StepHost).
-  const sessionReset = useSurveySessionStore((s) => s.reset);
   const setLocalStart = useSurveySessionStore((s) => s.setLocalStart);
 
   // githubTokenRef lets the cloud-draft-sync loop (draftPersistence.ts's
@@ -456,8 +451,8 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // THE CONTRACT NOW: component lifetime is not a session boundary. A
   // traversal reset happens only where the author asked for one, and there are
   // exactly two such places — `handleStartOver()` below (the corner reset
-  // control and the terminal panels' "Start over") and WelcomeScreen's "I'm
-  // new". Both already call `reset()` explicitly; nothing was added to replace
+  // control and the terminal panels' "Start over") and the start screen's
+  // Create-new / welcome's "Continue as guest". Both reset via `resetSession`; nothing was added to replace
   // this deletion, because a second notion of session identity beside those
   // two is the framing that produced the bug.
   //
@@ -606,7 +601,6 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   }, [startKeyboard, setLocalStart]);
 
   // Working-copy store actions needed by SurveyView (not delegated to StepHost).
-  const resetSurvey = useWorkingCopyStore((s) => s.reset);
   const instantiateFromStart = useWorkingCopyStore((s) => s.instantiateFromStart);
   const startVfs = useWorkingCopyStore((s) => s.startVfs);
   const setValidatorFindings = useWorkingCopyStore(
@@ -933,8 +927,8 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
       // keyboard A silently gone from their list. The clear-on-switch is
       // removed, not merely relaxed: there is no longer any sense in which a
       // project switch implies discarding the project being switched away
-      // from. Abandonment stays explicit, via `discardActiveDraft` on the
-      // start-over paths (WelcomeScreen's "start over" and this shell's own
+      // from. Abandonment stays explicit, via `resetSession` on the
+      // start-over paths (the start/welcome screens and this shell's own
       // reset below) — the author's own instruction, not an inference from
       // navigation. See specs/072-my-keyboards/spec.md ("Superseded: spec
       // 034 VR-5").
@@ -1301,51 +1295,16 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // the guard is clear before any re-instantiation can fire (research D-R5).
   // ---------------------------------------------------------------------------
   function handleStartOver() {
-    // Captured BEFORE discardActiveDraft() clears the pointer below — needed
-    // for the server-side clear further down, once the active project's own
-    // local record is gone.
-    const startOverProjectKey = resolveActiveProjectKey();
-    // T024 (spec 034 US3, research D5, G-3): clear the durable draft (and the
-    // active-project pointer) BEFORE resetting the in-memory stores, so the
-    // NEXT boot does not immediately re-rehydrate the just-abandoned session.
-    discardActiveDraft();
+    // The durable draft is discarded BEFORE the stores reset so the NEXT boot
+    // does not re-rehydrate the just-abandoned session. Teardown first: the
+    // autosave only unsubscribes, so it cannot rewrite the draft being dropped.
     autosaveTeardownRef.current?.();
     autosaveTeardownRef.current = null;
 
-    sessionReset();
-    resetSurvey();
+    // Draft discard, every per-project store, and the server-side draft clear:
+    // one shared list (lib/freshSession.ts), so Start over and Create-new agree.
+    resetSession({ accessToken: currentAccessToken() });
     instantiatedForStartIdRef.current = null;
-    // Spec 053: start-over is an explicit "throw it away", and that includes the
-    // decision trail — carrying the abandoned keyboard's decisions into the next
-    // one would attribute them to a keyboard that never made them. The source
-    // baseline goes too, so the first boundary of the new session establishes a
-    // fresh one instead of diffing against the abandoned keyboard's text.
-    useDecisionLogStore.getState().reset();
-    // Spec 057 FR-052: view state clears with the session it belongs to. This
-    // is one of exactly TWO places a reset is legitimate (the other is
-    // WelcomeScreen's "Continue as guest") — the same two the survey-session store's own
-    // reset lives in. Leaving a prior project's collapsed stages, pane splits
-    // and Compare selection behind would make the next keyboard open in a
-    // layout the author never chose for it.
-    useViewStateStore.getState().reset();
-    // Within-step positions belong to the walk being abandoned. Left behind,
-    // the next keyboard's mechanism/touch galleries would open on a character
-    // from the previous project's inventory — a cursor is only meaningful
-    // against the walk that published it (stores/stepWalkStore.ts).
-    useStepWalkStore.getState().reset();
-    // Footer nav buttons belong to the abandoned project's steps (spec 081).
-    useStepNavStore.getState().reset();
-    // Saved answers and within-step positions belong to the abandoned project
-    // (spec 080 FR-033: one of the only two reset sites).
-    useSurveyAnswerStore.getState().reset();
-    // spec 094 FR-015: start-over discards the draft's test builds and reports.
-    useTestingStore.getState().reset();
-    // Spec 088 FR-007: the decision records belong to the abandoned project
-    // too — reset in the same start-over path as the answer store.
-    useDecisionStore.getState().reset();
-    // Spec 084 D5: the criteria attestations and confirmations belong to
-    // the abandoned project too — reset beside the decision records.
-    useCriteriaRecordStore.getState().reset();
     snapshotterRef.current.reset();
     pendingArtifactRef.current = null;
     // F6 fix: re-arm the pre-instantiation pending autosave for the NEXT
@@ -1357,18 +1316,8 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
     // synchronous initial save is a correct no-op (hasMeaningfulProgress() is
     // false immediately after reset).
     autosaveTeardownRef.current = installDraftAutosave(PENDING_PROJECT_KEY);
-    // sessionReset() calls reset() which already clears charactersSubStage to
-    // "prefill" (spec 027 Stage 4 — the store slot is the authoritative owner).
-    // sessionReset() also clears startConfirmed back to false via INITIAL_STATE.
-    // Discard any saved draft — start-over is an explicit "throw it away". The
-    // local record + index row were already removed by discardActiveDraft()
-    // above (captured `startOverProjectKey` before it cleared the pointer);
-    // this is the server-side counterpart.
-    if (startOverProjectKey !== null) {
-      const accessToken = currentAccessToken();
-      if (accessToken !== null)
-        void clearServerDraft(accessToken, startOverProjectKey);
-    }
+    // resetSession() also clears charactersSubStage back to "prefill" and
+    // startConfirmed back to false (the session store's INITIAL_STATE).
     setCloudResume(null);
   }
 
