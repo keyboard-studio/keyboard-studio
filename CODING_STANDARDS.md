@@ -54,6 +54,9 @@ checks that hold them in place, not the reasoning.
   `depcruise:ethnolib-only-in-language-chooser`
 - Code reachable from `/api` imports `@keyboard-studio/*` packages as types only.
   `check:api/bundle-safety.test.ts`
+- The engine's main entry is only a list of `export * from "./<area>/public.js"` lines; each
+  area's `public.ts` names exactly what it makes public, and a new export goes there.
+  `check:packages/engine/src/public-surface.test.ts`
 
 ## TypeScript
 
@@ -74,6 +77,10 @@ checks that hold them in place, not the reasoning.
 ## React and the studio
 
 - Hooks follow the rules of hooks. `eslint:react-hooks/rules-of-hooks`
+- Step ids come from `STEP_IDS` in `steps/stepIds.ts`, which must list the same ids the
+  manifest derives; a list keyed by step is typed from `StepId`, never a new string union, and
+  a step's flags are set on its declaration (ADR 0004).
+  `check:packages/studio/src/steps/manifest.test.ts`
 - A step's Back / Continue / Skip / Done live in the footer, published with
   `usePublishStepNav`, never as buttons in the step body. `eslint:stepNavSelectors`,
   `pnpm:test:step-nav-lint`
