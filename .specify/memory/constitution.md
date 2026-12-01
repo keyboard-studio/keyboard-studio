@@ -15,7 +15,7 @@ No single document wins every conflict. Each topic has one authority:
 | State, storage, and order model | Articles III and IX of this constitution |
 | A feature's behaviour | Its spec under `specs/`; once shipped, its AS-BUILT + the code |
 | Criteria — counts and content | The data: `packages/contracts/data/criteria.json`. Prose MUST match what the data computes; a stated number that disagrees with the data is a bug |
-| Product rulings | The recorded ruling (issue or spec amendment) beats spec text; spec text beats doc prose |
+| Product rulings | An accepted ADR in [`docs/adr/`](../../docs/adr/README.md) beats spec text; spec text beats doc prose. A ruling made in an issue or in a spec's clarifications that binds more than that one feature MUST be recorded as an ADR in the same PR — a ruling left in one spec's folder is invisible to the next spec. An ADR is reversed only by a newer ADR that names it as superseded |
 | Anything else | The newest dated, code-verified statement wins provisionally. The conflict is filed as a bug and closed by amending the losing text — never by appending a correction beside it |
 
 `docs/spec-signoff.md` is a historical record of the June 2026 review of a
@@ -116,7 +116,9 @@ Do not cite GitHub issue numbers inside shipped code or comments — cross-link
 via commit messages and PR bodies. Commit and issue titles follow
 `<prefix>(<area>): <description>` with the locked prefix vocabulary
 (`bug`/`fix`/`feat`/`docs`/`chore`/`maint`/`refactor`/`epic`/`auto`) and the
-area vocabulary in [CLAUDE.md](../../CLAUDE.md).
+area vocabulary in [CLAUDE.md](../../CLAUDE.md). Code-level standards are
+indexed in [CODING_STANDARDS.md](../../CODING_STANDARDS.md): each mechanical
+standard names the check that enforces it, and only judgement calls are prose.
 
 ### IX. No user-facing survey surface outside the decision registry
 No user-facing survey surface may exist outside the decision registry and the
@@ -186,7 +188,12 @@ be marked shipped. Therefore:
 
 1. `/speckit-specify` (+ `/speckit-clarify`) → the feature `spec.md`, citing
    the governing authority (Precedence table) rather than re-deriving scope.
-2. `/speckit-plan` → plan + Constitution Check against Articles I–XI.
+   A clarification answer that binds more than this feature is promoted to an
+   ADR (Precedence: product rulings).
+2. `/speckit-plan` → plan + Constitution Check against Articles I–XI, plus the
+   Decisions & Vocabulary Check: the plan names the ADRs and glossary terms it
+   touches, and a plan that contradicts an accepted ADR stops until a
+   superseding ADR is written or the plan changes.
 3. `/speckit-tasks` → `tasks.md`; `/speckit-taskstoissues` creates the issues.
 4. `/km-lead` dispatches the KM crew against the tasks; `km-archivist`
    reconciles acceptance criteria at PR close.
@@ -219,4 +226,4 @@ existing text MUST edit that text. Append-only amendments — a new paragraph
 that silently reverses an old one while both stand — are the failure this
 version exists to end, and a reviewer MUST reject one on sight.
 
-**Version**: 2.4.0 | **Ratified**: 2026-10-14 | **Last amended**: 2026-11-14 (Art III: live files on Open, spec 111; earlier: 2026-11-03 Art II/III: text-sourced starting point for keyboards opened for update, spec 111; 2026-11-01 Art VII: LDML export in scope, spec 108; compiled LDML desktop package, spec 108 Story 5) | **Supersedes**: 1.4.0 (ratified 2026-06-15, last amended 2026-10-07) 2026-11-01 Art VII: LDML export in scope, spec 108; compiled LDML desktop package, spec 108 Story 5) | **Supersedes**: 1.4.0 (ratified 2026-06-15, last amended 2026-10-07)
+**Version**: 2.5.0 | **Ratified**: 2026-10-14 | **Last amended**: 2026-12-01 (Precedence: product rulings recorded as ADRs; Art VIII: CODING_STANDARDS.md; workflow: Decisions & Vocabulary Check; earlier: 2026-11-14 Art III: live files on Open, spec 111; 2026-11-03 Art II/III: text-sourced starting point for keyboards opened for update, spec 111; 2026-11-01 Art VII: LDML export in scope, spec 108; compiled LDML desktop package, spec 108 Story 5) | **Supersedes**: 1.4.0 (ratified 2026-06-15, last amended 2026-10-07)

@@ -50,8 +50,11 @@ Two things that will bite you:
   (langtags, SLDR, CLDR, Glottolog) and codegens several artifacts — regenerate them, never
   hand-edit. See [docs/tooling.md](docs/tooling.md#prebuild).
 
-`pnpm lint` chains ESLint, `depcruise`, and nine plain-node checkers (crew files, facet records,
-the facet index, adaptation catalogs, both i18n tiers, test antipatterns). Run `pnpm crew-lint`
+`pnpm lint` chains ESLint, `depcruise`, and plain-node checkers (crew files, facet records,
+the facet index, adaptation catalogs, both i18n tiers, test antipatterns, the standards index).
+[CODING_STANDARDS.md](CODING_STANDARDS.md) lists every standard with the check that enforces it
+— **a new lint rule lands with its line there** (`pnpm run standards-lint` fails otherwise).
+Run `pnpm crew-lint`
 after touching any `.claude/**/km-*` file — every drift class it catches has shipped before.
 Full list: [docs/tooling.md](docs/tooling.md#what-pnpm-lint-actually-runs).
 
@@ -80,6 +83,9 @@ validation lives in `engine/src/validator`.
   authority by the constitution's precedence table. Its still-load-bearing sections are cited
   from [docs/architecture.md](docs/architecture.md) and the specs that implement them; the hybrid
   workflow is composed in [docs/workflow-model.md](docs/workflow-model.md).
+- **[docs/adr/](docs/adr/README.md)** — rulings that bind more than one feature. An accepted ADR
+  beats spec text; a ruling that binds beyond its own spec is recorded here in the same PR, and
+  every `/speckit-plan` checks itself against the index (Decisions & Vocabulary Check).
 - **[docs/spec-signoff.md](docs/spec-signoff.md)** — historical review-cycle log and decision
   summary (D1–D9); it governs nothing. Read it to see *why* a spec section reads the way it
   does before proposing changes.
