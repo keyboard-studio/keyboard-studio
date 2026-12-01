@@ -54,7 +54,7 @@ output.
 only if the `.kmn` carries a rule keyed on it. The hex in `T_0300` is a *human*
 cross-check convention — it is never machine-interpreted, and a `T_<HEX>` id is exactly
 as inert as a `T_<MNEMONIC>` one. A custom key with no rule behind it is a **dead key**
-— a defect, not a style.
+(below) — a defect unless its type is blank or spacer.
 
 A custom key is the right choice only where a Unicode key cannot do the job: a
 **combining mark** (which self-outputs before any guard rule can protect it), a
@@ -153,5 +153,12 @@ the primary way an author balances row widths.
 id. Without it the studio both over-credits (a rule whose key exists nowhere) and
 under-credits (a `T_*` key whose rule it cannot see) what a keyboard can type.
 
-**Dead key** — a layout key with no rule behind it. **Orphan rule** — a rule whose key
-is on no reachable layer. Both are defects the join exists to surface.
+**Dead key** — a touch key with no output: a rule that outputs nothing, or an id no rule
+picks up. On a **blank** or **spacer** key that is intended — it is what suppress
+produces. On a key that looks pressable it is a defect: pressing a key that looks live
+and getting nothing is poor touch UI. (On the hardware layout it is the status quo, since
+keycaps can't easily be replaced; the defect is touch-only.) Not Keyman's deadkey
+(`dk()`), and not the *deadkey-styled* key type, which marks a key that *triggers* one.
+
+**Orphan rule** — a rule whose key is on no reachable layer. Dead keys on pressable keys
+and orphan rules are the defects the join exists to surface.
