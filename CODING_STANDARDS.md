@@ -14,7 +14,8 @@ There are two kinds of standard here:
 
 `pnpm run standards-lint` keeps this file and the checks in step: it fails when a reference here
 names a rule or script that doesn't exist, and when a dependency-cruiser rule or a `pnpm lint`
-step isn't listed here. **A new mechanical rule lands with its line in this file.** When a
+step isn't listed here. **A new mechanical rule lands with its line in this file** — a new
+ESLint block too, which the lint can't detect on its own. When a
 reviewer catches the same mistake twice, turn it into a check if it's mechanical, or a judgement
 line here if it isn't.
 
@@ -64,8 +65,7 @@ checks that hold them in place, not the reasoning.
 - Rule shapes are read and built only through the accessors in
   [rule-shape.ts](packages/contracts/src/rule-shape.ts). `eslint:ruleShapeSelectors`
 - No `console.*` in shipped code; diagnostics go through `devLog`. `eslint:no-console`
-- *Judgement:* no `any`, `as` casts or `@ts-ignore` without a comment saying why the type system
-  can't express it.
+- *Judgement:* no `any` or `@ts-ignore` without a comment saying why.
 - *Judgement:* errors are handled at system boundaries (parsing input, network, storage) and
   not swallowed elsewhere. A `catch` that can't say what it is catching is too broad. The
   codec's `parse()` is deliberately never wrapped: a starting point it can't parse fails the

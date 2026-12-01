@@ -15,7 +15,7 @@ No single document wins every conflict. Each topic has one authority:
 | State, storage, and order model | Articles III and IX of this constitution |
 | A feature's behaviour | Its spec under `specs/`; once shipped, its AS-BUILT + the code |
 | Criteria — counts and content | The data: `packages/contracts/data/criteria.json`. Prose MUST match what the data computes; a stated number that disagrees with the data is a bug |
-| Product rulings | An accepted ADR in [`docs/adr/`](../../docs/adr/README.md) beats spec text; spec text beats doc prose. A ruling made in an issue or in a spec's clarifications that binds more than that one feature MUST be recorded as an ADR in the same PR — a ruling left in one spec's folder is invisible to the next spec. An ADR is reversed only by a newer ADR that names it as superseded |
+| Product rulings | A recorded ruling beats spec text; spec text beats doc prose. A ruling local to one feature is recorded in that feature's issue or spec amendment. A ruling that binds more than one feature MUST be recorded as an ADR in [`docs/adr/`](../../docs/adr/README.md) in the same PR — a ruling left in one spec's folder is invisible to the next spec. An ADR is reversed only by a newer ADR that names it as superseded |
 | Anything else | The newest dated, code-verified statement wins provisionally. The conflict is filed as a bug and closed by amending the losing text — never by appending a correction beside it |
 
 `docs/spec-signoff.md` is a historical record of the June 2026 review of a

@@ -1,8 +1,9 @@
 # Architecture decision records
 
 An ADR records a ruling that binds more than one feature: why the code is shaped the way it is,
-so the next spec doesn't undo it by accident. Under the constitution's precedence table an
-accepted ADR beats spec text (Precedence: product rulings), and every `/speckit-plan` checks
+so the next spec doesn't undo it by accident. Under the constitution's precedence table a
+recorded ruling beats spec text, and a ruling that binds beyond one feature is recorded here
+(Precedence: product rulings). Every `/speckit-plan` checks
 itself against this index (the Decisions & Vocabulary Check in
 [plan-template.md](../../.specify/templates/plan-template.md)).
 

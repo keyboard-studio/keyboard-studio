@@ -29,6 +29,8 @@ Owned by `/km-doc`. Update this file whenever a doc is added, archived, or re-sc
 | [`docs/accessibility.md`](accessibility.md) | ADA/WCAG 2.2 AA approach: measurement contract, UI house rules, curated resources | House-rule changes; new a11y tooling; spec 056 cycle closes | live |
 | [`docs/advance-labels.md`](advance-labels.md) | Advance-button label rule (#1900): mid-journey steps say "Continue"; "Finish"/"Done" reserved for the journey-end step; enforced by `advanceLabels.test.ts` | Label-rule changes; journey-end allowlist changes | live |
 | [`docs/working-agreement.md`](working-agreement.md) | Team working agreement | Team process changes | live |
+| [`CODING_STANDARDS.md`](../CODING_STANDARDS.md) + [`utilities/standards-lint/index.js`](../utilities/standards-lint/index.js) | Every coding standard with the check that enforces it; judgement calls in prose. The lint keeps citations and checks in step | New or renamed lint rule / depcruise rule / `pnpm lint` step; a reviewer catching the same mistake twice | live |
+| [`docs/adr/README.md`](adr/README.md) | ADR index (read by the plan template's Decisions & Vocabulary Check), glossaries, when to write an ADR | Any ADR added or superseded | live |
 | [`docs/github_flow.md`](github_flow.md) | Delivery-option progress (Options A/B/C) | Scaffolder, VFS, or output-path work lands | live |
 
 ## Usage / workflow docs
