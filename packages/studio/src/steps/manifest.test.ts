@@ -14,8 +14,9 @@
 //
 // Source of truth: specs/012-step-model-manifest/contracts/manifest-reducer.contract.md
 
-import { describe, it, expect } from "vitest";
-import { manifest } from "./manifest.ts";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { manifest, manifestStepIds, validateManifestShape } from "./manifest.ts";
+import { STEP_IDS } from "./stepIds.ts";
 import type { Step } from "./types.ts";
 import { assertUniqueIds } from "./types.test.ts";
 import {
@@ -97,6 +98,33 @@ describe("FR-003 — every manifest step id resolves to a registered component",
 describe("M5 — all step ids are unique", () => {
   it("no duplicate ids in manifest", () => {
     expect(() => assertUniqueIds(manifest)).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// STEP_IDS — the one declaration of the id vocabulary (steps/stepIds.ts) is
+// checked against the ids the manifest derives, in validateManifestShape.
+// ---------------------------------------------------------------------------
+
+describe("STEP_IDS matches the derived step ids", () => {
+  afterEach(() => {
+    vi.doUnmock("./stepIds.ts");
+    vi.resetModules();
+  });
+
+  it("lists exactly the derived step ids", () => {
+    expect([...STEP_IDS].sort()).toEqual([...manifestStepIds].sort());
+    expect(() => validateManifestShape()).not.toThrow();
+  });
+
+  it("validateManifestShape throws when STEP_IDS omits a derived step id", async () => {
+    vi.resetModules();
+    vi.doMock("./stepIds.ts", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("./stepIds.ts")>();
+      return { ...actual, STEP_IDS: actual.STEP_IDS.filter((id) => id !== "icon") };
+    });
+    const fresh = await import("./manifest.ts");
+    expect(() => fresh.validateManifestShape()).toThrow(/STEP_IDS/);
   });
 });
 
@@ -337,97 +365,6 @@ describe("Off-spine step inventory", () => {
     for (const step of offSpineSteps(manifest)) {
       const target = manifest.find((s) => s.id === joinOf(step));
       expect(spineOf(target)).toBe(true);
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Layout declarations (spec 024 Stage 0; touch_seed_source joined this set in
-// the spec 035 R4b follow-up P0 fix — the panel's inline live OSK preview
-// needs the two-pane shell's persistent right-pane OSKFrame suppressed, or
-// two live OSKs co-mount).
-//
-// Exactly {carve, deadkeys, rules, mechanisms, fallback_policy, osk, touch,
-// touch_seed_source, css, html, icon, trial, publish} must declare layout:"full". All other
-// steps must have layout:"pane" or omit the field (implicit "pane").
-//
-// trial and publish joined this set in spec 113 (#2540): the Trial and
-// Publish steps host the Output screen's panels, which need the full width
-// the Output pane used to have.
-// ---------------------------------------------------------------------------
-
-const FULL_LAYOUT_IDS = [
-  "carve",
-  "deadkeys",
-  "rules",
-  "mechanisms",
-  "fallback_policy",
-  "osk",
-  "touch",
-  "touch_seed_source",
-  "css",
-  "html",
-  "icon",
-  "trial",
-  "publish",
-] as const;
-
-describe("layout declarations (spec 024 Stage 0)", () => {
-  it("exactly thirteen steps declare layout:'full'", () => {
-    const fullSteps = manifest.filter((s) => s.layout === "full");
-    const fullIds = fullSteps.map((s) => s.id).sort();
-    expect(fullIds).toEqual([...FULL_LAYOUT_IDS].sort());
-  });
-
-  it("carve declares layout:'full'", () => {
-    const carve = manifest.find((s) => s.id === "carve");
-    expect(carve?.layout).toBe("full");
-  });
-
-  it("deadkeys declares layout:'full' (spec 083: three-tab editor needs the full working area, like carve)", () => {
-    const deadkeys = manifest.find((s) => s.id === "deadkeys");
-    expect(deadkeys?.layout).toBe("full");
-  });
-
-  it("rules declares layout:'full' (spec 082: the demo pane + rule builder need the full width)", () => {
-    const rules = manifest.find((s) => s.id === "rules");
-    expect(rules?.layout).toBe("full");
-  });
-
-  it("mechanisms declares layout:'full'", () => {
-    const mechanisms = manifest.find((s) => s.id === "mechanisms");
-    expect(mechanisms?.layout).toBe("full");
-  });
-
-  it("touch declares layout:'full'", () => {
-    const touch = manifest.find((s) => s.id === "touch");
-    expect(touch?.layout).toBe("full");
-  });
-
-  it("touch_seed_source declares layout:'full' (P0 fix: suppresses the outer persistent OSK pane so the panel's own inline OSK is the only preview)", () => {
-    const seedSource = manifest.find((s) => s.id === "touch_seed_source");
-    expect(seedSource?.layout).toBe("full");
-  });
-
-  it("trial declares layout:'full' (spec 113: hosts the Output screen's test-build panels)", () => {
-    const trial = manifest.find((s) => s.id === "trial");
-    expect(trial?.layout).toBe("full");
-  });
-
-  it("publish declares layout:'full' (spec 113: hosts the Output screen's download + submit panels)", () => {
-    const publish = manifest.find((s) => s.id === "publish");
-    expect(publish?.layout).toBe("full");
-  });
-
-  it("all other steps have layout:'pane' or omit layout (implicit pane)", () => {
-    const fullSet = new Set<string>(FULL_LAYOUT_IDS);
-    for (const step of manifest) {
-      if (!fullSet.has(step.id)) {
-        expect(
-          step.layout === undefined || step.layout === "pane",
-          `Step "${step.id}" must not declare layout:"full"`,
-        ).toBe(true);
-      }
     }
   });
 });

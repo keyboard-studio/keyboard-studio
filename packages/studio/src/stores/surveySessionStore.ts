@@ -64,6 +64,7 @@ interface LegacyGuardReevaluationItem {
 // — those values are derived from the decision store (T017).
 import { pushBreadcrumb } from "../crash/breadcrumbs.ts";
 import { resolveLegacyStepId } from "../decisions/legacyStepIds.ts";
+import type { ActiveStepId } from "../steps/stepIds.ts";
 
 // ---------------------------------------------------------------------------
 // CharactersSubStage — internal substage for the characters manifest step.
@@ -100,40 +101,11 @@ export type DiscoveryMethod = "manual" | "build-list";
 // ActiveStepId — the set of manifest step ids the runtime advances through,
 // plus terminal states "done" and "unsupported" not present in the manifest.
 //
-// Copied verbatim from StudioShell.tsx:237 (pre-migration). This module now
-// owns the traversal vocabulary (research D-R1).
+// The union is declared once in steps/stepIds.ts (derived from STEP_IDS) and
+// re-exported here for this module's importers.
 // ---------------------------------------------------------------------------
 
-export type ActiveStepId =
-  | "identity"
-  | "layout"
-  | "choose_base"
-  | "attribution"
-  | "project_name"
-  | "open_languages"
-  | "open_missing_letters"
-  | "open_upgrades"
-  | "characters"
-  | "carve"
-  | "deadkeys"
-  | "rules"
-  | "marks"
-  | "punctuation"
-  | "invisibles"
-  | "convenience"
-  | "mechanisms"
-  | "fallback_policy"
-  | "osk"
-  | "touch_seed_source"
-  | "touch"
-  | "css"
-  | "help"
-  | "html"
-  | "icon"
-  | "trial"
-  | "publish"
-  | "done"
-  | "unsupported";
+export type { ActiveStepId };
 
 // ---------------------------------------------------------------------------
 // sanitizeHistory — defensive repair for a `history` stack that violates the

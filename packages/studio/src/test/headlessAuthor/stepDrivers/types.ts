@@ -12,6 +12,7 @@
 import type { KeyboardIR } from "@keyboard-studio/contracts";
 import type { Case } from "../caseTypes.ts";
 import type { RunReportAccumulator } from "../runReport.ts";
+import type { StepId } from "../../../steps/stepIds.ts";
 import type { DecisionRecorder } from "../../../decisions/createDecisionRecorder.ts";
 
 export interface DriverContext {
@@ -34,4 +35,4 @@ export interface DriverContext {
 export type StepDriver = (ctx: DriverContext) => Promise<unknown> | unknown;
 
 /** A driver module's dispatch entries, keyed by the manifest step id it stands in for. */
-export type StepDrivers = Readonly<Record<string, StepDriver>>;
+export type StepDrivers = Readonly<Partial<Record<StepId, StepDriver>>>;

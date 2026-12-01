@@ -26,51 +26,19 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { manifest } from "./manifest.ts";
+import type { StepId } from "./stepIds.ts";
 
 // ---------------------------------------------------------------------------
-// StepId — local literal mirror of the real manifest step ids.
+// StepId — the manifest step ids, declared once in ./stepIds.ts.
 //
-// Mirrors stores/surveySessionStore.ActiveStepId, minus the two terminal
-// states ("done" / "unsupported") that are not manifest steps and so can
-// never carry a phase. Defined locally (not imported) because steps/ -> stores/
-// is a forbidden boundary (see manifest.ts's header comment); steps/advance.ts
-// already establishes this exact "local type mirror, kept in sync by hand"
-// idiom for the same reason. Any manifest step id rename must be reflected
-// here in the same change, or `validatePhaseMap()` throws at module load
-// (the runtime half of this guard) — the type union itself cannot detect a
-// rename made only in registerEditorSteps.ts, since Step.id is a plain
-// `string` there (types.ts StepBase.id), not a literal.
+// A step id rename or addition is made in STEP_IDS; `validatePhaseMap()`
+// throws at module load if PHASES then disagrees (the runtime half of this
+// guard), and validateManifestShape() checks STEP_IDS against the ids the
+// manifest derives. PHASES membership itself stays a separate, deliberate
+// product decision.
 // ---------------------------------------------------------------------------
 
-export type StepId =
-  | "identity"
-  | "layout"
-  | "choose_base"
-  | "attribution"
-  | "project_name"
-  | "open_languages"
-  | "open_missing_letters"
-  | "open_upgrades"
-  | "characters"
-  | "marks"
-  | "punctuation"
-  | "invisibles"
-  | "convenience"
-  | "carve"
-  | "deadkeys"
-  | "rules"
-  | "mechanisms"
-  | "fallback_policy"
-  | "osk"
-  | "touch_seed_source"
-  | "touch"
-  | "css"
-  | "help"
-  | "html"
-  | "icon"
-  | "trial"
-  | "publish"
-  | "package";
+export type { StepId };
 
 // ---------------------------------------------------------------------------
 // PhaseLetter / PhaseDef

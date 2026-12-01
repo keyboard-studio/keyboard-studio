@@ -14,6 +14,7 @@ import type {
 import type { DecisionId, DecisionRendererProps, DecisionSet } from "../decisions/decisionTypes.ts";
 import type { ExtractContext } from "../decisions/extractContext.ts";
 import type { IdentityPatch } from "../stores/identityPatch.ts";
+import type { StepId } from "../steps/stepIds.ts";
 
 /**
  * The two authoring tracks (spec §8 v1.3.0).
@@ -398,7 +399,7 @@ export interface QuestionModule {
    * question modules (their screen id is their `group`). Never affects
    * order.
    */
-  screen?: string;
+  screen?: StepId;
 
   /**
    * Screen-order requirements (spec 091 FR-003, phase-4 revision): decisions
