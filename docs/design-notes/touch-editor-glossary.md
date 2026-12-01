@@ -11,12 +11,12 @@ Governing specs: [spec.md](../../spec.md) §8, §14 Decision 6,
 
 ## The surfaces
 
-**Desktop layout** — the physical keyboard, locked before the touch stage is entered.
-Its key *count* is fixed. Touch is derived from it and never derives back (Decision 6).
+**Hardware layout** — [defined in the keyboard vocabulary](keyboard-vocabulary-glossary.md#rules-and-layouts); locked before
+the touch stage is entered, its key *count* fixed. Touch derives from it, never back (Decision 6).
 
 **Touch layout** — the `.keyman-touch-layout` structure. It has its own geometry, its
-own key count, and its own rows. It is **not** a rendering of the desktop layout, and
-the editor must never size it as though it were.
+own key count, and its own rows. Its *geometry* is **not** a rendering of the hardware
+layout, and the editor must never size it as though it were; its *behaviour* still resolves through the rules.
 
 **Platform** — `phone`, `tablet`, or `desktop` within a touch layout. Each carries its
 own independent set of layers. A keyboard may define one, two, or all three.
@@ -61,13 +61,13 @@ A custom key is the right choice only where a Unicode key cannot do the job: a
 **multi-codepoint string**, or a **case triple**. Reaching for `T_` outside those cases
 is how a keyboard accumulates dead keys.
 
-**Inherited key** — a touch key that kept the `K_*` id it derived from the physical
-layout. Costs no rules at all, and carries the physical key's whole modifier behaviour
+**Inherited key** — a touch key that kept the `K_*` id it derived from the hardware
+layout. Costs no rules at all, and carries the hardware key's whole modifier behaviour
 across the layer family for free. The right answer whenever the touch key's default and
-modifier outputs still match the physical key's.
+modifier outputs still match the hardware key's.
 
 **Auto id** — the id the editor proposes without being asked: *inherited* where the
-physical key's outputs still match, *Unicode* for a plain new output, *custom* only for
+hardware key's outputs still match, *Unicode* for a plain new output, *custom* only for
 the three cases a Unicode key cannot express.
 
 A hand-typed id is meant to be the rare exception. That rarity is an **outcome the rules
