@@ -69,8 +69,9 @@ for (const file of files) {
   const rel = relative(dir, file);
   if (/(^|\/)(package\.json|vitest\.config\.[tj]s|tsconfig[^/]*\.json)$/.test(rel)) {
     entry.full = true;
-  } else if (/(^|\/)index\.tsx?$/.test(rel)) {
-    // Barrel files re-export a whole subtree; `vitest related` resolves
+  } else if (/(^|\/)(index|public)\.tsx?$/.test(rel)) {
+    // Barrel files (index.ts, and an area's public.ts: the engine's curated
+    // per-area surface) re-export a whole subtree; `vitest related` resolves
     // no tests for them (verified on engine/src/index.ts), which would
     // silently run nothing. Fall back to the full suite.
     entry.full = true;

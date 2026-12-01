@@ -1,5 +1,5 @@
 // Browser-bundle-safety invariant for the engine package's public barrel
-// (`src/index.ts`).
+// (`src/index.ts`, which is `export *` lines over each area's `public.ts`).
 //
 // WHY THIS EXISTS (spec 062 regression)
 //
@@ -7,7 +7,7 @@
 // client bundle (Rollup, via Vite). Rollup resolves every module a static
 // `import`/`export ... from` statement reaches — including named-export
 // re-exports nobody actually calls — BEFORE it tree-shakes unused exports
-// away. So a barrel file only needs one stray `export { x } from "./y.js"`
+// away. So a barrel file (index.ts or any area public.ts) only needs one stray `export { x } from "./y.js"`
 // line, where `y.ts` transitively imports a Node builtin, to break the
 // studio build: Rollup fails to resolve that Node-only chain's own
 // unresolvable specifiers (e.g. a vendored module whose import only
@@ -24,7 +24,7 @@
 // barrel. Nothing caught it until the studio's CI `build` step failed.
 //
 // This test walks the same static import graph Rollup would, starting from
-// `index.ts`, and fails if any *value* import (never `import type`, which is
+// `index.ts` (through every area's `public.ts`), and fails if any *value* import (never `import type`, which is
 // erased and always safe) reachable from it is a Node builtin (`node:*`).
 // It only follows this package's own relative imports — bare specifiers
 // (`@keyboard-studio/*`, `zod`, etc.) are registry/workspace dependencies
