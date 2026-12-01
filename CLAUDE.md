@@ -308,7 +308,7 @@ the default branch — rulesets are the current mechanism, and the legacy
 which is misleading; query `repos/{o}/{r}/rulesets` instead:
 
 - **`main: PR + review`** — a pull request is required, so nothing lands on `main` by direct push.
-- **`main: CI + integrity`** — `build` and `km-triage/review` must pass, and `non_fast_forward`
+- **`main: CI + integrity`** — `build` and `muse-triage/review` must pass, and `non_fast_forward`
   plus `deletion` are blocked, so `main` can be neither force-pushed nor deleted.
 
 The branch-and-PR pair is therefore the failsafe: pushing a feature branch cannot endanger `main`.
