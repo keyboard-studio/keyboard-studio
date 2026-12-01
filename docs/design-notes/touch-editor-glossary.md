@@ -53,8 +53,8 @@ output.
 **Custom key** — a `T_*` id. It has **no intrinsic output**: it produces a character
 only if the `.kmn` carries a rule keyed on it. The hex in `T_0300` is a *human*
 cross-check convention — it is never machine-interpreted, and a `T_<HEX>` id is exactly
-as inert as a `T_<MNEMONIC>` one. A custom key with no rule behind it is a **dead key**
-(below) — a defect unless its type is blank or spacer.
+as inert as a `T_<MNEMONIC>` one. A pressable custom key with no rule behind it is a
+**misleading key** (below); a deliberately inert one is a **blank key** or **spacer key**.
 
 A custom key is the right choice only where a Unicode key cannot do the job: a
 **combining mark** (which self-outputs before any guard rule can protect it), a
@@ -138,6 +138,10 @@ enlarges the layer max, shrinking every key proportionally.
 **and** neutralizing its id to a ruleless sentinel, in one operation. Preserves the
 row's geometry so the remaining keys stay in their expected positions across layers.
 
+**Blank key** / **spacer key** — a key of type *blank* or *spacer* (`sp` 9 / 10). Both
+are non-interactive and produce nothing **by design**; that is their UI purpose, and it
+is what suppress produces. Never call them "dead keys".
+
 Delete and suppress serve **opposed goals** — touchable area versus cross-layer
 predictability. Neither is universally correct; the editor proposes from the layer's
 kind and lets the author choose.
@@ -153,12 +157,16 @@ the primary way an author balances row widths.
 id. Without it the studio both over-credits (a rule whose key exists nowhere) and
 under-credits (a `T_*` key whose rule it cannot see) what a keyboard can type.
 
-**Dead key** — a touch key with no output: a rule that outputs nothing, or an id no rule
-picks up. On a **blank** or **spacer** key that is intended — it is what suppress
-produces. On a key that looks pressable it is a defect: pressing a key that looks live
-and getting nothing is poor touch UI. (On the hardware layout it is the status quo, since
-keycaps can't easily be replaced; the defect is touch-only.) Not Keyman's deadkey
-(`dk()`), and not the *deadkey-styled* key type, which marks a key that *triggers* one.
+**Misleading key** — a touch key that looks like it has one effect and has another. The
+common case is a pressable key with no output: a rule that outputs nothing, or an id no
+rule picks up (a producing `T_*` key with no rule types nothing in Keyman). Pressing a key
+that looks live and getting nothing is poor touch UI, so it is an error case — unlike a
+blank or spacer key, which is inert on purpose. (On the hardware layout a key with no
+output is the status quo, since keycaps can't easily be replaced; this is touch-only.)
 
-**Orphan rule** — a rule whose key is on no reachable layer. Dead keys on pressable keys
-and orphan rules are the defects the join exists to surface.
+**Orphan rule** — a rule whose key is on no reachable layer. Misleading keys and orphan
+rules are the defects the join exists to surface.
+
+"Dead key" is not a touch-editor term. In this project it keeps Keyman's and the OS's
+meaning (a key that changes the next keystroke, strategy S-02); see the
+[keyboard vocabulary](keyboard-vocabulary-glossary.md#retired-and-restricted-terms).

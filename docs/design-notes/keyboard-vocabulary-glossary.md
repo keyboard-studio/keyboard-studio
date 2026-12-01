@@ -109,6 +109,7 @@ user-facing terms. The rules are the `.kmn` source and its `KeyboardIR`.
 | "hardware layout" (for the base keyboard) | Retired in that sense. The phrase now has one meaning: your keyboard's **hardware layout** (above). |
 | "desktop layout" | Retired. Say **hardware layout**; "desktop" is a form factor, and a phone with a Bluetooth keyboard uses the hardware layout too. Shipped UI copy still says "desktop layout" until its copy sweep lands. |
 | "layout" (for the `.kmn`, after Keyman Developer's Layout tab) | Say **rules**. "Layout" is kept for key arrangements: the hardware layout and the touch layout. |
+| "dead key" (for a touch key with no output) | Retired in that sense. "Dead key" means only what Keyman and the OS mean: a key that changes the next keystroke (strategy S-02; `dk()` in the rules). An inert key is a **blank key** or **spacer key**; a pressable key with no or the wrong effect is a **misleading key** ([touch editor glossary](touch-editor-glossary.md)). |
 | "base layout" | Retired; it appeared beside "base keyboard" for two different concepts. |
 | "source keyboard" | Retired in UI copy; the copied keyboard / starting point names above apply. |
 | "template" (for a keyboard) | Retired — see **Template** above. |
