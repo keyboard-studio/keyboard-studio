@@ -16,6 +16,7 @@ change.
 |---|---|---|
 | [0001](0001-flow-map-derived-from-one-source.md) | accepted | The Flow Map is projected from the same step definitions the runtime executes; no parallel list of steps or flows feeds the map. |
 | [0002](0002-touch-grid-renders-the-last-key-stretched.md) | accepted | The touch key grid absorbs row slack into the last key, as KeymanWeb does, instead of drawing it as a hatch (reverses spec 063 FR-039). |
+| [0003](0003-rules-hardware-layout-touch-layout.md) | accepted | A keyboard has rules (the `.kmn`, Keyman Developer's "Layout" tab), a hardware layout, and a touch layout; "desktop layout" is retired, and "desktop" names a form factor only. |
 
 Add a row in the same PR that adds an ADR. When an ADR is superseded, change its status here
 to `superseded by NNNN`; don't delete the row.
@@ -33,8 +34,8 @@ them here unless one is being superseded.
 ADRs and plans use these terms; a new or changed term lands in the glossary in the same PR.
 
 - [keyboard-vocabulary-glossary.md](../design-notes/keyboard-vocabulary-glossary.md) — Keyman's
-  keyboard terms (base keyboard, copied keyboard, starting point) and the matching code
-  identifier families.
+  keyboard terms (base keyboard, copied keyboard, starting point; rules, hardware layout,
+  touch layout) and the matching code identifier families.
 - [touch-editor-glossary.md](../design-notes/touch-editor-glossary.md) — the key-level touch
   editor's terms.
 
