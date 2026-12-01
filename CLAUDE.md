@@ -406,3 +406,22 @@ Adopted from [keymanapp/keyman](https://github.com/keymanapp/keyman/issues). For
 
 Keep `bug` and `fix` separate — `bug(...)` issues link to `fix(...)` PRs via `closes #N`. Mixing
 the two blurs the issue/PR relationship.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on keyboard-studio/keyboard-studio via `gh`; external PRs are not a triage surface
+(`/km-triage` owns PR review). See [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Canonical role names, except needs-info is `question`. See
+[docs/agents/triage-labels.md](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Single-context, but no `CONTEXT.md`: the glossary is
+[docs/design-notes/keyboard-vocabulary-glossary.md](docs/design-notes/keyboard-vocabulary-glossary.md)
+and ADRs are read through the [docs/adr/README.md](docs/adr/README.md) index. See
+[docs/agents/domain.md](docs/agents/domain.md).
