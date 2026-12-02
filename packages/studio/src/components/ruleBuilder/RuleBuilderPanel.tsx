@@ -188,12 +188,11 @@ function fmtOutputElement(el: OutputElement): string {
  * One-line KMN-style summary of a rule for the selection list.
  *
  * DISPLAY ONLY — the engine codec's emitRule is authoritative for compiled
- * text. This formatter is deliberately NOT emitRule: it takes no group, so it
- * places the `+` separator in front of the first vkey (emitRule puts it at the
- * start of a using-keys rule's left-hand side) and it prefixes the rule's lhs
- * kind (`match` / `nomatch`) rather than emitting the structural
- * `match > use(...)` form. For rules whose context is only a vkey, or whose
- * `+` is already in the context, the two agree; for `any(x) [K_A]` they differ.
+ * text. This formatter is not a drop-in for it: it takes no group, and for
+ * vkey rules it agrees with emitRule(rule, true), but it differs for a
+ * `match` / `nomatch` rule (`match  > use(g)`, two spaces, vs `match > use(g)`),
+ * for a rule with an empty left-hand side (leading space), and for a layer()
+ * value (single-quoted here, double-quoted by emitRule).
  */
 export function formatRuleSummary(rule: IRRule): string {
   // eslint-disable-next-line no-restricted-syntax -- the summary reproduces the LHS verbatim, including where the codec's `+` separator sits, which the separator-free accessors drop

@@ -17,7 +17,7 @@ export type ModifierLayer = 'base' | 'shift' | 'ralt' | 'ctrl' | 'other';
 
 /**
  * Classify the modifier set of an IRRule into a ModifierLayer bucket.
- * // parallels classifyModifiers() in scaffoldTouchLayout.ts — keep buckets in sync
+ * // parallels touchLayerOfRule() in the engine ir-query area — keep buckets in sync
  *
  * DISPLAY-ONLY classification, deliberately NOT routed through
  * `modifierCombos.ts`'s `canonicalizeCombo` (chirality unification: e.g.
