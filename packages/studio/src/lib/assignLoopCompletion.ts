@@ -29,13 +29,8 @@ import { devLog } from "@keyboard-studio/contracts/dev-log";
 import type { DesktopModifications } from "@keyboard-studio/engine";
 import { repropagate } from "../steps/repropagate.ts";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
-import { buildTouchLayoutJson } from "./buildTouchLayoutJson.ts";
-import { resolveStartTouchJson } from "./resolveStartTouchJson.ts";
+import { deriveTouchEmission } from "./effectiveTouchLayout.ts";
 import { isLiveOpen } from "./openMode.ts";
-import {
-  resolveTouchSeedSource,
-  shouldEmitTouchLayout,
-} from "./touchEmission.ts";
 
 /**
  * R1 — the mechanisms (physical-layout) completion effects, in the
@@ -92,41 +87,6 @@ const EMPTY_DESKTOP_MODIFICATIONS: DesktopModifications = {
 };
 
 /**
- * The R11 emission gate around buildTouchLayoutJson — StudioShell's
- * former ReducerDeps wrapper, moved verbatim (T042): resolve the
- * seed source (Entity-5 default), ask the emission matrix, and on
- * the reseed path never pass the shipped layout through (R10).
- */
-function buildTouchLayoutJsonForStep(
-  startIr: KeyboardIR,
-  assignments: TouchAssignment[],
-  opts: {
-    baseTouchJson?: string;
-    mods: DesktopModifications;
-    seedSource: "import-adapt" | "reseed-from-desktop" | null;
-  },
-): { json: string | null; warnings: string[] } {
-  const seedSource = resolveTouchSeedSource(
-    opts.seedSource,
-    opts.baseTouchJson !== undefined,
-  );
-  const hasRealEdits = assignments.length > 0;
-  if (!shouldEmitTouchLayout(seedSource, opts.mods, hasRealEdits)) {
-    return { json: null, warnings: [] };
-  }
-  return buildTouchLayoutJson(startIr, assignments, {
-    // Reseed discards the shipped layout (R10) — never pass baseTouchJson
-    // through on that path, even though buildTouchLayoutJson's own Case A
-    // branch condition would ignore it anyway.
-    ...(seedSource !== "reseed-from-desktop" && opts.baseTouchJson !== undefined
-      ? { baseTouchJson: opts.baseTouchJson }
-      : {}),
-    mods: opts.mods,
-    seedSource,
-  });
-}
-
-/**
  * R2 — the touch (touch-layout) completion effects, in the reducer
  * hook's exact semantics: no base IR → clear the stored layout;
  * otherwise build (R11-gated) and store the JSON, with build
@@ -166,12 +126,7 @@ export function applyTouchCompletionEffects(
     wc.setTouchLayoutJson(null);
   } else {
     try {
-      const baseTouchJson = resolveStartTouchJson(startVfs);
-      const { json, warnings } = buildTouchLayoutJsonForStep(startIr, assignments, {
-        ...(baseTouchJson !== undefined ? { baseTouchJson } : {}),
-        mods,
-        seedSource,
-      });
+      const { json, warnings } = deriveTouchEmission({ startIr, startVfs, mods, seedSource }, assignments);
       if (warnings.length > 0) {
         devLog.error("[applyStepCompletion:touch] buildTouchLayoutJson warnings:", warnings);
       }

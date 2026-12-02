@@ -1,10 +1,9 @@
 // Parity: the touch layout the live preview shows vs. the touch layout the
 // download projects, from the same working-copy inputs.
 //
-// PREVIEW side = `previewEffectiveTouchLayout` below: a test-local transcript of
-// the non-Open memo chain in TouchGallery (mods -> R11 gate -> buildTouchLayoutJson
-// -> applyTouchKeycapRemovalsToRawJson -> parse / detection-seed fallback ->
-// replayKeyEditOverlay). It calls exactly what those memos call, in their order.
+// PREVIEW side = `effectiveTouchLayout` (lib/effectiveTouchLayout.ts), the query the
+// gallery's non-Open memos are built from: emission (R11 gate, seed case, build)
+// -> method deletions -> parse / seed fallback -> key-edit fold.
 // OUTPUT side = the real `projectWorkingCopyVfs` (steps 0, 1, 1.5, 1.6, 1.7) fed
 // the touch JSON the completion step stores, read back from the VFS.
 //
@@ -19,18 +18,10 @@
 import { describe, it, expect } from "vitest";
 import { createVirtualFS, type KeyboardIR, type TouchAssignment, type TouchLayoutIR } from "@keyboard-studio/contracts";
 import { irGroup, makeTestIR, vkeyRule } from "@keyboard-studio/contracts/fixtures";
-import {
-  applyTouchKeycapRemovalsToLayout,
-  applyTouchKeycapRemovalsToRawJson,
-  parseTouchLayout,
-  replayKeyEditOverlay,
-  type KeyEditOperation,
-} from "@keyboard-studio/engine";
-import { buildTouchLayoutJson, deriveSeedLayout } from "./buildTouchLayoutJson.ts";
+import { parseTouchLayout, type KeyEditOperation } from "@keyboard-studio/engine";
+import { deriveTouchEmission, effectiveTouchLayout, realTouchEdits } from "./effectiveTouchLayout.ts";
 import { deriveDesktopModifications } from "./deriveDesktopModifications.ts";
 import { projectWorkingCopyVfs } from "./projectWorkingCopyVfs.ts";
-import { resolveStartTouchJson } from "./resolveStartTouchJson.ts";
-import { resolveTouchSeedSource, shouldEmitTouchLayout } from "./touchEmission.ts";
 
 const KB = "test_kb";
 const TOUCH_PATH = `source/${KB}.keyman-touch-layout`;
@@ -132,48 +123,25 @@ function inputs(s: Scenario) {
   };
 }
 
-/** Transcript of TouchGallery's non-Open layout memo chain. */
+/** The preview: the effective touch layout query the gallery's memos are built from. */
 function previewEffectiveTouchLayout(s: Scenario): TouchLayoutIR | null {
   const { mods, deletedTouchKeyIds, keyEditOps, assignments } = inputs(s);
-  const vfs = startVfs();
-  // touchLayoutResult: inherited filter, R11 gate, seed case, build, deletions.
-  const applied = assignments.filter((a) => a.mechanisms.some((m) => m.patternId !== "touch_inherited"));
-  const seedSource = resolveTouchSeedSource(s.seedSource, resolveStartTouchJson(vfs) !== undefined);
-  const baseTouchJson = seedSource === "reseed-from-desktop" ? undefined : resolveStartTouchJson(vfs);
-  let json: string | null = null;
-  if (shouldEmitTouchLayout(seedSource, mods, applied.length > 0)) {
-    const built = buildTouchLayoutJson(START_IR, applied, {
-      ...(baseTouchJson !== undefined ? { baseTouchJson } : {}),
-      mods,
-      seedSource,
-    });
-    if (built.json !== null) json = applyTouchKeycapRemovalsToRawJson(built.json, deletedTouchKeyIds).json;
-  }
-  // detectionSeedLayout + layoutForLintAndGate.
-  const seed = applyTouchKeycapRemovalsToLayout(
-    deriveSeedLayout(START_IR, { ...(baseTouchJson !== undefined ? { baseTouchJson } : {}), mods, seedSource }).layout,
+  return effectiveTouchLayout({
+    source: { startIr: START_IR, startVfs: startVfs(), mods, seedSource: s.seedSource },
+    assignments,
     deletedTouchKeyIds,
-  ).layout;
-  const gated = json !== null ? parseTouchLayout(json) : seed;
-  // keyModeOverlayReplay.
-  if (keyEditOps.length === 0) return gated;
-  return replayKeyEditOverlay(gated, { ops: keyEditOps }).layout;
+    keyEditOverlay: { ops: keyEditOps },
+  }).layout;
 }
 
 /** The download: the stored touch JSON (completion step) projected by the real pipeline. */
 function outputEffectiveTouchLayout(s: Scenario): TouchLayoutIR | null {
   const { mods, deletedNodeIds, carveChars, deletedTouchKeyIds, keyEditOps, assignments } = inputs(s);
   const vfs = startVfs();
-  const applied = assignments.filter((a) => a.mechanisms.some((m) => m.patternId !== "touch_inherited"));
-  const seedSource = resolveTouchSeedSource(s.seedSource, resolveStartTouchJson(vfs) !== undefined);
-  const baseTouchJson = seedSource === "reseed-from-desktop" ? undefined : resolveStartTouchJson(vfs);
-  const touchLayoutJson = shouldEmitTouchLayout(seedSource, mods, applied.length > 0)
-    ? buildTouchLayoutJson(START_IR, applied, {
-        ...(baseTouchJson !== undefined ? { baseTouchJson } : {}),
-        mods,
-        seedSource,
-      }).json
-    : null;
+  const touchLayoutJson = deriveTouchEmission(
+    { startIr: START_IR, startVfs: vfs, mods, seedSource: s.seedSource },
+    realTouchEdits(assignments),
+  ).json;
   projectWorkingCopyVfs({
     vfs,
     keyboardId: KB,
