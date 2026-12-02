@@ -110,7 +110,6 @@ import {
   resolveTouchLayerId,
   touchLayerForChar,
   enumerateTouchMethodsForChar,
-  applyTouchKeycapRemovalsToLayout,
   applyTouchAssignmentsToRawJson,
   applyTouchKeycapRemovalsToRawJson,
   collectCompositionMethod,
@@ -142,9 +141,14 @@ import type {
 } from "@keyboard-studio/engine";
 import { summarizeInventory } from "@keyboard-studio/engine/kmAssist";
 import {
-  buildTouchLayoutJson,
-  deriveSeedLayout,
-} from "../../lib/buildTouchLayoutJson.ts";
+  applyTouchDeletionsToEmission,
+  deriveRawTouchSeed,
+  deriveTouchEmission,
+  foldKeyEdits,
+  gateTouchLayout,
+  realTouchEdits,
+  withoutDeletedTouchMethods,
+} from "../../lib/effectiveTouchLayout.ts";
 import {
   appendIdentityChoiceState,
   appendIdentityDecision,
@@ -177,14 +181,11 @@ import {
   formatModifierCombo,
   MODIFIER_TOKEN_LABELS,
 } from "../../lib/modifierTokenLabel.ts";
-import { deriveDesktopModifications } from "../../lib/deriveDesktopModifications.ts";
+import { touchDesktopModifications } from "../../lib/touchStepCompletion.ts";
 import { extractMechanismBaseKey } from "../../lib/extractMechanismBaseKey.ts";
 import { lowercaseFirst } from "../../lib/caseOrder.ts";
 import { subtractMarked } from "../../lib/accountedForGate.ts";
-import {
-  shouldEmitTouchLayout,
-  resolveTouchSeedSource,
-} from "../../lib/touchEmission.ts";
+import { resolveTouchSeedSource } from "../../lib/touchEmission.ts";
 import { useInventoryDiff } from "../../hooks/useInventoryDiff.ts";
 import { useLoanwordSet } from "../../hooks/useLoanwordSet.ts";
 import {
@@ -363,7 +364,6 @@ const selectStyle: CSSProperties = gallerySelectMenuStyle(160);
 // ---------------------------------------------------------------------------
 
 /** The empty/no-op DesktopModifications — the mods memo's fallback when startIr is null. */
-const EMPTY_MODS: DesktopModifications = { removals: [], placements: [] };
 
 /**
  * Stable empty `TouchLayoutIR` — `useKeyEditGuards` (T088) takes a required
@@ -2068,8 +2068,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // matrix below (mods.length > 0 can trigger emission even with zero Phase E
   // edits).
   const mods = useMemo<DesktopModifications>(() => {
-    if (startIr === null) return EMPTY_MODS;
-    return deriveDesktopModifications(
+    return touchDesktopModifications(
       startIr,
       deletedNodeIds,
       deletedItemIds,
@@ -2133,9 +2132,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   const applyOnOpen = useApplyOnOpen();
 
   const touchLayoutResult = useMemo(() => {
-    const appliedEdits = [...charTouch.values()].filter((a) =>
-      a.mechanisms.some((m) => m.patternId !== "touch_inherited"),
-    );
+    const appliedEdits = realTouchEdits(charTouch.values());
     if (startIr === null) return { json: null, warnings: [] };
     // Open without a readable touch file: nothing is derived (the file is created
     // only by the agreed reseed/create change, never emitted at output).
@@ -2159,41 +2156,16 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
         return { json: null, warnings: [] };
       }
     }
-    if (
-      !shouldEmitTouchLayout(resolvedSeedSource, mods, appliedEdits.length > 0)
-    )
-      return { json: null, warnings: [] };
-    // Case B: base ships a touch layout AND the author chose import-adapt →
-    // apply faithfully onto raw JSON copy. Case A (including reseed, which
-    // must NOT receive the shipped layout — R10 discards it): IR-based path.
-    const baseTouchJson =
-      resolvedSeedSource === "reseed-from-desktop"
-        ? undefined
-        : resolveStartTouchJson(startVfs);
-    // `.warnings` (e.g. a genuine "host key not found in any platform's
-    // layer" skip from applyTouchAssignments(ToRawJson)/
-    // applyDesktopModifications) is threaded through — see
-    // `touchApplyWarnings` below, rendered so an "Apply method" click that
-    // the engine could not honour is never a silent no-op. We capture
-    // `built` (not a direct return) because touch method deletions are
-    // applied on top of `.json` before returning; `.warnings` passes through
-    // unchanged.
-    const built = buildTouchLayoutJson(startIr, appliedEdits, {
-      ...(baseTouchJson !== undefined ? { baseTouchJson } : {}),
-      mods,
-      seedSource: resolvedSeedSource,
-    });
-    if (built.json === null) return { json: null, warnings: built.warnings };
-    // Touch method deletions (workingCopyStore.deletedTouchKeyIds) apply on
-    // top of desktop mods + Phase E edits, mirroring projectWorkingCopyVfs's
-    // step order (1.5 carve keycaps, then 1.6 touch deletions) — so the live
-    // vfsTransform/OSK preview never shows a method the author deleted here
-    // in the gallery, not just the final serialized output.
-    return {
-      json: applyTouchKeycapRemovalsToRawJson(built.json, deletedTouchKeyIds)
-        .json,
-      warnings: built.warnings,
-    };
+    // The emission (R11 gate, seed case, build) is the one the completion effect
+    // stores; method deletions are applied on top, as projection step 1.6 does,
+    // so the live preview never shows a method the author deleted here.
+    // `.warnings` (e.g. a host key not found in any platform's layer) is
+    // threaded through — see `touchApplyWarnings` below.
+    const emission = deriveTouchEmission(
+      { startIr, startVfs, mods, seedSource: resolvedSeedSource },
+      appliedEdits,
+    );
+    return applyTouchDeletionsToEmission(emission, deletedTouchKeyIds);
     // touchKey drives re-evaluation when charTouch changes (Map identity is
     // not stable; the key is). baseIr is a stable snapshot post-lockDesktop.
     // baseVfs is stable after instantiation but included for correctness.
@@ -2233,15 +2205,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     if (fileTouchLayout !== null) return fileTouchLayout;
     if (liveOpen || startIr === null) return null;
     try {
-      const baseTouchJson =
-        resolvedSeedSource === "reseed-from-desktop"
-          ? undefined
-          : resolveStartTouchJson(startVfs);
-      return deriveSeedLayout(startIr, {
-        ...(baseTouchJson !== undefined ? { baseTouchJson } : {}),
-        mods,
-        seedSource: resolvedSeedSource,
-      }).layout;
+      return deriveRawTouchSeed({ startIr, startVfs, mods, seedSource: resolvedSeedSource });
     } catch (err) {
       devLog.error(
         "[TouchGallery] rawDetectionSeedLayout derivation failed:",
@@ -2283,10 +2247,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // the gallery, not just at final VirtualFS projection.
   const detectionSeedLayout = useMemo<TouchLayoutIR | null>(() => {
     if (rawDetectionSeedLayout === null) return null;
-    return applyTouchKeycapRemovalsToLayout(
-      rawDetectionSeedLayout,
-      deletedTouchKeyIds,
-    ).layout;
+    return withoutDeletedTouchMethods(rawDetectionSeedLayout, deletedTouchKeyIds);
   }, [rawDetectionSeedLayout, deletedTouchKeyIds]);
 
   // The layout the lint (18.6 touch-coverage guard) and the stage-completion
@@ -2302,18 +2263,9 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // makes touchCoverage/handleContinue see it as uncovered, not just the
   // final serialized VFS.
   const layoutForLintAndGate = useMemo<TouchLayoutIR | null>(() => {
-    if (touchLayoutJson !== null) {
-      try {
-        return parseTouchLayout(touchLayoutJson);
-      } catch (err) {
-        devLog.error(
-          "[TouchGallery] layoutForLintAndGate derivation failed:",
-          err,
-        );
-        return detectionSeedLayout;
-      }
-    }
-    return detectionSeedLayout;
+    return gateTouchLayout(touchLayoutJson, detectionSeedLayout, (err) =>
+      devLog.error("[TouchGallery] layoutForLintAndGate derivation failed:", err),
+    );
   }, [touchLayoutJson, detectionSeedLayout]);
 
   // ---------------------------------------------------------------------------
@@ -2368,16 +2320,8 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     orphaned: readonly KeyEditOperation[];
   }>(() => {
     if (fileTouchLayout !== null) return { layout: fileTouchLayout, orphaned: [] };
-    if (layoutForLintAndGate === null) return { layout: null, orphaned: [] };
-    if (keyEditOverlay.ops.length === 0) {
-      return { layout: layoutForLintAndGate, orphaned: [] };
-    }
     try {
-      const { layout, orphaned } = replayKeyEditOverlay(
-        layoutForLintAndGate,
-        keyEditOverlay,
-      );
-      return { layout, orphaned };
+      return foldKeyEdits(layoutForLintAndGate, keyEditOverlay);
     } catch (err) {
       devLog.error(
         "[TouchGallery] effectiveKeyModeLayout overlay replay failed:",
