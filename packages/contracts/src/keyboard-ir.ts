@@ -705,14 +705,75 @@ export interface KvksIR {
   fontFamily?: string;
   layers: Array<{
     shift: string;
+    /**
+     * Verbatim whitespace before this `<layer>` tag, recorded by the parser only
+     * when it differs from the canonical newline + indent. Round-trip fidelity.
+     */
+    leadingWs?: string;
+    /** Attributes other than `shift`, in source order. Kept for round-trip. */
+    extraAttrs?: Array<[string, string]>;
     keys: Array<{
       vkey: string;
-      /** Display label shown on the on-screen keyboard. */
+      /**
+       * Display label shown on the on-screen keyboard. Whitespace around the
+       * text is not part of the label (see `labelPrefix` / `labelSuffix`).
+       */
       label: string;
-      /** Characters emitted when the key is pressed; absent for label-only keys. */
+      /**
+       * Characters emitted when the key is pressed; absent for label-only keys.
+       * Present-but-empty (`chars=""`) is preserved as the empty string.
+       */
       chars?: string;
+      /** Whitespace before the label text (or before `<bitmap>`), verbatim. */
+      labelPrefix?: string;
+      /** Whitespace after the label text (or after `</bitmap>`), verbatim. */
+      labelSuffix?: string;
+      /**
+       * Base64 payload of a `<bitmap>` child (the key's picture), verbatim
+       * including its line breaks. Such keys carry an empty `label`.
+       */
+      bitmap?: string;
+      /** The key was written as `<key .../>` rather than `<key></key>`. */
+      selfClosing?: true;
+      /** Verbatim whitespace before this `<key>` tag when non-canonical (e.g. a blank line). */
+      leadingWs?: string;
+      /** Attributes other than `vkey` / `chars`, in source order. Kept for round-trip. */
+      extraAttrs?: Array<[string, string]>;
     }>;
   }>;
+  /**
+   * Second and later `<encoding>` elements (a few Developer files carry an
+   * `ansi` block after the `unicode` one). `layers` / `fontFamily` /
+   * `fontSize` above describe the first encoding only.
+   */
+  extraEncodings?: Array<{
+    name: string;
+    fontFamily?: string;
+    fontSize?: string;
+    extraAttrs?: Array<[string, string]>;
+    layers: KvksIR["layers"];
+  }>;
+  /** The source file began with a UTF-8 byte-order mark. */
+  bom?: true;
+  /**
+   * Line terminator of the source file. Absent means the Developer default
+   * (CRLF) when emitting a KvksIR built from scratch.
+   */
+  lineEnding?: "crlf" | "lf";
+  /** The source file did not end with a line terminator. */
+  noFinalNewline?: true;
+  /** The `<encoding name="...">` value; absent means `unicode`. */
+  encodingName?: string;
+  /** The `<encoding fontsize="...">` value, verbatim (Developer writes e.g. "-12"). */
+  fontSize?: string;
+  /** Attributes of `<encoding>` other than name / fontname / fontsize, in source order. */
+  encodingExtraAttrs?: Array<[string, string]>;
+  /** The source had no `<encoding>` element at all (a keyboard with no keys drawn). */
+  noEncoding?: true;
+  /** The source header had no `<flags>` element (Developer writes `<flags/>` when empty). */
+  noFlagsElement?: true;
+  /** Verbatim whitespace before `</header>` when non-canonical. */
+  headerCloseWs?: string;
   usealtgr: boolean;
   /** Include the 102nd (ISO extra) key. Maps to `<key102/>` in the .kvks flags. */
   key102?: boolean;
