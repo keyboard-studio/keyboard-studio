@@ -95,13 +95,18 @@ import {
   type PlacementResolverContext,
   type RemovalProductionContext,
 } from "./touch-mechanism-shared.js";
-import type { RawKey, RawLayer, RawPlatform, RawRow, RawSubKey } from "./touch-layout-wire-format.js";
+import {
+  parseTouchLayoutDocument,
+  serializeTouchLayoutDocument,
+  type RawKey,
+  type RawLayer,
+  type RawPlatform,
+  type RawRow,
+  type RawSubKey,
+  type RawTouchLayout,
+} from "../touch-layout/touchLayoutDocument.js";
 import type { DesktopModifications } from "./applyDesktopModifications.js";
 import { DEFAULT_TOUCH_LAYER, touchLayerForChar } from "./touchLayer.js";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
-
-/** The top-level raw .keyman-touch-layout JSON object. */
-type RawTouchLayout = Record<string, unknown>;
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -135,7 +140,7 @@ export function applyDesktopModificationsToRawJson(
   const warnings: string[] = [];
 
   // Parse a fresh object — we mutate this tree directly.
-  const layout = JSON.parse(rawJson) as RawTouchLayout;
+  const layout = parseTouchLayoutDocument(rawJson);
 
   // Placements run BEFORE removals — same chronological order as the desktop
   // decisions they replay (Phase C precedes Phase D). This matters: if a
@@ -150,7 +155,7 @@ export function applyDesktopModificationsToRawJson(
   // ruled T_ keys by resolver production.
   removeAcrossRawLayout(layout, removalSet, resolverCtx);
 
-  return { json: JSON.stringify(layout, null, TOUCH_LAYOUT_JSON_INDENT), warnings };
+  return { json: serializeTouchLayoutDocument(layout), warnings };
 }
 
 // ---------------------------------------------------------------------------

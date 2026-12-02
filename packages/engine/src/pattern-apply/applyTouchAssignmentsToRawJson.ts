@@ -106,12 +106,14 @@ import type { TouchAssignment } from "@keyboard-studio/contracts";
 import { isSpacerKeyClass } from "@keyboard-studio/contracts";
 import { charToUnicodeKeyId } from "../shared/touch-ids.js";
 import { isTouchSubKeyDuplicate } from "./touch-mechanism-shared.js";
-import type { RawKey, RawPlatform, RawRow } from "./touch-layout-wire-format.js";
+import {
+  parseTouchLayoutDocument,
+  serializeTouchLayoutDocument,
+  type RawKey,
+  type RawPlatform,
+  type RawRow,
+} from "../touch-layout/touchLayoutDocument.js";
 import { DEFAULT_TOUCH_LAYER, resolveTouchLayerId } from "./touchLayer.js";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
-
-/** The top-level raw .keyman-touch-layout JSON object. */
-type RawTouchLayout = Record<string, unknown>;
 
 // ---------------------------------------------------------------------------
 // Public API
@@ -144,7 +146,7 @@ export function applyTouchAssignmentsToRawJson(
   const warnings: string[] = [];
 
   // Parse a fresh object — we mutate this tree directly.
-  const layout = JSON.parse(rawJson) as RawTouchLayout;
+  const layout = parseTouchLayoutDocument(rawJson);
   const platformNames = Object.keys(layout);
 
   // Pre-build a lookup: platformName → layerId → { keyId → RawKey }, across
@@ -301,7 +303,7 @@ export function applyTouchAssignmentsToRawJson(
 
   // Tabulated JSON: matches emitTouchLayout (Case A) — see
   // TOUCH_LAYOUT_JSON_INDENT for why two spaces.
-  return { json: JSON.stringify(layout, null, TOUCH_LAYOUT_JSON_INDENT), warnings };
+  return { json: serializeTouchLayoutDocument(layout), warnings };
 }
 
 // ---------------------------------------------------------------------------
