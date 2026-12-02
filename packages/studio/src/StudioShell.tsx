@@ -38,17 +38,12 @@ import {
   bindManifest,
 } from "./stores/workingCopyStore.ts";
 import { useSurveySessionStore } from "./stores/surveySessionStore.ts";
-import { resetSession } from "./lib/freshSession.ts";
+import { useSessionLifecycle } from "./hooks/useSessionLifecycle.ts";
 import {
-  deriveProjectKeyFromWorkingCopy,
-  installDraftAutosave,
-  clearDraft,
   startCloudSync,
   PENDING_PROJECT_KEY,
   hasMeaningfulProgress,
   resolveActiveProjectKey,
-  setActiveProjectKey,
-  applyRemoteDraft,
   loadDraftMeta,
   restoredDraftSavedAt,
   type DraftMeta,
@@ -268,7 +263,7 @@ function useRoute(): RouteId {
 //   re-captures the artifact into pendingArtifactRef; the commit effect's
 //   doCommit (below) would then run the choose_base side effect
 //   (applyStepCompletion("choose_base", ...)) a second time for the SAME base.
-//   An `instantiatedForStartIdRef` (id-aware, not a plain boolean) prevents
+//   An the commit guard (id-aware, not a plain boolean) prevents
 //   that repeat from running more than once per base id, while still allowing
 //   a confirm for a genuinely DIFFERENT base id later in the same session to
 //   re-run the side effect — see docs/design-notes/switch-base-popup-behavior-log.md
@@ -569,23 +564,14 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   );
 
   // ---------------------------------------------------------------------------
-  // P1 fix (double-instantiation guard) + F1 fix (id-aware re-instantiation).
-  //
-  // For Track 1 (copy), setScaffoldSpec() causes a second compile run whose
-  // onInstantiate re-fires for the SAME base already committed. Originally
-  // gated by a plain boolean ("fire the R3 side effect at most once per
-  // session"), which also — as an unwanted side effect — made it impossible to
-  // ever re-instantiate for a genuinely DIFFERENT base chosen later in the same
-  // session (F1: docs/design-notes/switch-base-popup-behavior-log.md). The gate
-  // is now id-aware: it records WHICH base id doCommit has already committed,
-  // so a second settle for that SAME id (P1) is still a no-op, but a confirm
-  // for a DIFFERENT id (F1, after the synchronous rebase-confirm gate in
-  // StartResolutionAdapter.onConfirm has already run) proceeds and re-runs
-  // doCommit's body. Null before any commit; reset to null on start-over; set
-  // to the restored base's id on résumé (see handleResumeDraft) so a résumé
-  // over an already-instantiated copy does not re-trigger doCommit either.
+  // P1/F1 guards: lifecycle.claimInstantiation(base.id) lets a repeat settle of
+  // the SAME base through but admits a genuinely different one; a restore or
+  // resume pre-claims the restored base. Owned by lib/sessionLifecycle.ts.
   // ---------------------------------------------------------------------------
-  const instantiatedForStartIdRef = useRef<string | null>(null);
+  const lifecycle = useSessionLifecycle(() => {
+    snapshotterRef.current.reset();
+    pendingArtifactRef.current = null;
+  });
 
   // ---------------------------------------------------------------------------
   // Preview-before-commit (choose_base step): the compile pipeline may settle
@@ -594,7 +580,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // artifact here; the actual instantiation (`doCommit`) is deferred until
   // the `base-keyboard` decision is recorded, via the effect that follows
   // `onInstantiate`.
-  // Cleared alongside `instantiatedForStartIdRef` on start-over.
+  // Cleared alongside the commit guard on start-over.
   // ---------------------------------------------------------------------------
   const pendingArtifactRef = useRef<{
     base: StartKeyboard;
@@ -608,131 +594,16 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // once the working copy is instantiated (see onInstantiate below) and torn
   // down on unmount / start-over / a fresh re-instantiation for a new project.
   // ---------------------------------------------------------------------------
-  const autosaveTeardownRef = useRef<(() => void) | null>(null);
 
+  // Boot restore: install the durable-draft autosave under the restored
+  // project's key, or the pending slot before a base is committed (so L1/L2
+  // progress survives a refresh). All of it lives in lib/sessionLifecycle.ts.
   useEffect(() => {
-    return () => {
-      autosaveTeardownRef.current?.();
-      autosaveTeardownRef.current = null;
-    };
-    // Teardown-on-unmount only; the ref itself is stable.
-  }, []);
+    lifecycle.bootRestore();
+  }, [lifecycle]);
 
-  // ---------------------------------------------------------------------------
-  // F6 fix (docs/design-notes/switch-base-popup-behavior-log.md): install the
-  // SAME durable-draft autosave for PRE-instantiation progress — wizard levels
-  // L1 (identity-lite) / L2 (an un-confirmed base preview) — under the
-  // reserved `PENDING_PROJECT_KEY` slot. Before this, the autosave
-  // installer ran only from `doCommit` (i.e. only once a base was CONFIRMED),
-  // so a refresh before that point had nothing for `main.tsx`'s silent
-  // boot-time restore (`draftPersistence.loadDraft`, resolved via THIS
-  // module's own `ks.draft.active` pointer) to find — identity answers and an
-  // in-progress base preview were lost outright.
-  //
-  // Guarded on `autosaveTeardownRef.current === null` so StrictMode's
-  // double-invoked mount effect (no cleanup is returned; the ref itself is the
-  // idempotency guard, mirroring `instantiatedForStartIdRef`'s pattern in this
-  // same file) never installs two overlapping subscriptions. `doCommit`'s
-  // existing teardown-then-reinstall (`autosaveTeardownRef.current?.()`) is
-  // what PROMOTES this pending subscription to the real one the moment the
-  // author actually confirms a base — see doCommit's cleanup of the abandoned
-  // pending record below.
-  //
-  // RESTORING BOOT (spec 057 FR-004/SC-002). When a real project key is
-  // ALREADY derivable at mount, the working copy was instantiated before this
-  // component ever rendered — `main.tsx`'s pre-mount `loadDraft` on a plain
-  // browser refresh, or a route remount of an in-session wizard. This branch
-  // used to `return` here and leave the real-project subscription to
-  // `doCommit`, on the reading that doCommit always re-fires on such a boot.
-  // It does, and that was the defect, in both directions:
-  //
-  //   - Nothing installed the autosave until the compile pipeline re-settled,
-  //     so every store write between mount and that settle went unpersisted.
-  //   - Worse, the re-commit was NOT a no-op. `doCommit` once re-derived
-  //     the instantiation mode from the session's mutable track state,
-  //     which had ADVANCED since the original commit, so an adapt-track
-  //     author re-committed as `adapt-existing` over a working copy
-  //     recorded `new-from-base`, and `resolveInstantiationCase` read
-  //     same-id/different-mode as a genuine base switch and cleared
-  //     `phaseResults` (workingCopyStore.ts) — a refresh silently
-  //     discarded the survey. Specs 089/092 removed that mechanism
-  //     structurally (spec 092 T040/T041): the mode now derives from the
-  //     recorded `authoring-track` decision — the same value that
-  //     produced the restored copy — and the setup gate (FR-004) means
-  //     the first instantiation happens only once that decision exists,
-  //     so a re-commit can no longer re-derive a different mode. The
-  //     pre-seed below stays as the résumé guard regardless: a restore
-  //     should not re-run a commit at all.
-  //
-  // Both follow from re-running a COMMIT to restore a copy that is already
-  // committed. So the restore path now does what the résumé path has always
-  // done (see `handleResumeDraft`): pre-seed `instantiatedForStartIdRef` with
-  // the restored base id, which makes doCommit's own guard early-return, and
-  // install the real-project autosave here directly. A genuine base switch
-  // later is unaffected — a DIFFERENT id still passes the guard (F1).
-  //
-  // Duplicate-"My keyboards"-row defect (StudioShell.resumeRename.test.tsx /
-  // draftPersistence.resumeRename.test.ts): a résumé or a plain reload can
-  // land here with a working copy whose IDENTITY has already changed since
-  // the record on disk was first filed (an author who renamed the project
-  // mid-session, before the NEXT autosave install) — `restoredProjectKey`
-  // below is then the RENAMED key, not the key the record is still filed
-  // under. This is NOT handled by re-deriving more carefully here: it is
-  // handled once, generically, inside `installDraftAutosave` itself (see its
-  // doc comment) — every install compares the project this module already
-  // considered active against the key it's about to install under, and
-  // migrates the stale filing when they differ. This effect does not need
-  // its own copy of that check.
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    if (autosaveTeardownRef.current !== null) return;
-    const restoredProjectKey = deriveProjectKeyFromWorkingCopy(
-      useWorkingCopyStore.getState(),
-    );
-    if (restoredProjectKey !== null) {
-      instantiatedForStartIdRef.current =
-        useWorkingCopyStore.getState().startKeyboard?.id ?? null;
-      autosaveTeardownRef.current = installDraftAutosave(restoredProjectKey);
-      return;
-    }
-    autosaveTeardownRef.current = installDraftAutosave(PENDING_PROJECT_KEY);
-  }, []);
-
-  /**
-   * F6 fix — shared "promote the pending autosave to a real project key"
-   * step. Reads the CURRENT working-copy state via getState() (stable
-   * escape hatch, matching every other imperative read in this component) so
-   * it can be called from both `doCommit` (a genuine base confirm) and
-   * `handleResumeDraft` (a résumé via the OTHER draft engine's banner — see
-   * that handler's own call site below for why it needs this too: résumé
-   * pre-seeds `instantiatedForStartIdRef` specifically so `doCommit` never
-   * fires for the restored base, so nothing else would ever promote the
-   * pending subscription away from `PENDING_PROJECT_KEY` for that
-   * path without this). No-ops when no real project key is derivable yet
-   * (nothing to promote to).
-   *
-   * The explicit pending-cleanup below is now redundant with (but harmless
-   * alongside) `installDraftAutosave`'s own generic key-change migration —
-   * see that function's doc comment. `installDraftAutosave(projectKey)` on
-   * the line above already deletes whatever this module previously
-   * considered the active project's record (the pending slot, here) the
-   * moment `projectKey` differs from it, for the SAME reason doCommit's old
-   * rebase-only migration was generalized rather than duplicated. Left in
-   * place rather than deleted: it makes this function's OWN contract
-   * ("pending is promoted, not orphaned") legible without requiring a reader
-   * to trace into a different module to see why it holds.
-   */
-  const promotePendingAutosave = useCallback(() => {
-    const projectKey = deriveProjectKeyFromWorkingCopy(
-      useWorkingCopyStore.getState(),
-    );
-    if (projectKey === null) return;
-    autosaveTeardownRef.current?.();
-    autosaveTeardownRef.current = installDraftAutosave(projectKey);
-    if (projectKey !== PENDING_PROJECT_KEY) {
-      clearDraft(PENDING_PROJECT_KEY);
-    }
-  }, []);
+  // Promote the pending autosave to the real project key (doCommit, below).
+  const promotePendingAutosave = lifecycle.promote;
 
   // ---------------------------------------------------------------------------
   // US3a: signed-in cloud-draft backup. Runs ALONGSIDE (never instead of) the
@@ -813,7 +684,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // applyStepCompletion("choose_base", ...), which routes Track 2 →
   // instantiateFromExisting, Track 1/default → instantiateFromStartIfConfirmed.
   //
-  // instantiatedForStartIdRef gates this to fire at most once PER BASE ID: a
+  // lifecycle.claimInstantiation gates this to fire at most once PER BASE ID: a
   // second compile settle for the SAME base (setScaffoldSpec's re-compile, or
   // a second confirm click on an unchanged base) is a no-op (P1 fix); a
   // confirm for a DIFFERENT base id proceeds and re-runs the body below (F1
@@ -835,8 +706,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
         removalCapabilities: Map<string, RemovalCapability>;
       },
     ) => {
-      if (instantiatedForStartIdRef.current === base.id) return;
-      instantiatedForStartIdRef.current = base.id;
+      if (!lifecycle.claimInstantiation(base.id)) return;
 
       // Spec 093 T017 (owner ruling (b)): a genuine base switch is RETAIN
       // + RECALCULATE — the decision set is carried over the new base,
@@ -852,7 +722,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
       // session leaves the working copy STILL INSTANTIATED under another
       // project key at the moment of this new commit (start-over resets the
       // stores before the next pick, a résumé pre-seeds
-      // `instantiatedForStartIdRef` so doCommit never fires, and a fresh boot
+      // the commit guard so doCommit never fires, and a fresh boot
       // has nothing instantiated — so this really is rebase-specific). On
       // that path the record under the OLD key belongs to the project the
       // author switched AWAY from (its decisions are retained in the set
@@ -933,7 +803,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
       // store state via getState() (identity.keyboardId falls back to
       // startKeyboard.id — see draftPersistence.ts) so this resolves immediately
       // for both tracks, even before Track 1's Phase A sets a custom keyboardId.
-      // F1 fix: `instantiatedForStartIdRef` above only guards against a REPEAT
+      // F1 fix: the commit guard above only guards against a REPEAT
       // commit for the SAME base id — a genuine base switch (a different id)
       // reaches this point with a real prior autosave subscription still
       // live, so `autosaveTeardownRef.current` is NO LONGER always null here;
@@ -1127,7 +997,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   //     (`pendingArtifactRef`, filled by `onInstantiate` above).
   //
   // "At most once" is now per-base-id, not per-mount: `doCommit` itself
-  // early-returns via `instantiatedForStartIdRef` when the settled artifact's
+  // early-returns via the commit guard when the settled artifact's
   // base id has already been committed (P1's repeat-settle case), but
   // proceeds — and re-instantiates — for a genuinely different confirmed base
   // id (F1). This effect's own job is unchanged: hand `doCommit` whatever
@@ -1252,31 +1122,14 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // ---------------------------------------------------------------------------
   // Start over — reset session store first (clears all traversal slots + history),
   // then reset the working-copy store and local component state.
-  // Ordering: session.reset() before instantiatedForStartIdRef.current = null so
+  // Ordering: session.reset() before lifecycle.claimInstantiation.current = null so
   // the guard is clear before any re-instantiation can fire (research D-R5).
   // ---------------------------------------------------------------------------
   function handleStartOver() {
     // The durable draft is discarded BEFORE the stores reset so the NEXT boot
     // does not re-rehydrate the just-abandoned session. Teardown first: the
     // autosave only unsubscribes, so it cannot rewrite the draft being dropped.
-    autosaveTeardownRef.current?.();
-    autosaveTeardownRef.current = null;
-
-    // Draft discard, every per-project store, and the server-side draft clear:
-    // one shared list (lib/freshSession.ts), so Start over and Create-new agree.
-    resetSession({ accessToken: currentAccessToken() });
-    instantiatedForStartIdRef.current = null;
-    snapshotterRef.current.reset();
-    pendingArtifactRef.current = null;
-    // F6 fix: re-arm the pre-instantiation pending autosave for the NEXT
-    // attempt in this SAME mount. The mount-time effect that installs it only
-    // ever runs once (empty deps — see its own comment), so a start-over
-    // without this would leave the second attempt's L1/L2 progress
-    // unpersisted until doCommit's own install fires again at that attempt's
-    // base-confirm. Installed against the freshly-reset stores above, so its
-    // synchronous initial save is a correct no-op (hasMeaningfulProgress() is
-    // false immediately after reset).
-    autosaveTeardownRef.current = installDraftAutosave(PENDING_PROJECT_KEY);
+    lifecycle.startOver({ accessToken: currentAccessToken() });
     // resetSession() also clears charactersSubStage back to "prefill" and
     // startConfirmed back to false (the session store's INITIAL_STATE).
     setCloudResume(null);
@@ -1314,7 +1167,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // back from the just-patched workingCopyStore rather than hardcoding
   // `true`, so a LATER genuine switch to a DIFFERENT base (in the same
   // session, after resume) still re-instantiates normally (F1 fix — see
-  // instantiatedForStartIdRef).
+  // lifecycle.claimInstantiation).
   // Discard: drop the server-side draft and continue fresh.
   // ---------------------------------------------------------------------------
   function handleResumeDraft() {
@@ -1329,17 +1182,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
     // the active-project pointer.
     const draftId = resolveActiveProjectKey() ?? PENDING_PROJECT_KEY;
     void loadServerDraftContent(accessToken, draftId).then((draft) => {
-      if (draft !== null && applyRemoteDraft(draft)) {
-        instantiatedForStartIdRef.current =
-          useWorkingCopyStore.getState().startKeyboard?.id ?? null;
-        setActiveProjectKey(draftId);
-        // F6 fix: promote the pending durable-draft autosave to this
-        // now-restored real project — instantiatedForStartIdRef above is set
-        // specifically so doCommit never fires for this base, so nothing else
-        // would ever perform this promotion for a résumé via this banner
-        // otherwise.
-        promotePendingAutosave();
-      }
+      lifecycle.adoptRemoteDraft(draftId, draft);
       setCloudResume(null);
     });
   }
@@ -1457,7 +1300,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   //
   // The host handles done/unsupported terminals and the unknown-id error panel.
   // SurveyView retains: resizable panes, OSK right pane, validator, oskMode,
-  // pattern-map effect, instantiatedForStartIdRef, onInstantiate (FR-009).
+  // pattern-map effect, lifecycle.claimInstantiation, onInstantiate (FR-009).
   // ---------------------------------------------------------------------------
 
   const stepHost = (
