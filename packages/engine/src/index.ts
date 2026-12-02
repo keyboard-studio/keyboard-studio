@@ -16,6 +16,7 @@ export * from "./facet-transform/public.js";
 export * from "./facets/public.js";
 export * from "./icon/public.js";
 export * from "./inventory/public.js";
+export * from "./ir-query/public.js";
 export * from "./kmn-diff/public.js";
 export * from "./layout-attribution/public.js";
 export * from "./layout-chart/public.js";
