@@ -26,7 +26,7 @@
  *   </visualkeyboard>
  */
 
-import type { KvksIR, IRNodeRef } from "@keyboard-studio/contracts";
+import type { KvksIR, IRNodeRef, KvksTrivia, KvksLayerTrivia, KvksKeyTrivia } from "@keyboard-studio/contracts";
 import { NodeIdMinter } from "../shared/node-ids.js";
 
 /** Unescape the five standard XML entities. */
@@ -92,6 +92,10 @@ function splitAttrs(
     else extra.push([k, v]);
   }
   return { known: map, extra };
+}
+
+function hasKeys(o: object): boolean {
+  return Object.keys(o).length > 0;
 }
 
 type Layer = KvksIR["layers"][number];
@@ -194,8 +198,10 @@ export function parseKvks(input: string): KvksIR {
       case "layer": {
         const a = splitAttrs(t.attrs, ["shift"]);
         curLayer = { shift: a.known.get("shift") ?? "", keys: [] };
-        if (t.pre !== canon(2)) curLayer.leadingWs = t.pre;
-        if (a.extra.length > 0) curLayer.extraAttrs = a.extra;
+        const lt: KvksLayerTrivia = {};
+        if (t.pre !== canon(2)) lt.leadingWs = t.pre;
+        if (a.extra.length > 0) lt.extraAttrs = a.extra;
+        if (hasKeys(lt)) curLayer.trivia = lt;
         target.push(curLayer);
         break;
       }
@@ -247,11 +253,13 @@ export function parseKvks(input: string): KvksIR {
           key.bitmap = bitmap;
         }
         if (chars !== undefined) key.chars = chars;
-        if (prefix) key.labelPrefix = prefix;
-        if (suffix) key.labelSuffix = suffix;
-        if (t.selfClose) key.selfClosing = true;
-        if (t.pre !== canon(3)) key.leadingWs = t.pre;
-        if (a.extra.length > 0) key.extraAttrs = a.extra;
+        const kt: KvksKeyTrivia = {};
+        if (prefix) kt.labelPrefix = prefix;
+        if (suffix) kt.labelSuffix = suffix;
+        if (t.selfClose) kt.selfClosing = true;
+        if (t.pre !== canon(3)) kt.leadingWs = t.pre;
+        if (a.extra.length > 0) kt.extraAttrs = a.extra;
+        if (hasKeys(kt)) key.trivia = kt;
 
         curLayer.keys.push(key);
         if (primary) {
@@ -272,17 +280,19 @@ export function parseKvks(input: string): KvksIR {
   if (fontFamily) result.fontFamily = fontFamily;
   if (key102) result.key102 = true;
   if (displayUnderlying) result.displayUnderlying = true;
-  if (bom) result.bom = true;
   // LF and name="unicode" are the emitter's defaults, so they stay implicit:
   // a KvksIR built from scratch then round-trips through parse unchanged.
-  if (eolMatch && eol === "\r\n") result.lineEnding = "crlf";
-  if (tail === "") result.noFinalNewline = true;
-  if (!encodingSeen) result.noEncoding = true;
   if (encodingName !== undefined && encodingName !== "unicode") result.encodingName = encodingName;
   if (fontSize !== undefined) result.fontSize = fontSize;
-  if (encodingExtra.length > 0) result.encodingExtraAttrs = encodingExtra;
-  if (!flagsSeen) result.noFlagsElement = true;
-  if (headerCloseWs !== undefined) result.headerCloseWs = headerCloseWs;
+  const trivia: KvksTrivia = {};
+  if (bom) trivia.bom = true;
+  if (eolMatch && eol === "\r\n") trivia.lineEnding = "crlf";
+  if (tail === "") trivia.noFinalNewline = true;
+  if (!encodingSeen) trivia.noEncoding = true;
+  if (encodingExtra.length > 0) trivia.encodingExtraAttrs = encodingExtra;
+  if (!flagsSeen) trivia.noFlagsElement = true;
+  if (headerCloseWs !== undefined) trivia.headerCloseWs = headerCloseWs;
+  if (hasKeys(trivia)) result.trivia = trivia;
   return result;
 }
 

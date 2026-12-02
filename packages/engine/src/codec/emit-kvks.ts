@@ -59,10 +59,11 @@ function attrs(pairs: ReadonlyArray<readonly [string, string]> | undefined): str
  * @param ir  The parsed visual keyboard to serialize.
  */
 export function emitKvks(ir: KvksIR): string {
-  const eol = ir.lineEnding === "crlf" ? "\r\n" : "\n";
+  const tr = ir.trivia;
+  const eol = tr?.lineEnding === "crlf" ? "\r\n" : "\n";
   const at = (depth: number): string => eol + "  ".repeat(depth);
 
-  let out = ir.bom ? "﻿" : "";
+  let out = tr?.bom ? "﻿" : "";
   out += '<?xml version="1.0" encoding="utf-8"?>' + eol + "<visualkeyboard>";
   out += at(1) + "<header>";
 
@@ -77,11 +78,11 @@ export function emitKvks(ir: KvksIR): string {
     out += at(2) + "<flags>";
     for (const f of flags) out += at(3) + `<${f}/>`;
     out += at(2) + "</flags>";
-  } else if (!ir.noFlagsElement) {
+  } else if (!tr?.noFlagsElement) {
     out += at(2) + "<flags/>";
   }
 
-  out += (ir.headerCloseWs ?? at(1)) + "</header>";
+  out += (tr?.headerCloseWs ?? at(1)) + "</header>";
 
   const encoding = (
     name: string,
@@ -94,20 +95,25 @@ export function emitKvks(ir: KvksIR): string {
     const sizeAttr = fontSize !== undefined ? ` fontsize="${escapeAttr(fontSize)}"` : "";
     let s = at(1) + `<encoding name="${escapeAttr(name)}"${fontAttr}${sizeAttr}${attrs(extraAttrs)}>`;
     for (const layer of layers) {
-      s += (layer.leadingWs ?? at(2)) + `<layer shift="${escapeAttr(layer.shift)}"${attrs(layer.extraAttrs)}>`;
+      s += (layer.trivia?.leadingWs ?? at(2)) + `<layer shift="${escapeAttr(layer.shift)}"${attrs(layer.trivia?.extraAttrs)}>`;
+      // A key with no recorded whitespace (hand-built, or added to the layer)
+      // takes the layer's own convention: the indent the siblings use.
+      const sibling = layer.keys.find((k) => k.trivia?.leadingWs !== undefined)?.trivia?.leadingWs;
+      const keyLead = sibling === undefined ? at(3) : eol + sibling.slice(sibling.lastIndexOf("\n") + 1);
       for (const key of layer.keys) {
-        s += key.leadingWs ?? at(3);
+        const kt = key.trivia;
+        s += kt?.leadingWs ?? keyLead;
         const head = `<key vkey="${escapeAttr(key.vkey)}"` +
           (key.chars !== undefined ? ` chars="${escapeAttr(key.chars)}"` : "") +
-          attrs(key.extraAttrs);
-        if (key.selfClosing && key.label === "" && key.bitmap === undefined && !key.labelPrefix) {
+          attrs(kt?.extraAttrs);
+        if (kt?.selfClosing && key.label === "" && key.bitmap === undefined && !kt.labelPrefix) {
           s += head + "/>";
         } else if (key.bitmap !== undefined) {
-          s += head + ">" + (key.labelPrefix ?? at(4)) + `<bitmap>${key.bitmap}</bitmap>` +
-            (key.labelSuffix ?? at(3)) + "</key>";
+          s += head + ">" + (kt?.labelPrefix ?? at(4)) + `<bitmap>${key.bitmap}</bitmap>` +
+            (kt?.labelSuffix ?? at(3)) + "</key>";
         } else {
-          s += head + ">" + (key.labelPrefix ?? "") + escapeText(key.label) +
-            (key.labelSuffix ?? "") + "</key>";
+          s += head + ">" + (kt?.labelPrefix ?? "") + escapeText(key.label) +
+            (kt?.labelSuffix ?? "") + "</key>";
         }
       }
       s += at(2) + "</layer>";
@@ -115,14 +121,14 @@ export function emitKvks(ir: KvksIR): string {
     return s + at(1) + "</encoding>";
   };
 
-  if (!ir.noEncoding || ir.layers.length > 0) {
-    out += encoding(ir.encodingName ?? "unicode", ir.fontFamily, ir.fontSize, ir.encodingExtraAttrs, ir.layers);
+  if (!tr?.noEncoding || ir.layers.length > 0) {
+    out += encoding(ir.encodingName ?? "unicode", ir.fontFamily, ir.fontSize, tr?.encodingExtraAttrs, ir.layers);
   }
   for (const e of ir.extraEncodings ?? []) {
     out += encoding(e.name, e.fontFamily, e.fontSize, e.extraAttrs, e.layers);
   }
 
   out += eol + "</visualkeyboard>";
-  if (!ir.noFinalNewline) out += eol;
+  if (!tr?.noFinalNewline) out += eol;
   return out;
 }

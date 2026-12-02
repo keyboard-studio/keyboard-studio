@@ -61,9 +61,9 @@ describe("kvks fidelity: committed fixtures", () => {
     expect(dev.layers[2]?.keys.map((k) => k.label)).toEqual(["&", "<", ">", "\"'"]);
     expect(dev.layers.flatMap((l) => l.keys).every((k) => k.chars === undefined)).toBe(true);
 
-    expect(parseKvks(fx("bom.kvks")).bom).toBe(true);
-    expect(parseKvks(fx("developer-altgr.kvks")).lineEnding).toBe("crlf");
-    expect(parseKvks(fx("lf.kvks")).lineEnding).toBeUndefined();
+    expect(parseKvks(fx("bom.kvks")).trivia?.bom).toBe(true);
+    expect(parseKvks(fx("developer-altgr.kvks")).trivia?.lineEnding).toBe("crlf");
+    expect(parseKvks(fx("lf.kvks")).trivia?.lineEnding).toBeUndefined();
 
     const bmp = parseKvks(fx("bitmap.kvks")).layers[0]?.keys[1];
     expect(bmp?.vkey).toBe("K_COMMA");
@@ -72,15 +72,15 @@ describe("kvks fidelity: committed fixtures", () => {
 
     const hand = parseKvks(fx("hand-edited.kvks"));
     expect(hand.kbdname).toBe("");
-    expect(hand.layers[0]?.keys[1]?.leadingWs).toBe("\r\n\r\n      ");
-    expect(hand.layers[0]?.keys[1]).toMatchObject({ label: "@", labelPrefix: " ", labelSuffix: " " });
+    expect(hand.layers[0]?.keys[1]?.trivia?.leadingWs).toBe("\r\n\r\n      ");
+    expect(hand.layers[0]?.keys[1]).toMatchObject({ label: "@", trivia: { labelPrefix: " ", labelSuffix: " " } });
 
     const two = parseKvks(fx("two-encodings.kvks"));
-    expect(two.noFinalNewline).toBe(true);
+    expect(two.trivia?.noFinalNewline).toBe(true);
     expect(two.extraEncodings?.[0]).toMatchObject({ name: "ansi" });
     expect(two.layers).toHaveLength(1);
 
-    expect(parseKvks(fx("no-encoding.kvks")).noEncoding).toBe(true);
+    expect(parseKvks(fx("no-encoding.kvks")).trivia?.noEncoding).toBe(true);
   });
 
   it("a chars attribute is kept, including an empty one", () => {
@@ -110,7 +110,7 @@ describe("kvks fidelity: committed fixtures", () => {
       '    <flags/>\n  </header>\n  <encoding name="unicode">\n    <layer shift="">\n' +
       '      <key vkey="K_A">a</key>\n    </layer>\n  </encoding>\n</visualkeyboard>\n';
     expect(out).toBe(lf);
-    const crlf = emitKvks({ ...parseKvks(lf), lineEnding: "crlf" });
+    const crlf = emitKvks({ ...parseKvks(lf), trivia: { lineEnding: "crlf" } });
     expect(crlf).toBe(lf.replace(/\n/g, "\r\n"));
   });
 });
