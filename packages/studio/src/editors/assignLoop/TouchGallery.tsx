@@ -141,10 +141,7 @@ import type {
 } from "@keyboard-studio/engine";
 import { summarizeInventory } from "@keyboard-studio/engine/kmAssist";
 import {
-  applyTouchDeletionsToEmission,
-  deriveRawTouchSeed,
-  deriveTouchEmission,
-  foldKeyEdits,
+  effectiveTouchLayout,
   gateTouchLayout,
   realTouchEdits,
   withoutDeletedTouchMethods,
@@ -2131,6 +2128,25 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   const openNoTouch = liveOpen && startVfs !== null && !openTouch && !openTouchUnreadable;
   const applyOnOpen = useApplyOnOpen();
 
+  // The ONE derivation of the Copy-mode touch layout (lib/effectiveTouchLayout):
+  // emission (R11 gate, seed case), method deletions, seed fallback and the
+  // key-edit fold, in projection order. Everything below that reads "the layout"
+  // reads this. Open mode never derives one: the file IS the layout there.
+  const effective = useMemo(() => {
+    if (startIr === null || liveOpen) return null;
+    return effectiveTouchLayout({
+      source: { startIr, startVfs, mods, seedSource: resolvedSeedSource },
+      assignments: [...charTouch.values()],
+      deletedTouchKeyIds,
+      keyEditOverlay,
+      onError: (stage, err) =>
+        devLog.error(`[TouchGallery] effective touch layout (${stage}) failed:`, err),
+    });
+    // touchKey drives re-evaluation when charTouch changes (Map identity is
+    // not stable; the key is). startIr is a stable snapshot post-lockDesktop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startIr, touchKey, startVfs, mods, resolvedSeedSource, deletedTouchKeyIds, keyEditOverlay, liveOpen]);
+
   const touchLayoutResult = useMemo(() => {
     const appliedEdits = realTouchEdits(charTouch.values());
     if (startIr === null) return { json: null, warnings: [] };
@@ -2156,21 +2172,15 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
         return { json: null, warnings: [] };
       }
     }
-    // The emission (R11 gate, seed case, build) is the one the completion effect
-    // stores; method deletions are applied on top, as projection step 1.6 does,
-    // so the live preview never shows a method the author deleted here.
+    // The effective layout's `shown` emission: the one the completion effect
+    // stores with method deletions applied on top, as projection step 1.6 does.
     // `.warnings` (e.g. a host key not found in any platform's layer) is
     // threaded through — see `touchApplyWarnings` below.
-    const emission = deriveTouchEmission(
-      { startIr, startVfs, mods, seedSource: resolvedSeedSource },
-      appliedEdits,
-    );
-    return applyTouchDeletionsToEmission(emission, deletedTouchKeyIds);
+    return { json: effective?.shown.json ?? null, warnings: effective?.shown.warnings ?? [] };
     // touchKey drives re-evaluation when charTouch changes (Map identity is
-    // not stable; the key is). baseIr is a stable snapshot post-lockDesktop.
-    // baseVfs is stable after instantiation but included for correctness.
+    // not stable; the key is).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startIr, touchKey, startVfs, mods, resolvedSeedSource, deletedTouchKeyIds, openTouch, liveOpen]);
+  }, [startIr, touchKey, startVfs, effective, deletedTouchKeyIds, openTouch, liveOpen]);
 
   const touchLayoutJson = touchLayoutResult.json;
   // Diagnostic messages for touch assignments the engine could not apply
@@ -2203,17 +2213,8 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     // replayed onto it (a letter placed on the desktop reaches touch only as a
     // suggestion, never as a key) and no seed source re-derives it.
     if (fileTouchLayout !== null) return fileTouchLayout;
-    if (liveOpen || startIr === null) return null;
-    try {
-      return deriveRawTouchSeed({ startIr, startVfs, mods, seedSource: resolvedSeedSource });
-    } catch (err) {
-      devLog.error(
-        "[TouchGallery] rawDetectionSeedLayout derivation failed:",
-        err,
-      );
-      return null;
-    }
-  }, [startIr, startVfs, mods, resolvedSeedSource, fileTouchLayout, liveOpen]);
+    return effective?.seed?.rawSeed ?? null;
+  }, [effective, fileTouchLayout]);
 
   // Open: the methods the session log holds as deleted (restorable), and the file's
   // layout with them put back (for naming them only; never written).
@@ -2247,8 +2248,9 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // the gallery, not just at final VirtualFS projection.
   const detectionSeedLayout = useMemo<TouchLayoutIR | null>(() => {
     if (rawDetectionSeedLayout === null) return null;
+    if (effective !== null) return effective.seed?.seed ?? null;
     return withoutDeletedTouchMethods(rawDetectionSeedLayout, deletedTouchKeyIds);
-  }, [rawDetectionSeedLayout, deletedTouchKeyIds]);
+  }, [rawDetectionSeedLayout, effective, deletedTouchKeyIds]);
 
   // The layout the lint (18.6 touch-coverage guard) and the stage-completion
   // gate (FR-008) both audit: the derived layout INCLUDING current Phase E
@@ -2263,10 +2265,11 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // makes touchCoverage/handleContinue see it as uncovered, not just the
   // final serialized VFS.
   const layoutForLintAndGate = useMemo<TouchLayoutIR | null>(() => {
+    if (effective !== null) return effective.gate;
     return gateTouchLayout(touchLayoutJson, detectionSeedLayout, (err) =>
       devLog.error("[TouchGallery] layoutForLintAndGate derivation failed:", err),
     );
-  }, [touchLayoutJson, detectionSeedLayout]);
+  }, [effective, touchLayoutJson, detectionSeedLayout]);
 
   // ---------------------------------------------------------------------------
   // Key mode (spec 063 T072/T073/T075) — the effective layout the schematic
@@ -2320,16 +2323,9 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     orphaned: readonly KeyEditOperation[];
   }>(() => {
     if (fileTouchLayout !== null) return { layout: fileTouchLayout, orphaned: [] };
-    try {
-      return foldKeyEdits(layoutForLintAndGate, keyEditOverlay);
-    } catch (err) {
-      devLog.error(
-        "[TouchGallery] effectiveKeyModeLayout overlay replay failed:",
-        err,
-      );
-      return { layout: layoutForLintAndGate, orphaned: [] };
-    }
-  }, [layoutForLintAndGate, keyEditOverlay, fileTouchLayout]);
+    if (effective === null) return { layout: null, orphaned: [] };
+    return { layout: effective.layout, orphaned: effective.orphaned };
+  }, [effective, fileTouchLayout]);
   const effectiveKeyModeLayout = keyModeOverlayReplay.layout;
 
   // ONE derived source (FR-036d): "characters still unplaced" and "keys with
