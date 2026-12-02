@@ -2,8 +2,18 @@
  * .kvks (Keyman Visual Keyboard) XML emitter.
  *
  * Inverts `parse-kvks.ts`: renders a KvksIR back to .kvks XML text.
- * Round-trip guarantee: parseKvks(emitKvks(ir)) deep-equals ir
+ *
+ * Fidelity guarantee: `emitKvks(parseKvks(x)) === x` for every file Keyman
+ * Developer wrote (checked against the whole keyboards corpus). The IR carries
+ * what a plain structural read would lose: BOM, line ending, `<encoding>`
+ * attributes, bitmap keys, per-key padding, non-canonical whitespace, key order.
+ * Round-trip in the other direction: parseKvks(emitKvks(ir)) deep-equals ir
  * (modulo nodeIds, which are re-minted on parse).
+ *
+ * A KvksIR built from scratch (none of the fidelity fields set) emits
+ * Developer style: CRLF line endings, no BOM, two-space indent, a `<flags/>`
+ * element even when empty, `<encoding name="unicode" ...>`, and a `chars`
+ * attribute only on keys whose `chars` is set.
  *
  * XML shape (from TIKE's VisualKeyboardSaverXML.pas and real .kvks files):
  *   <?xml version="1.0" encoding="utf-8"?>
@@ -17,9 +27,9 @@
  *         <usealtgr/>
  *       </flags>
  *     </header>
- *     <encoding name="unicode" fontname="...">
+ *     <encoding name="unicode" fontname="..." fontsize="-12">
  *       <layer shift="">
- *         <key vkey="K_A" chars="a">a</key>
+ *         <key vkey="K_A">a</key>
  *       </layer>
  *     </encoding>
  *   </visualkeyboard>
@@ -27,14 +37,19 @@
 
 import type { KvksIR } from "@keyboard-studio/contracts";
 
-/** Escape the five standard XML entities. */
-function escapeXml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
+/** Escape element text the way Developer does: only `&`, `<`, `>`. */
+function escapeText(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Escape an attribute value (double-quoted). */
+function escapeAttr(s: string): string {
+  return escapeText(s).replace(/"/g, "&quot;");
+}
+
+function attrs(pairs: ReadonlyArray<readonly [string, string]> | undefined): string {
+  if (!pairs) return "";
+  return pairs.map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join("");
 }
 
 /**
@@ -43,45 +58,70 @@ function escapeXml(s: string): string {
  * @param ir  The parsed visual keyboard to serialize.
  */
 export function emitKvks(ir: KvksIR): string {
-  const lines: string[] = [];
-  lines.push('<?xml version="1.0" encoding="utf-8"?>');
-  lines.push("<visualkeyboard>");
-  lines.push("  <header>");
+  const eol = ir.lineEnding === "lf" ? "\n" : "\r\n";
+  const at = (depth: number): string => eol + "  ".repeat(depth);
 
-  if (ir.kvksVersion) {
-    lines.push(`    <version>${escapeXml(ir.kvksVersion)}</version>`);
-  }
-  if (ir.kbdname) {
-    lines.push(`    <kbdname>${escapeXml(ir.kbdname)}</kbdname>`);
-  }
+  let out = ir.bom ? "﻿" : "";
+  out += '<?xml version="1.0" encoding="utf-8"?>' + eol + "<visualkeyboard>";
+  out += at(1) + "<header>";
+
+  if (ir.kvksVersion !== undefined) out += at(2) + `<version>${escapeText(ir.kvksVersion)}</version>`;
+  if (ir.kbdname !== undefined) out += at(2) + `<kbdname>${escapeText(ir.kbdname)}</kbdname>`;
 
   const flags: string[] = [];
-  if (ir.key102) flags.push("      <key102/>");
-  if (ir.displayUnderlying) flags.push("      <displayunderlying/>");
-  if (ir.usealtgr) flags.push("      <usealtgr/>");
+  if (ir.key102) flags.push("key102");
+  if (ir.displayUnderlying) flags.push("displayunderlying");
+  if (ir.usealtgr) flags.push("usealtgr");
   if (flags.length > 0) {
-    lines.push("    <flags>");
-    lines.push(...flags);
-    lines.push("    </flags>");
+    out += at(2) + "<flags>";
+    for (const f of flags) out += at(3) + `<${f}/>`;
+    out += at(2) + "</flags>";
+  } else if (!ir.noFlagsElement) {
+    out += at(2) + "<flags/>";
   }
 
-  lines.push("  </header>");
+  out += (ir.headerCloseWs ?? at(1)) + "</header>";
 
-  const fontAttr = ir.fontFamily ? ` fontname="${escapeXml(ir.fontFamily)}"` : "";
-  lines.push(`  <encoding name="unicode"${fontAttr}>`);
-
-  for (const layer of ir.layers) {
-    lines.push(`    <layer shift="${escapeXml(layer.shift)}">`);
-    for (const key of layer.keys) {
-      const charsAttr = key.chars ? ` chars="${escapeXml(key.chars)}"` : "";
-      lines.push(
-        `      <key vkey="${escapeXml(key.vkey)}"${charsAttr}>${escapeXml(key.label)}</key>`,
-      );
+  const encoding = (
+    name: string,
+    fontFamily: string | undefined,
+    fontSize: string | undefined,
+    extraAttrs: Array<[string, string]> | undefined,
+    layers: KvksIR["layers"],
+  ): string => {
+    const fontAttr = fontFamily ? ` fontname="${escapeAttr(fontFamily)}"` : "";
+    const sizeAttr = fontSize !== undefined ? ` fontsize="${escapeAttr(fontSize)}"` : "";
+    let s = at(1) + `<encoding name="${escapeAttr(name)}"${fontAttr}${sizeAttr}${attrs(extraAttrs)}>`;
+    for (const layer of layers) {
+      s += (layer.leadingWs ?? at(2)) + `<layer shift="${escapeAttr(layer.shift)}"${attrs(layer.extraAttrs)}>`;
+      for (const key of layer.keys) {
+        s += key.leadingWs ?? at(3);
+        const head = `<key vkey="${escapeAttr(key.vkey)}"` +
+          (key.chars !== undefined ? ` chars="${escapeAttr(key.chars)}"` : "") +
+          attrs(key.extraAttrs);
+        if (key.selfClosing && key.label === "" && key.bitmap === undefined && !key.labelPrefix) {
+          s += head + "/>";
+        } else if (key.bitmap !== undefined) {
+          s += head + ">" + (key.labelPrefix ?? at(4)) + `<bitmap>${key.bitmap}</bitmap>` +
+            (key.labelSuffix ?? at(3)) + "</key>";
+        } else {
+          s += head + ">" + (key.labelPrefix ?? "") + escapeText(key.label) +
+            (key.labelSuffix ?? "") + "</key>";
+        }
+      }
+      s += at(2) + "</layer>";
     }
-    lines.push("    </layer>");
+    return s + at(1) + "</encoding>";
+  };
+
+  if (!ir.noEncoding || ir.layers.length > 0) {
+    out += encoding(ir.encodingName ?? "unicode", ir.fontFamily, ir.fontSize, ir.encodingExtraAttrs, ir.layers);
+  }
+  for (const e of ir.extraEncodings ?? []) {
+    out += encoding(e.name, e.fontFamily, e.fontSize, e.extraAttrs, e.layers);
   }
 
-  lines.push("  </encoding>");
-  lines.push("</visualkeyboard>");
-  return lines.join("\n") + "\n";
+  out += eol + "</visualkeyboard>";
+  if (!ir.noFinalNewline) out += eol;
+  return out;
 }

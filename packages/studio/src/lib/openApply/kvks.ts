@@ -109,7 +109,12 @@ export function patchKvksFlag(xml: string, flag: FlagName, on: boolean): string 
 /** Everything the editor can change, in a fixed order (node ids are not content). */
 function canonical(ir: KvksIR): string {
   return JSON.stringify({
-    layers: ir.layers,
+    // Only what the editor can change. The IR also carries file-layout fields
+    // (padding, bitmaps, BOM ...) that exist for emit fidelity, not for this check.
+    layers: ir.layers.map((l) => ({
+      shift: l.shift,
+      keys: l.keys.map((k) => ({ vkey: k.vkey, label: k.label, chars: k.chars })),
+    })),
     usealtgr: ir.usealtgr === true,
     key102: ir.key102 === true,
     displayUnderlying: ir.displayUnderlying === true,
