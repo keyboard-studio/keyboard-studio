@@ -23,14 +23,12 @@ import {
   ruleKeystrokeLoose,
   rulePreContext,
 } from '@keyboard-studio/contracts';
-import { isParallelIndexFanOut, classifyStoreSlotEdit, describeStorePairing, analyzeStores, buildProducerIndex, buildProducerRuleIndex, isCharCoveredForLocale, collectCharContributorsBatched, sliceContributorDescriptors, isPlusSeparator, parseSlotId, isCombiningMarkChar, makeSlotId } from '@keyboard-studio/engine';
+import { isParallelIndexFanOut, classifyStoreSlotEdit, describeStorePairing, analyzeStores, buildProducerIndex, buildProducerRuleIndex, isCharCoveredForLocale, collectCharContributorsBatched, sliceContributorDescriptors, isPlusSeparator, parseSlotId, makeSlotId } from '@keyboard-studio/engine';
 import type { ProducerIndex } from '@keyboard-studio/engine';
 import type { StoreSlotBlockReason, StoreSlotEditMode, StoreAnalysis, CharContributors, ContributorDescriptor, CharNormalizationForm } from '@keyboard-studio/engine';
 import { caseGroupFor, caseTrimSet } from './carveCasePairs.ts';
 import { getLoadedLangtags } from './langtagsDefaults.ts';
-import { lowerBareLetter } from './keyCasing.ts';
-import { isFormatChar } from '../survey/charNormUtils.ts';
-import { type ModifierLayer, ruleModifier, modifierLabel, isCombining, displayChar, vkeyLabel, isTouchOnlyVkeyName, desktopVkeyLabel } from './keyDisplayLabels.ts';
+import { type ModifierLayer, ruleModifier, modifierLabel, isCombining, displayChar, isTouchOnlyVkeyName, desktopVkeyLabel } from './keyDisplayLabels.ts';
 // Compatibility re-export: the display helpers moved to keyDisplayLabels.ts. The
 // two assign-loop galleries that still import `displayChar` from here are owned by
 // other work in flight; drop this line once they import it from keyDisplayLabels.ts.

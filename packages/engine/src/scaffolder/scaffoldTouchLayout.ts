@@ -44,8 +44,6 @@ import type {
   KeyboardIR,
   TouchLayoutIR,
   TouchKeyIR,
-  IRRule,
-  IRGroup,
 } from "@keyboard-studio/contracts";
 import { ruleContextElements } from "../shared/rule-shape.js";
 import {
