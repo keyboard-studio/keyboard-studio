@@ -24,7 +24,11 @@ import { parseSlotId, makeSlotId } from "./slotId.js";
 import { classifyStoreSlotEdit } from "./applyStoreSlotRemovals.js";
 import { resolveCarveCascade } from "./carveCascade.js";
 import { readVfsText, resolveOskAssetPaths, xmlUnescape } from "./oskAssetShared.js";
-import { serializeTouchLayoutDocument, tryParseTouchLayoutDocument } from "../touch-layout/touchLayoutDocument.js";
+import {
+  parseTouchLayoutDocument,
+  serializeTouchLayoutDocument,
+  tryParseTouchLayoutDocument,
+} from "../touch-layout/touchLayoutDocument.js";
 import { elementAtOffset } from "../shared/rule-shape.js";
 
 // ---------------------------------------------------------------------------
@@ -855,7 +859,7 @@ export function scanRemovedTouchKeyIds(
 function touchLayoutKeyIds(json: string): Set<string> | null {
   let data: unknown;
   try {
-    data = JSON.parse(json);
+    data = parseTouchLayoutDocument(json);
   } catch {
     return null;
   }

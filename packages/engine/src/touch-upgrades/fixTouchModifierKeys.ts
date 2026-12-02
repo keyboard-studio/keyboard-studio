@@ -24,7 +24,7 @@ function patchKey(layerId: string, key: RawKey, ids: ReadonlySet<string>): boole
   const patch = touchModifierKeyPatch(layerId, key, ids);
   if (patch.id !== undefined) key.id = patch.id;
   if (patch.text !== undefined) key.text = patch.text;
-  if (patch.sp !== undefined) key["sp"] = patch.sp;
+  if (patch.sp !== undefined) key.sp = patch.sp;
   if (patch.nextlayer !== undefined) key.nextlayer = patch.nextlayer;
   if (Object.keys(patch).length > 0) changed = true;
   for (const sub of [...(key.sk ?? []), ...(key.multitap ?? [])]) {

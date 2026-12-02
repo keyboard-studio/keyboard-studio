@@ -237,14 +237,15 @@ export function occurrenceMatchesRemovalSet(
  * the backspace key from the layout.
  */
 export function candidateMatchesViaProduction(
-  candidate: { id?: string; sp?: number; nextlayer?: string },
+  candidate: { id?: string; sp?: string | number; nextlayer?: string },
   removalSet: ReadonlySet<string>,
   ctx: RemovalProductionContext,
 ): boolean {
   const key: TouchKeyIR = {
     nodeId: "",
     id: candidate.id ?? "",
-    ...(candidate.sp !== undefined ? { sp: candidate.sp } : {}),
+    // A wire `sp` may be a string; it is passed through as-is, as it always was.
+    ...(candidate.sp !== undefined ? { sp: candidate.sp as number } : {}),
     ...(candidate.nextlayer !== undefined ? { nextlayer: candidate.nextlayer } : {}),
   };
   const record = resolveTouchProduction(
@@ -290,7 +291,7 @@ export function candidateMatchesViaProduction(
  * @param productionCtx   Optional resolver context (spec 104).
  */
 export function keyMatchesRemovalSet(
-  candidate: { text?: string; output?: string; id?: string; sp?: number; nextlayer?: string },
+  candidate: { text?: string; output?: string; id?: string; sp?: string | number; nextlayer?: string },
   removalSet: ReadonlySet<string>,
   productionCtx?: RemovalProductionContext,
 ): boolean {
@@ -324,7 +325,7 @@ export function keyMatchesRemovalSet(
  * When `productionCtx` is undefined the legacy test runs byte-identically.
  */
 export function keyMatchesRemovalSetWithProduction(
-  candidate: { text?: string; output?: string; id?: string; sp?: number; nextlayer?: string },
+  candidate: { text?: string; output?: string; id?: string; sp?: string | number; nextlayer?: string },
   removalSet: ReadonlySet<string>,
   productionCtx?: RemovalProductionContext,
 ): boolean {
@@ -354,7 +355,7 @@ export function keyMatchesRemovalSetWithProduction(
  * layer it sits on.
  */
 export function carvedTouchIdentityIds(
-  occurrences: Iterable<{ readonly entry: { id?: string; sp?: number; nextlayer?: string }; readonly layerId: string }>,
+  occurrences: Iterable<{ readonly entry: { id?: string; sp?: string | number; nextlayer?: string }; readonly layerId: string }>,
   removalSet: ReadonlySet<string>,
   production: ResolveTouchProductionInputs,
 ): Set<string> {
