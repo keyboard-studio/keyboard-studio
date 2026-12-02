@@ -195,6 +195,7 @@ describe("adoptRemoteDraft", () => {
 
     lifecycle.bootRestore();
     // Pre-commit progress filed under the pending slot, as the shell's banner finds it.
+    instantiateMinimal("kbd_pending_progress");
     useSurveyAnswerStore.getState().setPosition("identity", "q1");
     vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS + 1);
     expect(localStorage.getItem(draftKey(PENDING_PROJECT_KEY))).not.toBeNull();
