@@ -112,7 +112,7 @@ export function parseKvks(input: string): KvksIR {
   const bom = input.charCodeAt(0) === 0xfeff;
   const xml = bom ? input.slice(1) : input;
   const eolMatch = /\r\n|\n/.exec(xml);
-  const eol = eolMatch?.[0] === "\n" ? "\n" : "\r\n";
+  const eol = eolMatch?.[0] === "\r\n" ? "\r\n" : "\n";
   const canon = (depth: number): string => eol + "  ".repeat(depth);
 
   const { tags, tail } = tokenize(xml);
@@ -273,9 +273,9 @@ export function parseKvks(input: string): KvksIR {
   if (key102) result.key102 = true;
   if (displayUnderlying) result.displayUnderlying = true;
   if (bom) result.bom = true;
-  // CRLF and name="unicode" are the emitter's defaults, so they stay implicit:
+  // LF and name="unicode" are the emitter's defaults, so they stay implicit:
   // a KvksIR built from scratch then round-trips through parse unchanged.
-  if (eolMatch && eol === "\n") result.lineEnding = "lf";
+  if (eolMatch && eol === "\r\n") result.lineEnding = "crlf";
   if (tail === "") result.noFinalNewline = true;
   if (!encodingSeen) result.noEncoding = true;
   if (encodingName !== undefined && encodingName !== "unicode") result.encodingName = encodingName;

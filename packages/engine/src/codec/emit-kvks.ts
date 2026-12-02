@@ -11,7 +11,8 @@
  * (modulo nodeIds, which are re-minted on parse).
  *
  * A KvksIR built from scratch (none of the fidelity fields set) emits
- * Developer style: CRLF line endings, no BOM, two-space indent, a `<flags/>`
+ * Developer style except the line ending: LF (the long-standing default;
+ * set lineEnding "crlf" for Developer's CRLF), no BOM, two-space indent, a `<flags/>`
  * element even when empty, `<encoding name="unicode" ...>`, and a `chars`
  * attribute only on keys whose `chars` is set.
  *
@@ -58,7 +59,7 @@ function attrs(pairs: ReadonlyArray<readonly [string, string]> | undefined): str
  * @param ir  The parsed visual keyboard to serialize.
  */
 export function emitKvks(ir: KvksIR): string {
-  const eol = ir.lineEnding === "lf" ? "\n" : "\r\n";
+  const eol = ir.lineEnding === "crlf" ? "\r\n" : "\n";
   const at = (depth: number): string => eol + "  ".repeat(depth);
 
   let out = ir.bom ? "﻿" : "";

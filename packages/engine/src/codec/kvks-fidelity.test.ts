@@ -62,8 +62,8 @@ describe("kvks fidelity: committed fixtures", () => {
     expect(dev.layers.flatMap((l) => l.keys).every((k) => k.chars === undefined)).toBe(true);
 
     expect(parseKvks(fx("bom.kvks")).bom).toBe(true);
-    expect(parseKvks(fx("lf.kvks")).lineEnding).toBe("lf");
-    expect(parseKvks(fx("developer-altgr.kvks")).lineEnding).toBeUndefined();
+    expect(parseKvks(fx("developer-altgr.kvks")).lineEnding).toBe("crlf");
+    expect(parseKvks(fx("lf.kvks")).lineEnding).toBeUndefined();
 
     const bmp = parseKvks(fx("bitmap.kvks")).layers[0]?.keys[1];
     expect(bmp?.vkey).toBe("K_COMMA");
@@ -105,11 +105,13 @@ describe("kvks fidelity: committed fixtures", () => {
       usealtgr: false,
       nodeIds: [],
     });
-    expect(out).toBe(
-      '<?xml version="1.0" encoding="utf-8"?>\r\n<visualkeyboard>\r\n  <header>\r\n    <kbdname>x</kbdname>\r\n' +
-        '    <flags/>\r\n  </header>\r\n  <encoding name="unicode">\r\n    <layer shift="">\r\n' +
-        '      <key vkey="K_A">a</key>\r\n    </layer>\r\n  </encoding>\r\n</visualkeyboard>\r\n',
-    );
+    const lf =
+      '<?xml version="1.0" encoding="utf-8"?>\n<visualkeyboard>\n  <header>\n    <kbdname>x</kbdname>\n' +
+      '    <flags/>\n  </header>\n  <encoding name="unicode">\n    <layer shift="">\n' +
+      '      <key vkey="K_A">a</key>\n    </layer>\n  </encoding>\n</visualkeyboard>\n';
+    expect(out).toBe(lf);
+    const crlf = emitKvks({ ...parseKvks(lf), lineEnding: "crlf" });
+    expect(crlf).toBe(lf.replace(/\n/g, "\r\n"));
   });
 });
 

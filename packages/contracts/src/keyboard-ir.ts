@@ -756,8 +756,9 @@ export interface KvksIR {
   /** The source file began with a UTF-8 byte-order mark. */
   bom?: true;
   /**
-   * Line terminator of the source file. Absent means the Developer default
-   * (CRLF) when emitting a KvksIR built from scratch.
+   * Line terminator of the source file. Absent means LF (the emitter's
+   * default for a KvksIR built from scratch); the parser records "crlf" for
+   * the CRLF files Developer writes.
    */
   lineEnding?: "crlf" | "lf";
   /** The source file did not end with a line terminator. */
