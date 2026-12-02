@@ -13,7 +13,7 @@
 //
 // Both sides are compared as parsed `TouchLayoutIR` with minted node ids
 // stripped (the preview has no bytes, and node ids are per-parse).
-// Known divergences are pinned with `it.fails` so convergence forces the marker out.
+// A known divergence is pinned with `it.fails` so convergence forces the marker out.
 
 import { describe, it, expect } from "vitest";
 import { createVirtualFS, type KeyboardIR, type TouchAssignment, type TouchLayoutIR } from "@keyboard-studio/contracts";
@@ -180,25 +180,8 @@ describe("touch layout: preview chain vs projected output", () => {
     expectParity({ seedSource: "import-adapt", deletedNodeIds: ["rule#a"], carveChars: ["á"] });
   });
 
-  // KNOWN DIVERGENCE (preview, not output): with nothing to emit (untouched
-  // import-adapt) the preview folds deletions through the IR applier
-  // `applyTouchKeycapRemovalsToLayout`, which renames the key to T_touchdel_* but
-  // leaves the layout's `nodeIds` address index stale -- the deleted key's old
-  // address still resolves in the preview, while the projected output (raw-JSON
-  // applier, re-parsed) no longer has it. Key structure itself agrees (next test).
-  // Remove `.fails` when the preview asks the single effective-layout query.
-  it.fails("import-adapt with a touch method deletion: address index agrees", () => {
+  it("import-adapt with a touch method deletion", () => {
     expectParity({ seedSource: "import-adapt", deletedTouchKeyIds: [addr("phone", "default", "K_B")] });
-  });
-
-  it("import-adapt with a touch method deletion: key structure agrees", () => {
-    const s: Scenario = { seedSource: "import-adapt", deletedTouchKeyIds: [addr("phone", "default", "K_B")] };
-    const strip = (l: TouchLayoutIR | null): unknown => {
-      const n = normalize(l) as { nodeIds?: unknown } | null;
-      if (n !== null) delete n.nodeIds;
-      return n;
-    };
-    expect(strip(previewEffectiveTouchLayout(s))).toEqual(strip(outputEffectiveTouchLayout(s)));
   });
 
   it("import-adapt with a key edit", () => {

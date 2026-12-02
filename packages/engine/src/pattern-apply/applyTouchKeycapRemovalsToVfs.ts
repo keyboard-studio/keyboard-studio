@@ -78,7 +78,7 @@ import {
   type RawKey,
   type RawSubKey,
 } from "../touch-layout/touchLayoutDocument.js";
-import { touchFlickAddress, touchKeyAddress, touchSubKeyAddress } from "./touchKeyAddress.js";
+import { createKeyOccurrenceCounter, touchFlickAddress, touchKeyAddress, touchSubKeyAddress } from "./touchKeyAddress.js";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -151,7 +151,34 @@ export function applyTouchKeycapRemovalsToLayout(
   });
 
   if (!anyPlatformChanged) return { layout, warnings };
-  return { layout: { ...layout, platforms: newPlatforms }, warnings };
+  return { layout: { ...layout, platforms: newPlatforms, nodeIds: touchNodeIndex(newPlatforms) }, warnings };
+}
+
+/**
+ * The address index a parse of these platforms derives (same builders, same
+ * per-layer occurrence order). A removal renames or drops keys, so the old index
+ * would keep resolving an address the layout no longer has.
+ */
+function touchNodeIndex(platforms: TouchLayoutIR["platforms"]): TouchLayoutIR["nodeIds"] {
+  const nodeIds: TouchLayoutIR["nodeIds"] = [];
+  for (const platform of platforms) {
+    for (const layer of platform.layers) {
+      const nextOccurrence = createKeyOccurrenceCounter();
+      for (const row of layer.rows) {
+        for (const key of row.keys) {
+          const occurrence = nextOccurrence(key.id);
+          nodeIds.push([touchKeyAddress(platform.id, layer.id, key.id, occurrence), { kind: "touchKey", nodeId: key.nodeId }]);
+          for (const sk of key.sk ?? []) {
+            nodeIds.push([
+              touchSubKeyAddress(platform.id, layer.id, key.id, "sk", sk.id, occurrence),
+              { kind: "touchKey", nodeId: sk.nodeId },
+            ]);
+          }
+        }
+      }
+    }
+  }
+  return nodeIds;
 }
 
 function stripDeletedFromKey(
