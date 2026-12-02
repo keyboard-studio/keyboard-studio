@@ -58,9 +58,7 @@ import {
   withoutOutsStores,
 } from "@keyboard-studio/contracts";
 import { devLog } from "@keyboard-studio/contracts/dev-log";
-import { parse } from "../codec/parse.js";
-import { emit } from "../codec/emit.js";
-import { applyAssignments } from "./applyAssignments.js";
+import { applyAssignmentsToIr } from "./applyAssignmentsToIr.js";
 import { ruleContextElements } from "../shared/rule-shape.js";
 
 /** True when a vkey name denotes the oe2 key, in either spelling the repo carries. */
@@ -237,13 +235,12 @@ export function findOe2SoleSourceGlyphs(source: KeyboardIR): string[] {
 
 /**
  * The session-aware variant, mirroring buildSessionProducedSet's mandated
- * route exactly: this session's physical mechanism assignments are injected
- * into the base source (applyAssignments), the result is parsed back into a
- * preview IR, and the detector runs over that IR — so a glyph the author
+ * route exactly: this session's physical mechanism assignments are applied
+ * to the start IR (applyAssignmentsToIr) to give a preview IR, and the
+ * detector runs over that IR — so a glyph the author
  * placed on oe2 during this session is judged on the keyboard actually
  * being built, not only on the pristine base. With no physical assignments
- * the round trip is skipped. Never throws: on any failure of the round
- * trip it falls back to the base-only detector and logs a dev-only warning,
+ * nothing is applied. Never throws: on any failure it falls back to the base-only detector and logs a dev-only warning,
  * exactly as buildSessionProducedSet does.
  */
 export function findSessionOe2SoleSourceGlyphs(
@@ -257,13 +254,11 @@ export function findSessionOe2SoleSourceGlyphs(
   }
 
   try {
-    const baseKmn = emit(startIr);
-    const { kmn: previewKmn } = applyAssignments(physical, getPattern, baseKmn);
-    const previewIr = parse(previewKmn, startIr.header.keyboardId).ir;
+    const { ir: previewIr } = applyAssignmentsToIr(startIr, physical, getPattern);
     return findOe2SoleSourceGlyphs(previewIr);
   } catch (err) {
     devLog.warn(
-      `[findSessionOe2SoleSourceGlyphs] session preview round-trip failed (${String(err)}); falling back to base-only detection`,
+      `[findSessionOe2SoleSourceGlyphs] session preview failed (${String(err)}); falling back to base-only detection`,
     );
     return findOe2SoleSourceGlyphs(startIr);
   }

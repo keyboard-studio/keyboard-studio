@@ -17,7 +17,8 @@
 //   (c) PARSE-FAILURE FALLBACK — buildSessionProducedSet must never throw;
 //       on unparseable merged KMN it falls back to the base-only set.
 
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { devLog } from "@keyboard-studio/contracts/dev-log";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { KeyboardIR, MechanismAssignment, Pattern } from "@keyboard-studio/contracts";
@@ -237,5 +238,29 @@ describe("buildSessionProducedSet — parse-failure fallback (never throws)", ()
     const expected = buildProducedSet(startIr, { excludeBackspaceCorrections: true });
     const actual = buildSessionProducedSet(startIr, [brokenAssignment], resolver);
     expect(actual).toEqual(expected);
+  });
+});
+
+describe("buildSessionProducedSet — failure fallback is observable", () => {
+  it("falls back to the base-only set and logs a dev warning when applying the assignments throws", () => {
+    const startIr = makeStartIr();
+    const throwing = (): Pattern | undefined => {
+      throw new Error("resolver failed");
+    };
+    const assignment: MechanismAssignment = {
+      scope: "individual",
+      target: "x",
+      modality: "physical",
+      mechanisms: [{ patternId: "anything" }],
+    };
+    const warn = vi.spyOn(devLog, "warn").mockImplementation(() => undefined);
+    try {
+      const actual = buildSessionProducedSet(startIr, [assignment], throwing);
+      expect(actual).toEqual(buildProducedSet(startIr, { excludeBackspaceCorrections: true }));
+      expect(warn).toHaveBeenCalledOnce();
+      expect(String(warn.mock.calls[0]?.[0])).toContain("falling back to base-only");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
