@@ -43,7 +43,7 @@ import type {
 import { assertNever } from "@keyboard-studio/contracts";
 import { ruleContextElements } from "../shared/rule-shape.js";
 import { scriptOf } from "../facets/generated/scriptLookup.js";
-import { findStore } from "../ir-query/index.js";
+import { findStoreExact } from "../ir-query/index.js";
 
 /** Scripts that carry no script identity of their own (marks, digits, unknown). */
 const SCRIPT_NEUTRAL = new Set(["Zyyy", "Zinh", "Zzzz", "Zxxx"]);
@@ -73,7 +73,7 @@ function firstProducedCodepoint(
         // comes from a later element.
         break;
       case "index": {
-        const store = findStore({ stores }, el.storeRef);
+        const store = findStoreExact({ stores }, el.storeRef);
         const item = store?.items[el.offset - 1];
         if (item === undefined || item.kind !== "char") return undefined;
         const cp = item.value.codePointAt(0);
@@ -81,7 +81,7 @@ function firstProducedCodepoint(
         return undefined;
       }
       case "outs": {
-        const store = findStore({ stores }, el.storeRef);
+        const store = findStoreExact({ stores }, el.storeRef);
         if (store === undefined) return undefined;
         for (const item of store.items) {
           if (item.kind !== "char") continue;

@@ -20,7 +20,7 @@ import type {
 } from "@keyboard-studio/contracts";
 import { emitStore } from "../codec/emit.js";
 import { canonicalNodeText, isFrag, isRule, locate, sequenceOf } from "./sequence.js";
-import { findStore } from "../ir-query/index.js";
+import { findStoreOfKindIgnoringCase } from "../ir-query/index.js";
 
 type Owner = OwnerRef["owner"];
 
@@ -80,7 +80,7 @@ export function findOwners(ir: KeyboardIR, startIr: KeyboardIR, changes: readonl
         (s) => s.name.toLowerCase() === c.name.toLowerCase() && s.isSystem === previous.isSystem && storeText(s) === storeText(previous),
       );
       if (same) return;
-      const live = findStore(ir, c.name, { match: "fold-lower", scope: previous.isSystem ? "system" : "user" });
+      const live = findStoreOfKindIgnoringCase(ir, c.name, previous.isSystem);
       out.push({ change, owner: ownerOfStore(live ?? previous) });
     }
   });

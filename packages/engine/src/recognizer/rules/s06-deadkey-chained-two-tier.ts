@@ -34,7 +34,7 @@ import {
   s06CleanedContext,
   type S06Family,
 } from "../s06-families.js";
-import { findStore } from "../../ir-query/index.js";
+import { findStoreExact } from "../../ir-query/index.js";
 
 function keyElementLabel(rule: Parameters<typeof s06CleanedContext>[0], index: number): string {
   const el = s06CleanedContext(rule)[index];
@@ -52,7 +52,7 @@ function slotValuesFor(ir: KeyboardIR, family: S06Family): Record<string, string
 
   const storeChars = (storeRef: string | undefined): string => {
     if (storeRef === undefined) return "";
-    const store = findStore(ir, storeRef);
+    const store = findStoreExact(ir, storeRef);
     return store === undefined ? "" : storeItemsToCharString(store);
   };
   const resolutionStores = (rule: typeof firstResolution) => {

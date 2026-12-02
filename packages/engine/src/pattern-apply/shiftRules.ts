@@ -29,13 +29,13 @@
 import type { KeyboardIR } from "@keyboard-studio/contracts";
 import { toUPlusSequence, storeItemText } from "@keyboard-studio/contracts";
 import { ruleContextElements } from "../shared/rule-shape.js";
-import { findStore } from "../ir-query/index.js";
+import { findSystemStoreByUppercaseName } from "../ir-query/index.js";
 
 const MNEMONIC_STORE_NAME = "MNEMONICLAYOUT";
 
 /** Concatenate an IRStore's char/raw items into a plain string value. */
 function storeTextValue(ir: KeyboardIR, systemStoreName: string): string | undefined {
-  const store = findStore(ir, systemStoreName, { match: "fold-upper", scope: "system" });
+  const store = findSystemStoreByUppercaseName(ir, systemStoreName);
   if (store === undefined) return undefined;
   return store.items
     .map((item) => storeItemText(item))

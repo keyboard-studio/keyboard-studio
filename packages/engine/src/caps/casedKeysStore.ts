@@ -1,13 +1,13 @@
 // Write / remove the `&CasedKeys` system store (spec 112, data-model).
 
 import { casedKeysStoreText, storeItemText, type KeyboardIR, type IRStore } from "@keyboard-studio/contracts";
-import { findStore as findStoreByName } from "../ir-query/index.js";
+import { findSystemStoreIgnoringCase } from "../ir-query/index.js";
 
 const MIN_VERSION = "14.0";
 
 function findStore(ir: KeyboardIR, name: string): IRStore | undefined {
   const upper = name.toUpperCase();
-  return findStoreByName(ir, upper, { match: "fold-upper", scope: "system" });
+  return findSystemStoreIgnoringCase(ir, upper);
 }
 
 function declaredVersion(ir: KeyboardIR): string | null {

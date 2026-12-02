@@ -24,7 +24,7 @@ import type {
   RecognizerRuleYaml,
   SlotMapping,
 } from "./yaml-schema.js";
-import { findStore } from "../ir-query/index.js";
+import { findStoreExact } from "../ir-query/index.js";
 
 // rules_to_keystroke_char_map: produce "+ [MODS KEY] > U+XXXX" lines
 function applyRulesToKeystrokeCharMap(rules: IRRule[]): string {
@@ -209,8 +209,8 @@ function findS03Clusters(ir: KeyboardIR): S03ClusterMatch[] {
         continue;
       }
 
-      const baseStore = findStore(ir, refs.baseRef);
-      const outStore = findStore(ir, refs.markedRef);
+      const baseStore = findStoreExact(ir, refs.baseRef);
+      const outStore = findStoreExact(ir, refs.markedRef);
       if (baseStore === undefined || outStore === undefined) continue;
 
       const key = `${group.nodeId}|${refs.baseRef}|${refs.markedRef}`;
@@ -331,8 +331,8 @@ function findS07Clusters(ir: KeyboardIR): S07ClusterMatch[] {
       const shape = cancelShape(rule);
       if (shape === undefined) continue;
 
-      const markedStore = findStore(ir, shape.markedRef);
-      const unmarkedStore = findStore(ir, shape.unmarkedRef);
+      const markedStore = findStoreExact(ir, shape.markedRef);
+      const unmarkedStore = findStoreExact(ir, shape.unmarkedRef);
       if (markedStore === undefined || unmarkedStore === undefined) continue;
 
       const key = `${group.nodeId}|${shape.markedRef}|${shape.unmarkedRef}|${shape.trigger}`;
@@ -538,7 +538,7 @@ function findS09Clusters(ir: KeyboardIR): S09ClusterMatch[] {
       const refs = stripPlusSeparator(rule)
         .filter((el) => el.kind === "any")
         .map((el) => (el.kind === "any" ? el.storeRef : ""));
-      const stores = refs.map((name) => findStore(ir, name));
+      const stores = refs.map((name) => findStoreExact(ir, name));
       if (stores.some((s) => s === undefined)) continue;
       const consonantStore = stores[0];
       if (consonantStore === undefined) continue;
@@ -604,7 +604,7 @@ function populateSlots(
       if (storeNameMatch === null) continue;
       const storeName = storeNameMatch[1];
       if (storeName === undefined) continue;
-      const store = ctx.stores.get(storeName) ?? findStore(ir, storeName);
+      const store = ctx.stores.get(storeName) ?? findStoreExact(ir, storeName);
       if (store === undefined) continue;
       if (transform === "store_items_to_char_string") {
         result[slotId] = storeItemsToCharString(store);
@@ -937,7 +937,7 @@ export function interpretPredicate(rule: RecognizerRuleYaml, ir: KeyboardIR): Ma
         }
       }
       const ownedStores = [...ownedStoreNames]
-        .map((name) => findStore(ir, name))
+        .map((name) => findStoreExact(ir, name))
         .filter((s): s is IRStore => s !== undefined);
 
       results.push({

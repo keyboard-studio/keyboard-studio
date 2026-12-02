@@ -47,7 +47,7 @@ import type {
 } from "@keyboard-studio/contracts";
 import { ruleContextElements } from "../shared/rule-shape.js";
 import {
-  findStore,
+  findStoreExact,
   leadingCharRunOfRule,
   strictVkeyOfRule,
   touchKeyOutputs,
@@ -415,8 +415,8 @@ function buildDeadkeySuccessors(
           }
           if (accentedStoreRef === undefined) continue;
 
-          const baseStore = findStore(ir, baseStoreRef);
-          const accentedStore = findStore(ir, accentedStoreRef);
+          const baseStore = findStoreExact(ir, baseStoreRef);
+          const accentedStore = findStoreExact(ir, accentedStoreRef);
           if (!baseStore || !accentedStore) continue;
           if (baseStore.items.length !== accentedStore.items.length) continue;
 

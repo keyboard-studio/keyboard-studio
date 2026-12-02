@@ -70,7 +70,7 @@
 
 import type { KeyboardIR, IRRule, ModifierToken, StoreItem } from "@keyboard-studio/contracts";
 import { ruleContextElements } from "../shared/rule-shape.js";
-import { findStore } from "../ir-query/index.js";
+import { findStoreExact } from "../ir-query/index.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -637,9 +637,9 @@ function resolveAnyIndexEntries(ir: KeyboardIR, rule: IRRule): AnyIndexEntry[] {
     (el): el is Extract<IRRule["output"][number], { kind: "index" }> => el.kind === "index",
   );
 
-  const inputStore = findStore(ir, anyEl.storeRef);
+  const inputStore = findStoreExact(ir, anyEl.storeRef);
   if (!inputStore) return [];
-  const outputStore = indexEl ? findStore(ir, indexEl.storeRef) : undefined;
+  const outputStore = indexEl ? findStoreExact(ir, indexEl.storeRef) : undefined;
 
   const entries: AnyIndexEntry[] = [];
   for (let i = 0; i < inputStore.items.length; i++) {

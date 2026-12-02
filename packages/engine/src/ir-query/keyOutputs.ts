@@ -13,6 +13,13 @@
  * | output of a rule     | the LEADING RUN of literal chars (stops at the first non-char) | ALL char elements joined; a deadkey element wins over chars and yields a label |
  * | duplicates           | first rule wins per (vkey, layer)                  | first rule wins per (shift code, vkey)           |
  *
+ * Not the same question as contracts' `buildTouchKeyRuleIndex`
+ * (touch-key-rule-join.ts): that indexes TOUCH key ids (`T_`/`U_`/...) to the
+ * rules bound to them, with store fan-out and a role per binding. `touchKeyOutputs`
+ * maps DESKTOP vkeys and modifier layers to the literal text they emit, for
+ * deriving a phone layout from the desktop rules; it neither expands stores nor
+ * reads touch ids.
+ *
  * Which of these is right (kmcmplib: is a readonly group still compiled; does
  * the `using keys` flag decide whether a vkey is a keystroke) is an owner
  * question; this module only keeps both answers in one place.

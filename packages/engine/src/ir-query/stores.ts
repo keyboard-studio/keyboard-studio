@@ -3,84 +3,96 @@
  * this name refer to?".
  *
  * The engine's callers do NOT agree on how a store name is compared, and each
- * disagreement is existing behaviour that a refactor must not flatten. This
- * module therefore makes every variant an explicit, named option rather than
- * choosing one rule:
+ * disagreement is existing behaviour that a refactor must not flatten. Every
+ * combination a caller actually uses is therefore its own named lookup:
  *
- * | `match`        | comparison                                    | typical caller                                   |
- * |----------------|-----------------------------------------------|--------------------------------------------------|
- * | `"exact"`      | `s.name === name`                             | recognizer, placement, strategy-selector, scaffolder |
- * | `"fold-lower"` | `s.name.toLowerCase() === name.toLowerCase()` | user-store lookups (layout-attribution, LDML export, base-fallback, kmn-diff) |
- * | `"fold-upper"` | `s.name.toUpperCase() === name.toUpperCase()` | system-store lookups (`&VERSION`, `&TARGETS`, ...) |
- *
- * | `scope`    | restriction                  |
- * |------------|------------------------------|
- * | `"any"`    | none (default)               |
- * | `"user"`   | `!s.isSystem`                |
- * | `"system"` | `s.isSystem`                 |
- *
- * `ignoreLeadingAmpersand` drops one leading `&` from the STORED name before
- * comparing (system store names are sometimes recorded as `&NAME`).
+ * | lookup                                        | comparison                                          | callers |
+ * |-----------------------------------------------|-----------------------------------------------------|---------|
+ * | `findStoreExact`                              | `s.name === name`, any scope                        | recognizer, placement, strategy-selector, scaffolder, modifierCombos |
+ * | `findUserStoreIgnoringCase`                   | lower-cased both sides, `!isSystem`                 | layout-attribution, LDML export, base-fallback |
+ * | `findStoreOfKindIgnoringCase`                 | lower-cased both sides, `isSystem === kind`         | kmn-diff findOwners |
+ * | `findSystemStoreIgnoringCase`                 | upper-cased both sides, `isSystem`                  | caps, scaffold-ir, context-variants |
+ * | `findSystemStoreIgnoringCaseAndAmpersand`     | as above, one leading `&` dropped from the stored name | LDML header, layout-ops mnemonic check |
+ * | `findSystemStoreByUppercaseName`              | stored name upper-cased, the argument is NOT folded | shiftRules, carveFilterIr |
  *
  * Which comparison matches kmcmplib is an open owner question; this module
- * preserves each caller's current answer.
- *
- * The first matching store in `stores` order wins, exactly as `Array.find` did.
+ * preserves each caller's current answer. The first matching store in
+ * `stores` order wins, exactly as `Array.find` did. (Callers that build
+ * `new Map(ir.stores.map(...))` resolve a duplicate name to the LAST store;
+ * that idiom is a different variant and is not routed through here.)
  */
 
 import type { IRStore } from "@keyboard-studio/contracts";
-
-export type StoreNameMatch = "exact" | "fold-lower" | "fold-upper";
-export type StoreScope = "any" | "user" | "system";
-
-export interface StoreLookupOptions {
-  /** How the name is compared. Default `"exact"`. */
-  readonly match?: StoreNameMatch;
-  /** Restrict to user or system stores. Default `"any"`. */
-  readonly scope?: StoreScope;
-  /** Ignore one leading `&` on the stored name. Default false. */
-  readonly ignoreLeadingAmpersand?: boolean;
-}
 
 /** Anything carrying a store list: a `KeyboardIR`, or a bare `{ stores }`. */
 export interface HasStores {
   readonly stores: readonly IRStore[];
 }
 
-function foldFor(match: StoreNameMatch): ((s: string) => string) | undefined {
-  if (match === "fold-lower") return (s) => s.toLowerCase();
-  if (match === "fold-upper") return (s) => s.toUpperCase();
-  return undefined;
+type Fold = "exact" | "lower" | "upper";
+type Scope = "any" | "user" | "system";
+
+interface LookupSpec {
+  readonly fold: Fold;
+  readonly scope: Scope;
+  /** Drop one leading `&` from the stored name before comparing. */
+  readonly stripAmpersand?: boolean;
+  /** Fold only the stored name; the argument is compared as given. */
+  readonly foldStoredOnly?: boolean;
 }
 
-function scopeAdmits(scope: StoreScope, s: IRStore): boolean {
-  return scope === "any" || (scope === "system" ? s.isSystem : !s.isSystem);
-}
-
-/** The first store of `source` named `name` under the given variant, or undefined. */
-export function findStore(
-  source: HasStores,
-  name: string,
-  options: StoreLookupOptions = {},
-): IRStore | undefined {
-  const fold = foldFor(options.match ?? "exact");
-  const scope = options.scope ?? "any";
-  const stripAmp = options.ignoreLeadingAmpersand === true;
-  const want = fold === undefined ? name : fold(name);
+function lookup(source: HasStores, name: string, spec: LookupSpec): IRStore | undefined {
+  const fold: (s: string) => string =
+    spec.fold === "lower" ? (s) => s.toLowerCase() : spec.fold === "upper" ? (s) => s.toUpperCase() : (s) => s;
+  const want = spec.foldStoredOnly === true ? name : fold(name);
   for (const s of source.stores) {
-    if (!scopeAdmits(scope, s)) continue;
-    const stored = stripAmp ? s.name.replace(/^&/, "") : s.name;
-    if ((fold === undefined ? stored : fold(stored)) === want) return s;
+    if (spec.scope === "user" && s.isSystem) continue;
+    if (spec.scope === "system" && !s.isSystem) continue;
+    const stored = spec.stripAmpersand === true ? s.name.replace(/^&/, "") : s.name;
+    if (fold(stored) === want) return s;
   }
   return undefined;
 }
 
+/** Exact, case-sensitive name match across user and system stores. */
+export function findStoreExact(source: HasStores, name: string): IRStore | undefined {
+  return lookup(source, name, { fold: "exact", scope: "any" });
+}
+
+/** Case-insensitive (lower-cased) match over user stores only. */
+export function findUserStoreIgnoringCase(source: HasStores, name: string): IRStore | undefined {
+  return lookup(source, name, { fold: "lower", scope: "user" });
+}
+
+/** Case-insensitive (lower-cased) match over the stores whose `isSystem` equals `isSystem`. */
+export function findStoreOfKindIgnoringCase(
+  source: HasStores,
+  name: string,
+  isSystem: boolean,
+): IRStore | undefined {
+  return lookup(source, name, { fold: "lower", scope: isSystem ? "system" : "user" });
+}
+
+/** Case-insensitive (upper-cased) match over system stores only. */
+export function findSystemStoreIgnoringCase(source: HasStores, name: string): IRStore | undefined {
+  return lookup(source, name, { fold: "upper", scope: "system" });
+}
+
+/** As {@link findSystemStoreIgnoringCase}, ignoring one leading `&` on the stored name. */
+export function findSystemStoreIgnoringCaseAndAmpersand(
+  source: HasStores,
+  name: string,
+): IRStore | undefined {
+  return lookup(source, name, { fold: "upper", scope: "system", stripAmpersand: true });
+}
+
 /**
- * Exact-name index over a store list, first store wins on a duplicate name.
- * For callers that look up many names. Same answer as `findStore(source, name)`.
+ * System store whose upper-cased name equals `upperName`. The argument is not
+ * folded, so a caller passing a non-uppercase name never matches.
  */
-export function indexStoresByName(source: HasStores): ReadonlyMap<string, IRStore> {
-  const out = new Map<string, IRStore>();
-  for (const s of source.stores) if (!out.has(s.name)) out.set(s.name, s);
-  return out;
+export function findSystemStoreByUppercaseName(
+  source: HasStores,
+  upperName: string,
+): IRStore | undefined {
+  return lookup(source, upperName, { fold: "upper", scope: "system", foldStoredOnly: true });
 }

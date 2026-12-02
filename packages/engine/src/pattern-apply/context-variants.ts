@@ -64,7 +64,7 @@ import {
 import { entryGroupOf, insertBlockBeforeTerminalRules } from './ir-insert.js';
 import { markOrderNoteFor, oneMarkShorterPair, type OneMarkShorterPair } from './mark-decomposition.js';
 import { ruleLhsKind } from "../shared/rule-shape.js";
-import { findStore } from "../ir-query/index.js";
+import { findSystemStoreIgnoringCase } from "../ir-query/index.js";
 
 // Named for what these rules DO (accept the canonically-decomposed form of a
 // context the keyboard already handles precomposed), not for the tool that
@@ -148,7 +148,7 @@ export const BACKSPACE_UNWRAP_SKIPPED_MNEMONIC_WEB_NOTE =
  * only (kmcmplib emits just the `.kmx`), so it is not a web target.
  */
 function targetsIncludeWeb(ir: KeyboardIR): boolean {
-  const targets = findStore(ir, 'TARGETS', { match: "fold-upper", scope: "system" });
+  const targets = findSystemStoreIgnoringCase(ir, 'TARGETS');
   if (targets === undefined) return false;
   const text = targets.items
     .map((item) => storeItemText(item, ' '))

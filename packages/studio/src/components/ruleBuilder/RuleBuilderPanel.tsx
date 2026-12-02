@@ -194,6 +194,7 @@ function fmtOutputElement(el: OutputElement): string {
  * for a rule with an empty left-hand side (leading space), and for a layer()
  * value (single-quoted here, double-quoted by emitRule).
  */
+// Kept rather than emitRule: output differs (`match  > use(g)` double space, empty LHS gets a leading space, layer() single-quoted vs emitRule's double).
 export function formatRuleSummary(rule: IRRule): string {
   // eslint-disable-next-line no-restricted-syntax -- the summary reproduces the LHS verbatim, including where the codec's `+` separator sits, which the separator-free accessors drop
   const context = rule.context;

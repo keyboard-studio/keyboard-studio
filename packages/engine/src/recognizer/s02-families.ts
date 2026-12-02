@@ -52,7 +52,7 @@ import type {
 } from "@keyboard-studio/contracts";
 import { elementAtOffset, isDeadkeyOnlyOutput, isPlusSeparator, ruleContextElements } from "../shared/rule-shape.js";
 import { formatDkName, formatVKeyModifiers, isBehaviourOwned } from "./utils.js";
-import { findStore } from "../ir-query/index.js";
+import { findStoreExact } from "../ir-query/index.js";
 
 // ---------------------------------------------------------------------------
 // Cleaned context
@@ -113,7 +113,7 @@ export function matchS02Trigger(
     return { rule, deadkeyId: out.id, form: "char", element, triggerKey: element.value };
   }
   if (element.kind === "any") {
-    const store = findStore(ir, element.storeRef);
+    const store = findStoreExact(ir, element.storeRef);
     if (store === undefined || store.items.length !== 1) return null;
     const item = store.items[0]!;
     if (item.kind !== "char") return null;
@@ -356,8 +356,8 @@ export function findS02Families(ir: KeyboardIR): S02Family[] {
   }
   const validated: Validated[] = [];
   for (const acc of accOrder) {
-    const baseStore = findStore(ir, acc.baseStoreRef);
-    const outStore = findStore(ir, acc.outStoreRef);
+    const baseStore = findStoreExact(ir, acc.baseStoreRef);
+    const outStore = findStoreExact(ir, acc.outStoreRef);
     if (baseStore === undefined || outStore === undefined) continue;
     // Parallel-store invariant (Layer A per spec §10 Check #13).
     if (baseStore.items.length !== outStore.items.length) continue;
