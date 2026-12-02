@@ -56,7 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useGuardIntentStore.getState().resetForTest();
-  useRulesStepUiStore.getState().resetForTest();
+  useRulesStepUiStore.getState().reset();
 });
 
 describe("OverBroadGuardCard", () => {

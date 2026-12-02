@@ -67,6 +67,9 @@ import {
   getCriteriaRecordSnapshot,
   useCriteriaRecordStore,
 } from "../stores/criteriaRecordStore.ts";
+import { useSuggestedFixesStore } from "../stores/suggestedFixesStore.ts";
+import { useRulesStepUiStore } from "../stores/rulesStepUiStore.ts";
+import { useReproposalNoticeStore } from "../stores/reproposalNoticeStore.ts";
 import { useViewStateStore } from "../stores/viewStateStore.ts";
 import { useStepWalkStore } from "../stores/stepWalkStore.ts";
 import { useStepNavStore } from "../stores/stepNavStore.ts";
@@ -429,6 +432,32 @@ export const PROJECT_STORES: readonly ProjectStoreEntry[] = [
     noRevisionBecause: "attestations are made on the criteria page, not by a pane step",
   },
   {
+    id: "useSuggestedFixesStore",
+    subscribe: (l) => useSuggestedFixesStore.subscribe(l),
+    // Offers dedupe against the ids already offered, so one keyboard's fixes would
+    // suppress the next keyboard's offers of the same id.
+    reset: () => useSuggestedFixesStore.getState().clear(),
+    persistence: { kind: "transient", why: "recomputed from the working copy; only dispositions persist, in the decision record" },
+    revision: null,
+    noRevisionBecause: "transient",
+  },
+  {
+    id: "useRulesStepUiStore",
+    subscribe: (l) => useRulesStepUiStore.subscribe(l),
+    reset: () => useRulesStepUiStore.getState().reset(),
+    persistence: { kind: "transient", why: "which rule family is selected; the families belong to the keyboard" },
+    revision: null,
+    noRevisionBecause: "transient",
+  },
+  {
+    id: "useReproposalNoticeStore",
+    subscribe: (l) => useReproposalNoticeStore.subscribe(l),
+    reset: () => useReproposalNoticeStore.getState().clear(),
+    persistence: { kind: "transient", why: "a one-line notice pinned to a step of the current keyboard" },
+    revision: null,
+    noRevisionBecause: "transient",
+  },
+  {
     id: "useViewStateStore",
     subscribe: (l) => useViewStateStore.subscribe(l),
     // Spec 057 FR-052: view state clears with the session it belongs to.
@@ -466,12 +495,9 @@ export const PROJECT_STORES: readonly ProjectStoreEntry[] = [
 export const NOT_PROJECT_SCOPED: readonly { readonly id: string; readonly why: string }[] = [
   { id: "useJourneyContentsStore", why: "open state of the narrow-viewport contents sheet" },
   { id: "useProjectSwitchStore", why: "a remount counter; it is bumped by a project switch, not reset by one" },
-  { id: "useReproposalNoticeStore", why: "a one-line notice pinned to a step, cleared on the next navigation" },
   { id: "useRulesDemoArtifactStore", why: "a projection of the live compile artifact, republished on every build" },
-  { id: "useRulesStepUiStore", why: "which family card is selected on the rules step" },
   { id: "useStartOverStore", why: "the Start over handler SurveyView publishes up to the NavBar" },
   { id: "useStartPreviewStatusStore", why: "a projection of the live compile status of the previewed base" },
-  { id: "useSuggestedFixesStore", why: "recomputed from the working copy; only dispositions persist, in the decision record" },
   { id: "useUnappliedTextStore", why: "the leave-guard handle table; handles register while a code view is mounted" },
   { id: "useLastPickStore", why: "the just-added highlight in the inventory renderer (not exported)" },
 ];
