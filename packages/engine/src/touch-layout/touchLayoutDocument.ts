@@ -43,6 +43,7 @@ export interface RawKey {
   id: string;
   text?: string;
   output?: string;
+  sp?: string | number;
   width?: string | number;
   pad?: string | number;
   nextlayer?: string;

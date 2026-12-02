@@ -64,7 +64,7 @@ function symbolsLayerReturningTo(id: string, back: string): RawLayer {
       if (id === "symbol-caps" && k.id === "K_LOWER") {
         return { id: "T_UPPER", text: "*ABC*", sp: 2, nextlayer: "caps" };
       }
-      if (k.nextlayer === undefined && isTouchOneShotKey(k["sp"] as string | number | undefined)) return { ...k, nextlayer: back };
+      if (k.nextlayer === undefined && isTouchOneShotKey(k.sp)) return { ...k, nextlayer: back };
       if (k.nextlayer === "default") return { ...k, nextlayer: back };
       return k;
     });
