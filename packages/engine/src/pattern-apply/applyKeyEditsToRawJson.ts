@@ -155,17 +155,16 @@ import {
   resolveSubKeyEntry,
 } from "./keyEditOps.js";
 import { parseTouchKeyAddress } from "./touchKeyAddress.js";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
 import { DEFAULT_KEY_PAD_PCT, DEFAULT_KEY_WIDTH_PCT } from "./rowMetrics.js";
 import {
   isRawLayer,
   isRawPlatform,
+  parseTouchLayoutDocument,
+  serializeTouchLayoutDocument,
   type RawKey,
   type RawSubKey,
-} from "./touch-layout-wire-format.js";
-
-/** The top-level raw `.keyman-touch-layout` JSON object. */
-type RawTouchLayout = Record<string, unknown>;
+  type RawTouchLayout,
+} from "../touch-layout/touchLayoutDocument.js";
 
 export interface ApplyKeyEditsToRawJsonResult {
   /** Updated `.keyman-touch-layout` JSON string. */
@@ -770,7 +769,7 @@ export function applyKeyEditsToRawJson(
   const warnings: string[] = [];
   if (ops.length === 0) return { json: rawJson, warnings };
 
-  const layout = JSON.parse(rawJson) as RawTouchLayout;
+  const layout = parseTouchLayoutDocument(rawJson);
   const view = buildLayoutView(layout);
 
   for (const op of ops) {
@@ -868,5 +867,5 @@ export function applyKeyEditsToRawJson(
     }
   }
 
-  return { json: JSON.stringify(layout, null, TOUCH_LAYOUT_JSON_INDENT), warnings };
+  return { json: serializeTouchLayoutDocument(layout), warnings };
 }

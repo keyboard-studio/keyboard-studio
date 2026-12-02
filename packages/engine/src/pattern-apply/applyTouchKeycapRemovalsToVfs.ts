@@ -70,10 +70,15 @@
  */
 
 import type { TouchKeyIR, TouchLayoutIR, VirtualFS } from "@keyboard-studio/contracts";
-import { resolveOskAssetPaths, readVfsText } from "./oskAssetShared.js";
-import type { RawKey, RawPlatform, RawSubKey } from "./touch-layout-wire-format.js";
+import {
+  forEachTouchKey,
+  parseTouchLayoutDocument,
+  serializeTouchLayoutDocument,
+  transformTouchLayoutInVfs,
+  type RawKey,
+  type RawSubKey,
+} from "../touch-layout/touchLayoutDocument.js";
 import { touchFlickAddress, touchKeyAddress, touchSubKeyAddress } from "./touchKeyAddress.js";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -231,9 +236,6 @@ function stripDeletedFromKey(
 // Case B — raw `.keyman-touch-layout` JSON (splice-in-place)
 // ---------------------------------------------------------------------------
 
-/** The top-level raw `.keyman-touch-layout` JSON object. */
-type RawTouchLayout = Record<string, unknown>;
-
 /**
  * Splice `deletedTouchKeyIds` deletions directly onto a copy of the raw
  * `.keyman-touch-layout` JSON string, preserving every unmodified member's
@@ -246,34 +248,19 @@ export function applyTouchKeycapRemovalsToRawJson(
   const warnings: string[] = [];
   if (deletedTouchKeyIds.size === 0) return { json: rawJson, warnings };
 
-  const layout = JSON.parse(rawJson) as RawTouchLayout;
+  const layout = parseTouchLayoutDocument(rawJson);
   let changed = false;
 
-  for (const pName of Object.keys(layout)) {
-    const platform = layout[pName];
-    if (!platform || typeof platform !== "object") continue;
-    const p = platform as RawPlatform;
-    if (!Array.isArray(p.layer)) continue;
-
-    for (const layer of p.layer) {
-      if (!Array.isArray(layer.row)) continue;
-      for (const row of layer.row) {
-        if (!Array.isArray(row.key)) continue;
-        for (const key of row.key) {
-          if (stripDeletedFromRawKey(pName, layer.id, key, deletedTouchKeyIds)) {
-            changed = true;
-          }
-        }
-      }
-    }
-  }
+  forEachTouchKey(layout, (key, { platform, layer }) => {
+    if (stripDeletedFromRawKey(platform, layer.id, key, deletedTouchKeyIds)) changed = true;
+  });
 
   // Only re-stringify when something actually matched — an unmatched
   // (already-resolved-away, e.g. by the desktop cascade) deletion set must
   // not reformat the file (mirrors applyCarveKeycapRemovalsToVfs's own
   // changed-guard).
   return {
-    json: changed ? JSON.stringify(layout, null, TOUCH_LAYOUT_JSON_INDENT) : rawJson,
+    json: changed ? serializeTouchLayoutDocument(layout) : rawJson,
     warnings,
   };
 }
@@ -351,23 +338,14 @@ export function applyTouchKeycapRemovalsToVfs(
   const warnings: string[] = [];
   if (deletedTouchKeyIds.size === 0) return { warnings };
 
-  const { touchPath } = resolveOskAssetPaths(vfs, keyboardId);
-  const raw = readVfsText(vfs, touchPath);
-  if (raw === undefined) return { warnings };
-
-  let result: ApplyTouchKeycapRemovalsToRawJsonResult;
-  try {
-    result = applyTouchKeycapRemovalsToRawJson(raw, deletedTouchKeyIds);
-  } catch {
-    warnings.push(
-      `[applyTouchKeycapRemovals] .keyman-touch-layout at "${touchPath}" is not valid JSON — touch method deletions not applied`,
-    );
-    return { warnings };
-  }
-
-  if (result.json !== raw) {
-    vfs.set(touchPath, result.json, false);
-  }
-  warnings.push(...result.warnings);
+  warnings.push(
+    ...transformTouchLayoutInVfs(
+      vfs,
+      keyboardId,
+      (raw) => applyTouchKeycapRemovalsToRawJson(raw, deletedTouchKeyIds),
+      (touchPath) =>
+        `[applyTouchKeycapRemovals] .keyman-touch-layout at "${touchPath}" is not valid JSON — touch method deletions not applied`,
+    ),
+  );
   return { warnings };
 }
