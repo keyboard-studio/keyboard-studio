@@ -22,6 +22,7 @@ import { useSurveyAnswerStore } from "../stores/surveyAnswerStore.ts";
 import { useDecisionStore } from "../stores/decisionStore.ts";
 import { useTestingStore } from "../stores/testingStore.ts";
 import { useCriteriaRecordStore } from "../stores/criteriaRecordStore.ts";
+import { useGuardIntentStore } from "../stores/guardIntentStore.ts";
 import { useDecisionLogStore } from "../decisions/decisionLogStore.ts";
 import { resetRebuildTrail } from "../decisions/rebuildWorkingCopy.ts";
 
@@ -56,6 +57,8 @@ export function resetSession(opts: ResetSessionOptions = {}): void {
   useTestingStore.getState().reset();
   // Spec 084 D5: criteria attestations and confirmations.
   useCriteriaRecordStore.getState().reset();
+  // Spec 082 FR-020: guard dispositions name the abandoned keyboard's rules.
+  useGuardIntentStore.getState().reset();
   resetRebuildTrail();
   const accessToken = opts.accessToken ?? null;
   if (abandonedProjectKey !== null && accessToken !== null)

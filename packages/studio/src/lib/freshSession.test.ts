@@ -13,6 +13,7 @@ import { setActiveProjectKey, resolveActiveProjectKey } from "./draftPersistence
 import { useTestingStore } from "../stores/testingStore.ts";
 import { useCriteriaRecordStore } from "../stores/criteriaRecordStore.ts";
 import { useDecisionLogStore } from "../decisions/decisionLogStore.ts";
+import { useGuardIntentStore } from "../stores/guardIntentStore.ts";
 
 function seedKeyboardA(): void {
   setActiveProjectKey("kb_a");
@@ -28,6 +29,8 @@ function seedKeyboardA(): void {
     payload: { kind: "survey-answer", questionId: "q_name", answerType: "text", value: "A" },
     provenance: { agency: "hand-set" },
   });
+  useGuardIntentStore.getState().keepOverBroadGuard("guard_a");
+  useGuardIntentStore.getState().noteGuardNarrowed("q_a", "rule_a");
 }
 
 beforeEach(() => {
@@ -38,7 +41,7 @@ beforeEach(() => {
 });
 
 describe("resetSession", () => {
-  it("empties the testing, criteria-record and decision-log stores", () => {
+  it("empties the testing, criteria-record, decision-log and guard-intent stores", () => {
     seedKeyboardA();
     expect(useTestingStore.getState().snapshot()).toBeDefined();
     expect(useDecisionLogStore.getState().record.entries).toHaveLength(1);
@@ -48,6 +51,8 @@ describe("resetSession", () => {
     expect(useTestingStore.getState().snapshot()).toBeUndefined();
     expect(useCriteriaRecordStore.getState().attestations).toEqual({});
     expect(useDecisionLogStore.getState().record.entries).toHaveLength(0);
+    expect(useGuardIntentStore.getState().keptGuardRuleIds.size).toBe(0);
+    expect(useGuardIntentStore.getState().narrowUndoStack).toHaveLength(0);
     expect(resolveActiveProjectKey()).toBeNull();
   });
 

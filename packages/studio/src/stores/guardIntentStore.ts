@@ -14,8 +14,9 @@
 //
 // Durable: kept/dismissed dispositions are part of the working-copy draft
 // snapshot (persistWorkingCopy.ts) and survive resume. They reset when the
-// working copy's IR is replaced wholesale (setIR) — node ids from a previous
-// base keyboard would be stale.
+// working copy's IR is replaced wholesale (setIR) and when the keyboard is
+// abandoned (lib/freshSession.ts resetSession) — node ids from a previous
+// keyboard would be stale.
 
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 
