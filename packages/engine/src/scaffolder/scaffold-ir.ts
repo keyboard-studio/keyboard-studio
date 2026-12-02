@@ -17,6 +17,7 @@ import {
 } from "../shared/siblingAssetStores.js";
 import { atLeastMinimumFormatVersion } from "../pattern-apply/mark-guards.js";
 import { pruneUnusedDeadkeys } from "../shared/pruneUnusedDeadkeys.js";
+import { findStore as findStoreByName } from "../ir-query/index.js";
 
 export interface ScaffoldIRIdentity {
   keyboardId: string;
@@ -56,8 +57,7 @@ function stringToStoreItems(s: string): StoreItem[] {
 
 /** Shared lookup used by setSystemStore/getSystemStoreString below. */
 function findSystemStore(ir: KeyboardIR, name: string): IRStore | undefined {
-  const upper = name.toUpperCase();
-  return ir.stores.find((s) => s.isSystem && s.name.toUpperCase() === upper);
+  return findStoreByName(ir, name, { match: "fold-upper", scope: "system" });
 }
 
 function setSystemStore(ir: KeyboardIR, name: string, value: string): void {

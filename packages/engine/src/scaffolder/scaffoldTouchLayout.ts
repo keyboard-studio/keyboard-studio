@@ -47,7 +47,15 @@ import type {
   IRRule,
   IRGroup,
 } from "@keyboard-studio/contracts";
-import { ruleContextElements, ruleKeystroke } from "../shared/rule-shape.js";
+import { ruleContextElements } from "../shared/rule-shape.js";
+import {
+  findStore,
+  leadingCharRunOfRule,
+  strictVkeyOfRule,
+  touchKeyOutputs,
+  type TouchKeyLayer,
+  type TouchKeyOutputs,
+} from "../ir-query/index.js";
 import { NodeIdMinter } from "../shared/node-ids.js";
 import { charToUnicodeKeyId } from "../shared/touch-ids.js";
 import { decomposeGrapheme } from "../character-discovery/decompose.js";
@@ -226,10 +234,10 @@ const MARK_FALLBACK_VKEY: Readonly<Record<string, string>> = {
 // ---------------------------------------------------------------------------
 
 /** Modifier buckets we track from the desktop rules. */
-type LayerId = "default" | "shift" | "rightalt" | "rightalt-shift";
+type LayerId = TouchKeyLayer;
 
 /** The first character output for a given (vkey, layer) pair. */
-type KeyMap = Map<string, Map<LayerId, string>>;
+type KeyMap = TouchKeyOutputs;
 
 /** Deadkey successor characters keyed by vkey. */
 type DeadkeySuccessors = Map<string, string[]>;
@@ -237,101 +245,6 @@ type DeadkeySuccessors = Map<string, string[]>;
 // ---------------------------------------------------------------------------
 // Desktop rule processing helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Classify the modifier set of a rule into one of the three touch layers
- * (or null if the modifiers make the rule irrelevant to touch, e.g. CAPS).
- */
-function classifyModifiers(rule: IRRule, group: IRGroup): LayerId | null {
-  let hasShift = false;
-  let hasRalt = false;
-  let hasCaps = false;
-
-  const keystroke = ruleKeystroke(rule, group);
-  if (keystroke?.kind === "vkey") {
-    for (const mod of keystroke.modifiers) {
-      if (mod === "SHIFT") hasShift = true;
-      if (mod === "RALT" || mod === "RIGHTALT") hasRalt = true;
-      if (mod === "CAPS" || mod === "NCAPS") hasCaps = true;
-    }
-  }
-
-  // CAPS-keyed rules are stripped by scaffoldIR; skip any that remain.
-  if (hasCaps) return null;
-  // RALT alone → "rightalt"; SHIFT alone → "shift"; no mods → "default";
-  // RALT+SHIFT → "rightalt-shift" (uppercase special letters, reachable via the
-  // shift<->rightalt-shift and rightalt<->rightalt-shift toggle wiring).
-  //
-  // These three checks are exhaustive over (hasRalt, hasShift) ∈ {T,F}×{T,F}
-  // minus the three cases already covered — the only combination left is
-  // hasRalt && hasShift, so the final return is unconditional (no dead
-  // `return null` needed after it).
-  if (hasRalt && !hasShift) return "rightalt";
-  if (hasShift && !hasRalt) return "shift";
-  if (!hasRalt && !hasShift) return "default";
-  return "rightalt-shift";
-}
-
-/**
- * Extract the character output from a rule's output elements.
- *
- * Concatenates every element in the *leading run* of consecutive kind:"char"
- * elements (e.g. a digraph or a base+combining-mark sequence emitted as two
- * literals: `> 'e' U+0301`) rather than returning only the first one, so
- * multi-char outputs survive intact on the touch key's text/output. Stops at
- * the first non-char element (a deadkey/beep/index/etc. mid-output changes
- * the rule's meaning; only the leading literal run is a "simple character").
- * Whatever normalization form the source characters are already in is kept
- * as-is — this is plain string concatenation, never a re-normalize.
- * Returns null when the rule produces no leading literal character(s).
- */
-function charOutputText(rule: IRRule): string | null {
-  let text = "";
-  for (const el of rule.output) {
-    if (el.kind !== "char") break;
-    text += el.value;
-  }
-  return text.length > 0 ? text : null;
-}
-
-/**
- * Extract the vkey name from the rule's keystroke.
- */
-function extractVkey(rule: IRRule, group: IRGroup): string | null {
-  const keystroke = ruleKeystroke(rule, group);
-  return keystroke?.kind === "vkey" ? keystroke.name : null;
-}
-
-/**
- * Build a (vkey → layerId → char) map from the IR's rule groups.
- * Only one character output per (vkey, layer) is recorded (first-wins).
- */
-function buildKeyMap(ir: KeyboardIR): KeyMap {
-  const map: KeyMap = new Map();
-
-  for (const group of ir.groups) {
-    if (group.readonly) continue;
-    for (const rule of group.rules) {
-      const vkey = extractVkey(rule, group);
-      if (!vkey) continue;
-
-      const layer = classifyModifiers(rule, group);
-      if (!layer) continue;
-
-      const char = charOutputText(rule);
-      if (!char) continue;
-
-      if (!map.has(vkey)) map.set(vkey, new Map());
-      const layerMap = map.get(vkey)!;
-      if (!layerMap.has(layer)) {
-        // first-wins per (vkey, layer)
-        layerMap.set(layer, char);
-      }
-    }
-  }
-
-  return map;
-}
 
 /**
  * Build a (char → vkey) reverse-lookup from the keyMap, so a base letter
@@ -475,8 +388,8 @@ function buildDeadkeySuccessors(
 
           // Shape 1 (collapsed): deadkey context + a triggering vkey + a
           // direct char output, all on the same rule.
-          const directVkey = extractVkey(rule, group);
-          const directChar = charOutputText(rule);
+          const directVkey = strictVkeyOfRule(rule, group);
+          const directChar = leadingCharRunOfRule(rule);
           if (directVkey && directChar) {
             addSuccessor(directVkey, directChar);
             matchedFromOwnedNodes = true;
@@ -504,8 +417,8 @@ function buildDeadkeySuccessors(
           }
           if (accentedStoreRef === undefined) continue;
 
-          const baseStore = ir.stores.find((s) => s.name === baseStoreRef);
-          const accentedStore = ir.stores.find((s) => s.name === accentedStoreRef);
+          const baseStore = findStore(ir, baseStoreRef);
+          const accentedStore = findStore(ir, accentedStoreRef);
           if (!baseStore || !accentedStore) continue;
           if (baseStore.items.length !== accentedStore.items.length) continue;
 
@@ -2241,7 +2154,7 @@ export function scaffoldTouchLayoutWithDiagnostics(
   platformStyle: "phone" | "tablet" = "phone",
 ): ScaffoldTouchLayoutResult {
   const minter = new NodeIdMinter();
-  const keyMap = buildKeyMap(ir);
+  const keyMap = touchKeyOutputs(ir);
   const charToVkey = buildCharToVkeyMap(keyMap);
   const { successors: deadkeySuccessors, rejected: rejectedSuccessors } = buildDeadkeySuccessors(
     ir,

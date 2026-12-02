@@ -31,6 +31,7 @@
 
 import type { IRGroup, IRHeader, IRStore, KeyboardIR } from "@keyboard-studio/contracts";
 import { resolveCarveCascade } from "./carveCascade.js";
+import { findStore } from "../ir-query/index.js";
 
 /**
  * Produce a deletion-filtered copy of `startIr`.
@@ -170,7 +171,7 @@ function reconcileHeaderSystemStores(
   );
   if (deletedNames.size === 0) return header;
   const textOf = (name: string): string | undefined => {
-    const store = stores.find((s) => s.isSystem && s.name.toUpperCase() === name);
+    const store = findStore({ stores }, name, { match: "fold-upper", scope: "system" });
     if (store === undefined) return undefined;
     return store.items
       .map((it) => (it.kind === "char" ? it.value : it.kind === "raw" ? (it.text ?? "") : ""))

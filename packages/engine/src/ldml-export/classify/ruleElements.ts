@@ -34,6 +34,7 @@ import {
 } from "./keystrokes.js";
 import { isNulToken, layerOf, platformOf, setLayerOf } from "./rawText.js";
 import { OPAQUE_REASONS } from "../../codec/opaque-reasons.js";
+import { findStore as findStoreByName } from "../../ir-query/index.js";
 
 /** Cap on transforms from one rule (cartesian expansion); the lowering exports the same value. */
 export const MAX_TRANSFORMS_PER_RULE = 1000;
@@ -93,7 +94,7 @@ export function dkKey(el: { kind: "deadkey"; id: number } | { kind: "namedDeadke
 
 export function findStore(ir: KeyboardIR, name: string): IRStore | undefined {
   const n = name.toLowerCase();
-  return ir.stores.find((s) => !s.isSystem && s.name.toLowerCase() === n);
+  return findStoreByName(ir, n, { match: "fold-lower", scope: "user" });
 }
 
 /** True for context elements that produce no text: guards, anchors, conditions. */

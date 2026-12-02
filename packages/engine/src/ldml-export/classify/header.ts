@@ -3,6 +3,7 @@
 
 import type { IRStore, KeyboardIR } from "@keyboard-studio/contracts";
 import type { ItemSink } from "./items.js";
+import { findStore } from "../../ir-query/index.js";
 
 /** The text of a store: its char items joined (other item kinds contribute nothing). */
 export function storeText(store: IRStore): string {
@@ -14,7 +15,7 @@ export function storeText(store: IRStore): string {
 /** The value of a system store by name (case-insensitive, without `&`), or undefined. */
 export function systemStoreValue(ir: KeyboardIR, name: string): string | undefined {
   const want = name.toUpperCase();
-  const s = ir.stores.find((x) => x.isSystem && x.name.replace(/^&/, "").toUpperCase() === want);
+  const s = findStore(ir, want, { match: "fold-upper", scope: "system", ignoreLeadingAmpersand: true });
   return s === undefined ? undefined : storeText(s);
 }
 

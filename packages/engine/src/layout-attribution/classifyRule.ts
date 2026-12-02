@@ -30,6 +30,7 @@ import type {
   StoreItem,
 } from "@keyboard-studio/contracts";
 import type { ReadOnlyReason, RowShape } from "./types.js";
+import { findStore as findStoreByName } from "../ir-query/index.js";
 
 /** One physical key in one layer. */
 export interface KeyRef {
@@ -130,7 +131,7 @@ function toLayoutContext(els: readonly (ContextElement | OutputElement)[]): Layo
 
 function findStore(ir: KeyboardIR, name: string): { items: StoreItem[] } | undefined {
   const want = name.toLowerCase();
-  return ir.stores.find((s) => !s.isSystem && s.name.toLowerCase() === want);
+  return findStoreByName(ir, want, { match: "fold-lower", scope: "user" });
 }
 
 function plainCharList(store: { items: StoreItem[] } | undefined): string[] | null {

@@ -13,6 +13,7 @@
 import { US_BASE_LAYOUT, ruleKeystroke, ruleLhsKind } from "@keyboard-studio/contracts";
 import { withoutOutsStores } from "@keyboard-studio/contracts";
 import type { KeyboardIR, StoreItem } from "@keyboard-studio/contracts";
+import { findStore } from "../ir-query/index.js";
 
 export type PositionState = "none" | "shift" | "altgr" | "shiftAltgr";
 
@@ -52,7 +53,7 @@ function coverKey(vkey: string, state: PositionState): string {
 
 function storeItems(ir: KeyboardIR, name: string): readonly StoreItem[] {
   const n = name.toLowerCase();
-  return ir.stores.find((s) => !s.isSystem && s.name.toLowerCase() === n)?.items ?? [];
+  return findStore(ir, n, { match: "fold-lower", scope: "user" })?.items ?? [];
 }
 
 function coverItem(covered: Set<string>, el: { kind: string; name?: string; value?: string; modifiers?: string[] }): void {
