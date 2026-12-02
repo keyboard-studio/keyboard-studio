@@ -28,7 +28,7 @@ import type { RuleToleranceFinding, SimKeyInput } from "@keyboard-studio/contrac
 
 import type { ContextToleranceState } from "../stores/workingCopyStore.ts";
 import { loadContextToleranceEngine } from "../lib/contextToleranceEngine.ts";
-import { vkeyLabel } from "../lib/irToCarveNodes.ts";
+import { vkeyLabel } from "../lib/keyDisplayLabels.ts";
 import { codepointLabel } from "../survey/codepointLabel.ts";
 import { TEXT_DIM, TEXT_MAIN } from "../ui/theme.ts";
 

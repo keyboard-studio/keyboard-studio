@@ -16,7 +16,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
 import type { AttachmentProposal } from "@keyboard-studio/engine";
 import { toUPlusNotation } from "@keyboard-studio/contracts";
-import { prefixCombiningMark } from "../../lib/irToCarveNodes.ts";
+import { prefixCombiningMark } from "../../lib/keyDisplayLabels.ts";
 import { ATTACHMENT_SPACE, ATTACHMENT_START_OF_LINE } from "./marksViews.ts";
 import {
   ACCENT,

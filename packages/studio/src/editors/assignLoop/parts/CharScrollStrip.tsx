@@ -55,7 +55,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
 import type { MechanismAssignment, Modality } from "@keyboard-studio/contracts";
 import { toUPlusNotation, toHex4 } from "@keyboard-studio/contracts";
-import { displayChar } from "../../../lib/irToCarveNodes.ts";
+import { displayChar } from "../../../lib/keyDisplayLabels.ts";
 import { getProducerBadge } from "./charMechanisms.ts";
 import { indexOfChar, sameCharIdentity } from "../usePositionalCharNav.ts";
 import {

@@ -11,8 +11,9 @@
  * mutation. Pure, browser-safe, no I/O.
  */
 
-import type { IRStore, KeyboardIR } from "@keyboard-studio/contracts";
+import type { IRRule, IRStore, KeyboardIR } from "@keyboard-studio/contracts";
 import { buildProducerIndex, type ProducerIndex } from "./producerIndex.js";
+import { buildProducerRuleIndex } from "./producerRuleIndex.js";
 import {
   kvksKeyOutputs,
   touchKeyOutputs,
@@ -33,6 +34,8 @@ export interface IrQuery {
   kvksKeyOutputs(): KvksKeyOutputs;
   /** NFC character -> number of distinct places that emit it. Computed once. */
   producerCounts(): ProducerIndex;
+  /** NFC character -> candidate producing rules in IR order (a superset; see buildProducerRuleIndex). */
+  producerRules(skipRule?: (rule: IRRule) => boolean): ReadonlyMap<string, readonly IRRule[]>;
 }
 
 export function queryIr(ir: KeyboardIR): IrQuery {
@@ -47,5 +50,6 @@ export function queryIr(ir: KeyboardIR): IrQuery {
     touchKeyOutputs: () => (touch ??= touchKeyOutputs(ir)),
     kvksKeyOutputs: () => (kvks ??= kvksKeyOutputs(ir)),
     producerCounts: () => (producers ??= buildProducerIndex(ir)),
+    producerRules: (skipRule) => buildProducerRuleIndex(ir, skipRule),
   };
 }

@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
 import { toUPlusNotation } from "@keyboard-studio/contracts";
-import { invisibleCharLabel } from "../../lib/irToCarveNodes.ts";
+import { invisibleCharLabel } from "../../lib/keyDisplayLabels.ts";
 import { useDecisionStore } from "../../stores/decisionStore.ts";
 import { deriveSurveyContext } from "../../decisions/identitySelectors.ts";
 import { useInventoryDraft } from "../useInventoryDraft.ts";

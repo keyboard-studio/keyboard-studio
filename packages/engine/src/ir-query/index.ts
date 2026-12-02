@@ -3,3 +3,4 @@ export * from "./irQuery.js";
 export * from "./stores.js";
 export * from "./keyOutputs.js";
 export * from "./producerIndex.js";
+export * from "./producerRuleIndex.js";

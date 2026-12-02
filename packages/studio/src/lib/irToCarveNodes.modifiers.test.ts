@@ -4,7 +4,8 @@
 
 import { describe, it, expect } from 'vitest';
 import type { IRRule } from '@keyboard-studio/contracts';
-import { ruleModifier, modifierLabel, groupToGlyphs } from './irToCarveNodes.ts';
+import { groupToGlyphs } from './irToCarveNodes.ts';
+import { ruleModifier, modifierLabel } from './keyDisplayLabels.ts';
 import { makeVkeyRule, makeCharOnlyRule, makeGroup } from './__fixtures__/irToCarveNodes.ts';
 
 // ---------------------------------------------------------------------------

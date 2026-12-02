@@ -17,3 +17,4 @@ export {
 export type { TouchKeyLayer, TouchKeyOutputs, KvksKeyOutput, KvksKeyOutputs } from "./keyOutputs.js";
 export { buildProducerIndex } from "./producerIndex.js";
 export type { ProducerIndex } from "./producerIndex.js";
+export { buildProducerRuleIndex } from "./producerRuleIndex.js";

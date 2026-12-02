@@ -5,7 +5,7 @@ import { KindBadge } from './KindBadge.tsx';
 import type { CardKind } from './KindBadge.tsx';
 import { KeySeq } from './KeySeq.tsx';
 import { ChevronIcon, UndoIcon, CheckIcon } from './carveShared.tsx';
-import { displayChar } from '../../../lib/irToCarveNodes.ts';
+import { displayChar } from '../../../lib/keyDisplayLabels.ts';
 
 export type RemovedItem =
   | { type: 'node'; id: string; kind: CardKind; label: string; count: number; glyphIds?: string[] | undefined }

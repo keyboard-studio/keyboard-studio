@@ -16,7 +16,7 @@ import { useLayoutEffect, useState, type PointerEvent } from "react";
 import { useLingui } from "@lingui/react/macro";
 import type { CharacterDescription } from "@keyboard-studio/engine";
 import { BG_PAGE, BORDER, TEXT_DIM, TEXT_MAIN } from "../surveyStyles.ts";
-import { prefixCombiningMark } from "../../lib/irToCarveNodes.ts";
+import { prefixCombiningMark } from "../../lib/keyDisplayLabels.ts";
 
 export const CHARACTER_INFO_POPOVER_ID = "char-info-popover";
 
