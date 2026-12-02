@@ -67,6 +67,9 @@ import {
   getCriteriaRecordSnapshot,
   useCriteriaRecordStore,
 } from "../stores/criteriaRecordStore.ts";
+import { useSuggestedFixesStore } from "../stores/suggestedFixesStore.ts";
+import { useRulesStepUiStore } from "../stores/rulesStepUiStore.ts";
+import { useReproposalNoticeStore } from "../stores/reproposalNoticeStore.ts";
 import { useViewStateStore } from "../stores/viewStateStore.ts";
 import { useStepWalkStore } from "../stores/stepWalkStore.ts";
 import { useStepNavStore } from "../stores/stepNavStore.ts";
@@ -154,7 +157,8 @@ export interface RevisionSnapshot {
 /** A store's part of a revision snapshot. */
 export interface RevisionSlice {
   /** Cloned, so a later in-place mutation of a live object never reaches the snapshot. */
-  readonly capture: () => Partial<RevisionSnapshot>;
+  /** Absent when the store only restores (its state was captured inside another slice). */
+  readonly capture?: () => Partial<RevisionSnapshot>;
   readonly restore: (snapshot: RevisionSnapshot) => void;
 }
 
@@ -164,17 +168,14 @@ export interface RevisionSlice {
 
 /**
  * How a store relates to the saved draft.
- *   draft        owns an envelope slice.
- *   draft-rides  its state is written inside another store's slice (guard intent
- *                rides the working-copy slice); that slice's codec saves and
- *                restores it.
- *   transient    never saved. `clearedOnRestore` marks session state that the
- *                working-copy restore empties (applyWorkingCopySnapshotToStores).
+ *   draft      its changes are saved. `slice` is the envelope slice it owns, or
+ *              null when its state is written inside another store's slice (the
+ *              guard intent rides the working-copy slice, whose codec saves it).
+ *   transient  never saved, with the reason.
  */
 export type StorePersistence =
-  | { readonly kind: "draft"; readonly slice: DraftSlice }
-  | { readonly kind: "draft-rides"; readonly ridesIn: DraftSliceKey }
-  | { readonly kind: "transient"; readonly why: string; readonly clearedOnRestore?: true };
+  | { readonly kind: "draft"; readonly slice: DraftSlice | null }
+  | { readonly kind: "transient"; readonly why: string };
 
 export interface ProjectStoreEntry {
   /** The store's hook name, as exported (projectStores.test.ts matches it against the source). */
@@ -194,10 +195,9 @@ export function schedulesSave(entry: ProjectStoreEntry): boolean {
   return entry.persistence.kind !== "transient";
 }
 
-// Registry order is the restore order. A slice that reads another's restored
-// state follows it (the guard intent rides the working copy; the decision
-// slice's legacy migration reads the restored traversal). It is also the order
-// the envelope's keys are written in, which the cloud sync hashes.
+// Registry order is the order the envelope's keys are written in, which the cloud
+// sync hashes, and the order revision slices restore in. Draft slices restore in
+// DRAFT_RESTORE_ORDER below; order is behaviour, so neither list is incidental.
 export const PROJECT_STORES: readonly ProjectStoreEntry[] = [
   {
     id: "useWorkingCopyStore",
@@ -225,7 +225,6 @@ export const PROJECT_STORES: readonly ProjectStoreEntry[] = [
     persistence: {
       kind: "transient",
       why: "memory only: the undo log of the applied changes this session; files are the record",
-      clearedOnRestore: true,
     },
     revision: {
       // The records are immutable once pushed: copy the array, keep them by reference.
@@ -242,7 +241,6 @@ export const PROJECT_STORES: readonly ProjectStoreEntry[] = [
     persistence: {
       kind: "transient",
       why: "a cache rebuilt from the undo log on every change",
-      clearedOnRestore: true,
     },
     revision: null,
     noRevisionBecause: "rebuilt from the undo log, which the revision restores",
@@ -254,7 +252,6 @@ export const PROJECT_STORES: readonly ProjectStoreEntry[] = [
     persistence: {
       kind: "transient",
       why: "a cache rebuilt from the undo log on every change",
-      clearedOnRestore: true,
     },
     revision: null,
     noRevisionBecause: "rebuilt from the undo log, which the revision restores",
@@ -265,11 +262,11 @@ export const PROJECT_STORES: readonly ProjectStoreEntry[] = [
     // Spec 082 FR-020: dispositions name the abandoned keyboard's rules.
     reset: () => useGuardIntentStore.getState().reset(),
     // The kept / dismissed / narrowed dispositions are written inside the
-    // working-copy slice. The opened and edited family ids, the bundle flag and
+    // working-copy slice (so `slice` is null: that slice's codec saves and restores
+    // them, in applyWorkingCopySnapshotToStores). The opened and edited family ids, the bundle flag and
     // the Narrow undo stack are session signals and are never saved.
-    persistence: { kind: "draft-rides", ridesIn: "workingCopy" },
+    persistence: { kind: "draft", slice: null },
     revision: {
-      capture: () => ({}),
       // The Narrow undo stack is not touched: the session continues past a revision.
       restore: (snapshot) =>
         useGuardIntentStore.setState({
@@ -429,6 +426,32 @@ export const PROJECT_STORES: readonly ProjectStoreEntry[] = [
     noRevisionBecause: "attestations are made on the criteria page, not by a pane step",
   },
   {
+    id: "useSuggestedFixesStore",
+    subscribe: (l) => useSuggestedFixesStore.subscribe(l),
+    // Offers dedupe against the ids already offered, so one keyboard's fixes would
+    // suppress the next keyboard's offers of the same id.
+    reset: () => useSuggestedFixesStore.getState().clear(),
+    persistence: { kind: "transient", why: "recomputed from the working copy; only dispositions persist, in the decision record" },
+    revision: null,
+    noRevisionBecause: "transient",
+  },
+  {
+    id: "useRulesStepUiStore",
+    subscribe: (l) => useRulesStepUiStore.subscribe(l),
+    reset: () => useRulesStepUiStore.getState().reset(),
+    persistence: { kind: "transient", why: "which rule family is selected; the families belong to the keyboard" },
+    revision: null,
+    noRevisionBecause: "transient",
+  },
+  {
+    id: "useReproposalNoticeStore",
+    subscribe: (l) => useReproposalNoticeStore.subscribe(l),
+    reset: () => useReproposalNoticeStore.getState().clear(),
+    persistence: { kind: "transient", why: "a one-line notice pinned to a step of the current keyboard" },
+    revision: null,
+    noRevisionBecause: "transient",
+  },
+  {
     id: "useViewStateStore",
     subscribe: (l) => useViewStateStore.subscribe(l),
     // Spec 057 FR-052: view state clears with the session it belongs to.
@@ -466,12 +489,9 @@ export const PROJECT_STORES: readonly ProjectStoreEntry[] = [
 export const NOT_PROJECT_SCOPED: readonly { readonly id: string; readonly why: string }[] = [
   { id: "useJourneyContentsStore", why: "open state of the narrow-viewport contents sheet" },
   { id: "useProjectSwitchStore", why: "a remount counter; it is bumped by a project switch, not reset by one" },
-  { id: "useReproposalNoticeStore", why: "a one-line notice pinned to a step, cleared on the next navigation" },
   { id: "useRulesDemoArtifactStore", why: "a projection of the live compile artifact, republished on every build" },
-  { id: "useRulesStepUiStore", why: "which family card is selected on the rules step" },
   { id: "useStartOverStore", why: "the Start over handler SurveyView publishes up to the NavBar" },
   { id: "useStartPreviewStatusStore", why: "a projection of the live compile status of the previewed base" },
-  { id: "useSuggestedFixesStore", why: "recomputed from the working copy; only dispositions persist, in the decision record" },
   { id: "useUnappliedTextStore", why: "the leave-guard handle table; handles register while a code view is mounted" },
   { id: "useLastPickStore", why: "the just-added highlight in the inventory renderer (not exported)" },
 ];
@@ -502,7 +522,9 @@ export function subscribeToPersistedStores(onChange: () => void): () => void {
 export function captureDraftSlices(): DraftSlices {
   const slices: Partial<DurableDraft> = {};
   for (const entry of PROJECT_STORES) {
-    if (entry.persistence.kind === "draft") Object.assign(slices, entry.persistence.slice.capture());
+    if (entry.persistence.kind === "draft" && entry.persistence.slice !== null) {
+      Object.assign(slices, entry.persistence.slice.capture());
+    }
   }
   const { workingCopy, traversal } = slices;
   if (workingCopy === undefined || traversal === undefined) {
@@ -512,13 +534,40 @@ export function captureDraftSlices(): DraftSlices {
 }
 
 /**
- * Restore every draft slice from `source`, in registry order. The caller has
- * validated the envelope (version, working copy and traversal shape) and owns
- * what follows: appending `ctx.orphans` to the decision trail.
+ * The order draft slices restore in. It is its own list, not the registry's,
+ * because it is not the order they are written in (the envelope's key order,
+ * which the cloud sync hashes): the survey answers are projected back from the
+ * decisions, and the decisions slice runs the legacy migrations that read the
+ * restored traversal, so
+ *   - the working copy goes first (it also restores the guard intent and empties
+ *     the applied-change session);
+ *   - the traversal precedes the decisions;
+ *   - the decisions precede the survey answers and the decision record.
+ * That is the order before the registry existed; projectStores.test.ts checks
+ * the list names every registered slice exactly once.
+ */
+export const DRAFT_RESTORE_ORDER: readonly DraftSliceKey[] = [
+  "workingCopy",
+  "traversal",
+  "decisions",
+  "criteriaRecord",
+  "surveyAnswers",
+  "decisionRecord",
+  "testing",
+];
+
+/**
+ * Restore every draft slice from `source`, in {@link DRAFT_RESTORE_ORDER}. The
+ * caller has validated the envelope (version, working copy and traversal shape)
+ * and owns what follows: appending `ctx.orphans` to the decision trail.
  */
 export function restoreDraftSlices(source: DraftSource, ctx: DraftRestoreContext): void {
-  for (const entry of PROJECT_STORES) {
-    if (entry.persistence.kind === "draft") entry.persistence.slice.restore(source, ctx);
+  for (const key of DRAFT_RESTORE_ORDER) {
+    for (const entry of PROJECT_STORES) {
+      if (entry.persistence.kind === "draft" && entry.persistence.slice?.key === key) {
+        entry.persistence.slice.restore(source, ctx);
+      }
+    }
   }
 }
 
@@ -526,7 +575,7 @@ export function restoreDraftSlices(source: DraftSource, ctx: DraftRestoreContext
 export function captureRevision(): RevisionSnapshot {
   const parts: Partial<RevisionSnapshot> = {};
   for (const entry of PROJECT_STORES) {
-    if (entry.revision !== null) Object.assign(parts, entry.revision.capture());
+    if (entry.revision?.capture !== undefined) Object.assign(parts, entry.revision.capture());
   }
   const { workingCopy, decisions, surveyAnswers, decisionRecord, openUndo } = parts;
   if (

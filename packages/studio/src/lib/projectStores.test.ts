@@ -27,7 +27,8 @@ import {
   resetProjectStores,
   schedulesSave,
   subscribeToPersistedStores,
-  type ProjectStoreEntry,
+  type DraftSlice,
+  DRAFT_RESTORE_ORDER,
 } from "./projectStores.ts";
 import { applyRemoteDraft, draftKey, loadDraft, saveDraft, type DurableDraft } from "./draftPersistence.ts";
 import { SEED_PROJECT_KEY, seedProject } from "../test/seedProject.ts";
@@ -38,37 +39,50 @@ import { useOpenRemovalStore } from "../stores/openRemovalStore.ts";
 import { useViewStateStore } from "../stores/viewStateStore.ts";
 import { useStepWalkStore } from "../stores/stepWalkStore.ts";
 
-type DraftEntry = ProjectStoreEntry & {
-  persistence: Extract<ProjectStoreEntry["persistence"], { kind: "draft" }>;
-};
+interface SliceEntry {
+  readonly id: string;
+  readonly slice: DraftSlice;
+}
 
-const draftEntries = PROJECT_STORES.filter((e): e is DraftEntry => e.persistence.kind === "draft");
+/** The entries that own an envelope slice. */
+const draftEntries: SliceEntry[] = PROJECT_STORES.flatMap((e) =>
+  e.persistence.kind === "draft" && e.persistence.slice !== null ? [{ id: e.id, slice: e.persistence.slice }] : [],
+);
 
 /** Each draft slice as it would be saved, by envelope key, as plain JSON. */
 function captureSlices(): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const entry of draftEntries) {
-    const captured: Record<string, unknown> = { ...entry.persistence.slice.capture() };
-    out[entry.persistence.slice.key] = JSON.parse(JSON.stringify(captured[entry.persistence.slice.key] ?? null));
+    const captured: Record<string, unknown> = { ...entry.slice.capture() };
+    out[entry.slice.key] = JSON.parse(JSON.stringify(captured[entry.slice.key] ?? null));
   }
   return out;
 }
 
 describe("the registry is complete", () => {
-  // Every `const useXStore = create(...)` in the app. Matched in the source, not
-  // by loading the modules: a store whose module no test imports would otherwise
-  // be invisible, which is the case that matters.
-  const sources = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "!../**/*.test.*", "!../**/test/**"], {
+  // Every zustand store the app creates, found in the source rather than by
+  // loading modules: a store no test imports would otherwise be invisible, which
+  // is the case that matters. Any file that imports zustand is scanned; a store
+  // may have any name, be `let` or `const`, and be wrapped (persist, devtools).
+  const sources = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "!../**/*.test.*", "!../**/test/**", "!../test-setup.ts"], {
     query: "?raw",
     import: "default",
     eager: true,
   });
-  const created = Object.values(sources).flatMap((text) =>
-    [...text.matchAll(/^(?:export )?const (use\w+)\s*(?::[^=]+)?=\s*create\b/gm)].map((m) => m[1] ?? ""),
+  const zustandSources = Object.values(sources).filter((text) => /from\s+["']zustand(?:\/[\w/]+)?["']/.test(text));
+  const declared = zustandSources.flatMap((text) =>
+    [
+      ...text.matchAll(/^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:\w+\(\s*)*(?:create|createStore)\b/gm),
+    ].map((m) => m[1] ?? ""),
   );
+  const createCalls = zustandSources.reduce((n, text) => n + [...text.matchAll(/\bcreate(?:Store)?\s*[<(]/g)].length, 0);
+  const created = declared;
 
-  it("finds the stores to check", () => {
-    expect(created.length).toBeGreaterThan(20);
+  it("finds every store creation, with none anonymous", () => {
+    expect(declared.length).toBeGreaterThan(0);
+    // Each create call is assigned to a name: a store made inline or in a factory
+    // has no name to register and fails here.
+    expect(createCalls).toBe(declared.length);
   });
 
   it("every store the app creates is registered or named as not project-scoped", () => {
@@ -90,12 +104,15 @@ describe("the registry is complete", () => {
     }
   });
 
-  it("gives each draft slice its own envelope key, and a rider an existing one", () => {
-    const keys = draftEntries.map((e) => e.persistence.slice.key);
+  it("gives each draft slice its own envelope key, and restores each exactly once", () => {
+    const keys = draftEntries.map((e) => e.slice.key);
     expect(new Set(keys).size).toBe(keys.length);
-    for (const e of PROJECT_STORES) {
-      if (e.persistence.kind === "draft-rides") expect(keys).toContain(e.persistence.ridesIn);
-    }
+    expect([...DRAFT_RESTORE_ORDER].sort()).toEqual([...keys].sort());
+  });
+
+  it("a persisted store without a slice is the guard intent, whose state rides the working copy", () => {
+    const riders = PROJECT_STORES.filter((e) => e.persistence.kind === "draft" && e.persistence.slice === null);
+    expect(riders.map((e) => e.id)).toEqual(["useGuardIntentStore"]);
   });
 });
 
@@ -128,7 +145,7 @@ describe("a saved draft round-trips through every registered slice", () => {
   it("seeds every slice with something other than its default, so a dropped slice cannot pass", () => {
     const { pristine, seeded } = seedAndSave();
     for (const entry of draftEntries) {
-      const key = entry.persistence.slice.key;
+      const key = entry.slice.key;
       expect(seeded[key], entry.id).not.toEqual(pristine[key]);
     }
   });
@@ -137,7 +154,7 @@ describe("a saved draft round-trips through every registered slice", () => {
     const { seeded, raw } = seedAndSave();
     const envelope = JSON.parse(raw) as Record<string, unknown>;
     for (const entry of draftEntries) {
-      const key = entry.persistence.slice.key;
+      const key = entry.slice.key;
       expect(envelope[key], entry.id).toEqual(seeded[key]);
     }
   });
@@ -149,6 +166,13 @@ describe("a saved draft round-trips through every registered slice", () => {
     expect(useViewStateStore.getState().scrollTop).toEqual({});
     expect(useStepWalkStore.getState().walks).toEqual({});
     expect(useGuardIntentStore.getState().openedFamilyIds.size).toBe(0);
+  });
+
+  it("resets to the same state in any order", () => {
+    const { pristine } = seedAndSave();
+    seedProject();
+    for (const entry of [...PROJECT_STORES].reverse()) entry.reset();
+    expect(captureSlices()).toEqual(pristine);
   });
 
   it("restores every slice on load, from the local record and from a synced one", () => {
@@ -177,12 +201,7 @@ describe("a saved draft round-trips through every registered slice", () => {
     expect(useStepWalkStore.getState().walks).toEqual({});
   });
 
-  it("empties the stores declared clearedOnRestore, even when they hold the previous session's changes", () => {
-    const declared = PROJECT_STORES.filter(
-      (e) => e.persistence.kind === "transient" && e.persistence.clearedOnRestore === true,
-    ).map((e) => e.id);
-    expect(declared.sort()).toEqual(["useOpenAssignStore", "useOpenRemovalStore", "useOpenUndoStore"]);
-
+  it("a load empties the applied-change session, even when it holds the previous session's changes", () => {
     seedAndSave();
     useOpenUndoStore.getState().push({ id: "u2", keyboardId: SEED_PROJECT_KEY, label: "x", files: {}, view: { kind: "marks" } });
     useOpenAssignStore.getState().declineMarks("k|c");

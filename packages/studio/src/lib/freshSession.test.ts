@@ -12,6 +12,9 @@ vi.mock("./serverDraftStore.ts", () => ({
 import { resetSession } from "./freshSession.ts";
 import { setActiveProjectKey, resolveActiveProjectKey } from "./draftPersistence.ts";
 import { captureDraftSlices } from "./projectStores.ts";
+import { useSuggestedFixesStore } from "../stores/suggestedFixesStore.ts";
+import { useRulesStepUiStore } from "../stores/rulesStepUiStore.ts";
+import { useReproposalNoticeStore } from "../stores/reproposalNoticeStore.ts";
 import { seedProject } from "../test/seedProject.ts";
 
 function seedKeyboardA(): void {
@@ -32,6 +35,22 @@ describe("resetSession", () => {
     expect(JSON.stringify(captureDraftSlices())).not.toBe(pristine);
     resetSession();
     expect(JSON.stringify(captureDraftSlices())).toBe(pristine);
+  });
+
+  it("does not carry one keyboard's offered fixes, selected rule family or notice into the next", () => {
+    useSuggestedFixesStore.getState().offer([
+      { id: "fix-1", kind: "consistency", findingKey: null, preview: [], status: "pending", title: "t" },
+    ]);
+    useRulesStepUiStore.getState().selectFamily("fam_a");
+    useRulesStepUiStore.getState().setBundleFamilyId("fam_b");
+    useReproposalNoticeStore.getState().setMessage("m", "characters");
+
+    resetSession();
+
+    expect(useSuggestedFixesStore.getState().offered).toEqual([]);
+    expect(useRulesStepUiStore.getState().selectedFamilyId).toBeNull();
+    expect(useRulesStepUiStore.getState().bundleFamilyId).toBeNull();
+    expect(useReproposalNoticeStore.getState().message).toBeNull();
   });
 
   it("forgets the active project", () => {
