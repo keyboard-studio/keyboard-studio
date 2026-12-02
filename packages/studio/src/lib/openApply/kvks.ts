@@ -109,11 +109,27 @@ export function patchKvksFlag(xml: string, flag: FlagName, on: boolean): string 
 /** Everything the editor can change, in a fixed order (node ids are not content). */
 function canonical(ir: KvksIR): string {
   return JSON.stringify({
-    // Only what the editor can change. The IR also carries file-layout fields
-    // (padding, bitmaps, BOM ...) that exist for emit fidelity, not for this check.
+    // Content only: every field of the IR except `trivia` (padding, BOM, line
+    // endings ...). A change to content that patchKvksLabels cannot place makes
+    // the read-back differ, so it returns null and the change is asked first.
+    // `trivia` is deliberately left out: it is how the file is laid out, not
+    // something the author applied, and an in-place patch never rewrites it
+    // (spec 111 FR-041: nothing is written that the author did not apply).
+    // Pinned by kvks.canonical.test.ts.
     layers: ir.layers.map((l) => ({
       shift: l.shift,
-      keys: l.keys.map((k) => ({ vkey: k.vkey, label: k.label, chars: k.chars })),
+      keys: l.keys.map((k) => ({ vkey: k.vkey, label: k.label, chars: k.chars, bitmap: k.bitmap })),
+    })),
+    encodingName: ir.encodingName ?? null,
+    fontSize: ir.fontSize ?? null,
+    extraEncodings: (ir.extraEncodings ?? []).map((e) => ({
+      name: e.name,
+      fontFamily: e.fontFamily ?? null,
+      fontSize: e.fontSize ?? null,
+      layers: e.layers.map((l) => ({
+        shift: l.shift,
+        keys: l.keys.map((k) => ({ vkey: k.vkey, label: k.label, chars: k.chars, bitmap: k.bitmap })),
+      })),
     })),
     usealtgr: ir.usealtgr === true,
     key102: ir.key102 === true,
