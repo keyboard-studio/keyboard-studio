@@ -3,6 +3,7 @@
 //
 // What it owns (StudioShell's SurveyView used to keep each of these inline):
 //
+//   - restoreActiveDraftAtBoot: main.tsx's pre-mount load of the active project
 //   - the single live autosave subscription (`install` is the only call to
 //     installDraftAutosave in the product) and its teardown
 //   - boot restore:      a mount that finds a working copy already restored
@@ -30,7 +31,9 @@ import {
   clearDraft,
   deriveProjectKeyFromWorkingCopy,
   installDraftAutosave,
+  loadDraft,
   PENDING_PROJECT_KEY,
+  resolveActiveProjectKey,
   setActiveProjectKey,
   type DurableDraft,
 } from "./draftPersistence.ts";
@@ -56,8 +59,17 @@ export interface SessionLifecycle {
   adoptRemoteDraft(draftId: string, envelope: DurableDraft | null): boolean;
   /** True the first time a commit for `baseId` is claimed; false for a repeat settle of the same base. */
   claimInstantiation(baseId: string): boolean;
-  /** Unmount: tear the autosave down. The committed-base guard survives (a remount of the same session). */
+  /** Unmount: tear the autosave down. A real remount builds a new lifecycle; only StrictMode re-runs one, so the committed-base guard survives. */
   dispose(): void;
+}
+
+/**
+ * Boot (main.tsx, before React mounts): load the draft the active-project
+ * pointer names into the stores. Returns whether one was applied.
+ */
+export function restoreActiveDraftAtBoot(): boolean {
+  const activeProjectKey = resolveActiveProjectKey();
+  return activeProjectKey !== null && loadDraft(activeProjectKey);
 }
 
 export function createSessionLifecycle(options: SessionLifecycleOptions = {}): SessionLifecycle {
@@ -85,10 +97,10 @@ export function createSessionLifecycle(options: SessionLifecycleOptions = {}): S
     const projectKey = currentKey();
     if (projectKey === null) return;
     install(projectKey);
-    // Not redundant with installDraftAutosave's own key-change migration: that
-    // only removes the record the active pointer named, and adoptRemoteDraft
-    // re-pins the pointer BEFORE promoting, so the pending record would
-    // otherwise be orphaned.
+    // Redundant with (but kept alongside) installDraftAutosave's own key-change
+    // migration, which already removes the record the active pointer named (the
+    // pending slot, here): it makes "pending is promoted, not orphaned" legible
+    // without tracing into draftPersistence.
     if (projectKey !== PENDING_PROJECT_KEY) clearDraft(PENDING_PROJECT_KEY);
   };
 

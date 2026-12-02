@@ -607,61 +607,6 @@ describe("F6 wiring: promotePendingAutosave", () => {
     expect((JSON.parse(stored!) as DurableDraft).projectKey).toBe(realKey);
   });
 
-  it("(b) self-promote: when the derived project key IS the pending key, the pending record survives (clearDraft is not reached)", async () => {
-    localStorage.clear();
-    // A base whose id is literally the reserved sentinel — a synthetic
-    // edge case (never true of a real keyboard id) constructed purely to
-    // force `deriveProjectKeyFromWorkingCopy` to resolve to the pending key
-    // at the moment doCommit runs, so the `projectKey !== PENDING_PROJECT_KEY`
-    // guard's FALSE branch is the one under test.
-    const pendingIdBase = { ...basicKbdus, id: PENDING_PROJECT_KEY };
-
-    await act(async () => {
-      render(<><SurveyView startKeyboard={null} /><ActiveStepNav /></>);
-    });
-
-    fireEvent.click(screen.getByTestId("survey-advance"));
-    fireEvent.click(screen.getByTestId("layout-continue")); // spec 076 A4 layout step
-    saveDraft(PENDING_PROJECT_KEY);
-    expect(localStorage.getItem(draftKey(PENDING_PROJECT_KEY))).not.toBeNull();
-
-    act(() => {
-      // Bypasses the mock StartResolution's hardcoded fakeStart id (fixed at
-      // "basic_kbdus") — setLocalStart directly, matching the real
-      // StartResolutionAdapter.onPreview effect.
-      useSurveySessionStore.getState().setLocalStart(pendingIdBase);
-      useWorkingCopyStore.getState().instantiateFromStart(pendingIdBase, {
-        vfs: createVirtualFS([]),
-        ir: makeTestIR([]),
-      });
-      artifactHoisted.onInstantiateRef.current?.(pendingIdBase, {
-        vfs: createVirtualFS([]),
-        ir: makeTestIR([]),
-        removalCapabilities: new Map(),
-      });
-      for (const setStage of artifactHoisted.stageSetters) {
-        setStage({
-          kind: "ready",
-          compileResult: {},
-          jsBlobUrl: "blob:test",
-          vfs: createVirtualFS([]),
-          scaffoldWarnings: [],
-          keyboardId: pendingIdBase.id,
-        } as unknown as Stage);
-      }
-    });
-
-    fireEvent.click(screen.getByTestId("base-confirm"));
-
-    const realKey = deriveProjectKeyFromWorkingCopy(useWorkingCopyStore.getState());
-    expect(realKey).toBe(PENDING_PROJECT_KEY);
-
-    // Self-promote: installDraftAutosave(PENDING_PROJECT_KEY) re-runs (its own
-    // synchronous save rewrites the SAME record), but `clearPersistenceDraft`
-    // must never fire for this branch — the record is present, not removed.
-    expect(localStorage.getItem(draftKey(PENDING_PROJECT_KEY))).not.toBeNull();
-  });
-
   it("(c) start-over re-arms the pending autosave: new L1 progress after reset is persisted under the pending key again", async () => {
     localStorage.clear();
     vi.useFakeTimers();

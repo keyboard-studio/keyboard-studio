@@ -806,7 +806,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
       // F1 fix: the commit guard above only guards against a REPEAT
       // commit for the SAME base id — a genuine base switch (a different id)
       // reaches this point with a real prior autosave subscription still
-      // live, so `autosaveTeardownRef.current` is NO LONGER always null here;
+      // live, so the lifecycle already holds a live subscription here;
       // the `?.()` teardown-then-reinstall below is load-bearing (not
       // defensive) for that case — it tears down the OLD project's autosave
       // subscription before installing the NEW project's, so edits after a
@@ -869,7 +869,7 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
     // useCallback (stable), and recordDecision is an empty-deps useMemo
     // (stable) — both are listed so the deps name every stable value the
     // body closes over.
-    [promotePendingAutosave, recordDecision],
+    [lifecycle, promotePendingAutosave, recordDecision],
   );
 
   // ---------------------------------------------------------------------------
