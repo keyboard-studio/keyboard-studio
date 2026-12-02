@@ -158,21 +158,46 @@ export function foldKeyEdits(layout: TouchLayoutIR | null, overlay: KeyEditOverl
 }
 
 export interface EffectiveTouchLayout extends FoldedTouchLayout {
-  /** The text the projection injects (see {@link deriveTouchEmission}). */
+  /** The text the projection injects, before method deletions (see {@link deriveTouchEmission}). */
   emission: TouchEmission;
+  /** The emission with method deletions applied: the text the preview shows. */
+  shown: TouchEmission;
   seed: TouchSeed | null;
+  /** The layout the lint, gate and key grid audit, before the key-edit fold. */
+  gate: TouchLayoutIR | null;
 }
 
-/** The effective touch layout: every stage above, composed. */
+/**
+ * The effective touch layout: every stage above, composed in projection order.
+ * The ONE composition the preview calls (TouchGallery, in a single memo); the
+ * completion effect stores its `emission`; the projection injects that text and
+ * applies deletions and key edits itself, on the raw document, in the same order
+ * (parity-tested against this). `onError` reports a stage that threw; that stage
+ * degrades (no seed, unparsed emission falls back to the seed, no fold).
+ */
 export function effectiveTouchLayout(input: {
   source: TouchLayoutSource;
   assignments: readonly TouchAssignment[];
   deletedTouchKeyIds: ReadonlySet<string>;
   keyEditOverlay: KeyEditOverlay;
+  onError?: (stage: "seed" | "gate" | "keyEdits", err: unknown) => void;
 }): EffectiveTouchLayout {
-  const emission = deriveTouchEmission(input.source, realTouchEdits(input.assignments));
-  const seed = deriveTouchSeed(input.source, input.deletedTouchKeyIds);
-  const shown = applyTouchDeletionsToEmission(emission, input.deletedTouchKeyIds);
-  const gated = gateTouchLayout(shown.json, seed?.seed ?? null);
-  return { emission, seed, ...foldKeyEdits(gated, input.keyEditOverlay) };
+  const { source, deletedTouchKeyIds, keyEditOverlay, onError } = input;
+  const emission = deriveTouchEmission(source, realTouchEdits(input.assignments));
+  let seed: TouchSeed | null = null;
+  try {
+    seed = deriveTouchSeed(source, deletedTouchKeyIds);
+  } catch (err) {
+    onError?.("seed", err);
+  }
+  const shown = applyTouchDeletionsToEmission(emission, deletedTouchKeyIds);
+  const gate = gateTouchLayout(shown.json, seed?.seed ?? null, (err) => onError?.("gate", err));
+  let folded: FoldedTouchLayout;
+  try {
+    folded = foldKeyEdits(gate, keyEditOverlay);
+  } catch (err) {
+    onError?.("keyEdits", err);
+    folded = { layout: gate, orphaned: [] };
+  }
+  return { emission, shown, seed, gate, ...folded };
 }
