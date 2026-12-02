@@ -1089,7 +1089,7 @@ type ApplyEnvelopeOutcome =
  * The VR-1/VR-2/VR-3 shape validation and store-apply core shared by
  * `loadDraft` (a local record, keyed by `projectKey`) and `applyRemoteDraft`
  * (a server-fetched envelope, keyed by `envelope.projectKey`) — both restore
- * the SAME two stores from the SAME envelope shape and must reject the same
+ * every registered store from the SAME envelope shape and must reject the same
  * malformed shapes the same way. `pendingSlotKey` is whichever project key
  * the caller is restoring INTO, so the `PENDING_PROJECT_KEY` VR-2 exception
  * (F6 fix) reads the right key for each caller.
@@ -1098,7 +1098,6 @@ type ApplyEnvelopeOutcome =
  * the `wasDraftRestoredThisBoot()` / `restoredDraftSavedAt()` boot flags —
  * those are `loadDraft`-only side effects layered on top by its caller.
  */
-// Keep in step with RevisionSnapshot: a store restored here must also be captured and restored there, and vice versa.
 function applyEnvelopeToStores(input: DurableDraft, pendingSlotKey: string): ApplyEnvelopeOutcome {
   // Spec 088 (C-4.2): a v1 envelope is migrated BEFORE any version gate
   // runs, so the VR-1 check below only ever sees current-version envelopes
@@ -1196,7 +1195,7 @@ export function restoreRevisionSnapshot(snapshot: RevisionSnapshot): void {
 }
 
 /**
- * Load `projectKey`'s durable draft (if any) and rehydrate both stores.
+ * Load `projectKey`'s durable draft (if any) and rehydrate every project store.
  *
  * - Returns false if no draft is stored under this key.
  * - VR-3: a malformed/unparseable draft is removed and treated as absent.
@@ -1254,7 +1253,7 @@ export function loadDraft(projectKey: string): boolean {
 }
 
 /**
- * Restore both stores from an explicit `DurableDraft` envelope fetched from
+ * Restore every project store from an explicit `DurableDraft` envelope fetched from
  * the server (the cloud-restore banner's Resume), rather than reading
  * localStorage by key. Validates the record shape/version first — a stale or
  * malformed cloud envelope is rejected (returns false) rather than hydrating
@@ -1438,7 +1437,7 @@ export const AUTOSAVE_DEBOUNCE_MS = 500;
  * draft store's changes route through this SAME existing debounce/subscribe
  * mechanism rather than introducing a new one.
  *
- * Returns a teardown function that unsubscribes all three stores and clears
+ * Returns a teardown function that unsubscribes every persisted store and clears
  * any pending timer. Call it on app unmount (and before installing a new
  * autosave for a different project).
  *
@@ -1584,7 +1583,7 @@ export function installDraftAutosave(projectKey: string): () => void {
  * post-advance working copy; on return, loadDraft restores the stale traversal
  * and the working-copy-only sessionStorage rehydrate then layers the fresher
  * working copy on top — leaving `activeStepId` lagging the working copy by a
- * step. Flushing here captures both stores at the same instant the OAuth
+ * step. Flushing here captures the working copy at the same instant the OAuth
  * snapshot is taken, so the two agree.
  *
  * No-op when there is no active project; `saveDraft`'s own VR-2 guard also
@@ -1609,7 +1608,7 @@ export function flushActiveDraft(): void {
 
 /**
  * Resume a SPECIFIC project (not necessarily the currently-active one): load
- * its `DurableDraft` into both stores via `loadDraft`, and — only on a
+ * its `DurableDraft` into the project stores via `loadDraft`, and — only on a
  * successful apply — pin it as the active project.
  *
  * Reuses `loadDraft` rather than re-implementing the parse/validate/apply

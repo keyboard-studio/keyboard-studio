@@ -33,6 +33,8 @@ import { applyRemoteDraft, draftKey, loadDraft, saveDraft, type DurableDraft } f
 import { SEED_PROJECT_KEY, seedProject } from "../test/seedProject.ts";
 import { useGuardIntentStore } from "../stores/guardIntentStore.ts";
 import { useOpenUndoStore } from "../stores/openUndoStore.ts";
+import { useOpenAssignStore } from "../stores/openAssignStore.ts";
+import { useOpenRemovalStore } from "../stores/openRemovalStore.ts";
 import { useViewStateStore } from "../stores/viewStateStore.ts";
 import { useStepWalkStore } from "../stores/stepWalkStore.ts";
 
@@ -173,6 +175,23 @@ describe("a saved draft round-trips through every registered slice", () => {
     expect(useOpenUndoStore.getState().records).toEqual([]);
     expect(useViewStateStore.getState().scrollTop).toEqual({});
     expect(useStepWalkStore.getState().walks).toEqual({});
+  });
+
+  it("empties the stores declared clearedOnRestore, even when they hold the previous session's changes", () => {
+    const declared = PROJECT_STORES.filter(
+      (e) => e.persistence.kind === "transient" && e.persistence.clearedOnRestore === true,
+    ).map((e) => e.id);
+    expect(declared.sort()).toEqual(["useOpenAssignStore", "useOpenRemovalStore", "useOpenUndoStore"]);
+
+    seedAndSave();
+    useOpenUndoStore.getState().push({ id: "u2", keyboardId: SEED_PROJECT_KEY, label: "x", files: {}, view: { kind: "marks" } });
+    useOpenAssignStore.getState().declineMarks("k|c");
+    useOpenRemovalStore.getState().push({ id: "r1", keyboardId: SEED_PROJECT_KEY, chars: [], combos: [], rules: [], files: {} });
+
+    expect(loadDraft(SEED_PROJECT_KEY)).toBe(true);
+    expect(useOpenUndoStore.getState().records).toEqual([]);
+    expect(useOpenAssignStore.getState().declinedMarks).toBeNull();
+    expect(useOpenRemovalStore.getState().entries).toEqual([]);
   });
 
   it("the guard intent that rides the working-copy slice survives, kept dispositions included", () => {
