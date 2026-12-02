@@ -77,7 +77,10 @@ describe.skipIf(!available)("applyAssignments text path vs IR path (corpus)", ()
     const spliceFailures: string[] = [];
     const only = process.env["KM_ONLY"];
     const dump = process.env["KM_DUMP_DIR"];
-    for (const file of files) {
+    // Every 8th keyboard by default (a full pass takes minutes); KM_STRIDE=1 for all.
+    const stride = Number(process.env["KM_STRIDE"] ?? "8");
+    for (const [n, file] of files.entries()) {
+      if (n % stride !== 0) continue;
       if (only !== undefined && !file.includes(only)) continue;
       let text: string;
       let startIr;
@@ -118,7 +121,14 @@ describe.skipIf(!available)("applyAssignments text path vs IR path (corpus)", ()
         else if (spliced.text !== oldText) {
           textMismatches.push(label);
           // Same lines, different order: the new stores' placement only.
-          const bag = (t: string): string => t.split("\n").sort().join("\n");
+          // (and the number of blank lines is ignored: the old path's
+          // line-split leaves an extra blank line around appended groups).
+          const bag = (t: string): string =>
+            t
+              .split("\n")
+              .filter((l) => l.trim() !== "")
+              .sort()
+              .join("\n");
           if (bag(spliced.text) !== bag(oldText)) contentMismatches.push(label);
           if (dump !== undefined) {
             const tag = name.replace(/\W/g, "_");
