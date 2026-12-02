@@ -78,6 +78,7 @@ import {
 import {
   applyCriteriaRecordSnapshot,
   getCriteriaRecordSnapshot,
+  useCriteriaRecordStore,
   EMPTY_CRITERIA_RECORD,
 } from "../stores/criteriaRecordStore.ts";
 import { deriveIdentityResult, deriveScaffoldSpec } from "../decisions/identitySelectors.ts";
@@ -1607,6 +1608,17 @@ function applyEnvelopeToStores(input: DurableDraft, pendingSlotKey: string): App
     const workingCopyState = prepareWorkingCopySnapshot(envelope.workingCopy);
     useWorkingCopyStore.setState(workingCopyState);
     clearOpenSession();
+    // spec 082 FR-020/FR-022: guard-intent dispositions ride in the working-copy
+    // slice but live in their own store. Restored BEFORE the clear below, which
+    // drops the rule-id set when the re-read rules differ from the saved ones.
+    // A pre-082 draft has none (absent -> empty); the Narrow undo stack is
+    // transient and is emptied, never persisted.
+    useGuardIntentStore.setState({
+      keptGuardRuleIds: new Set(envelope.workingCopy.keptGuardRuleIds ?? []),
+      dismissedMissingGroups: new Set(envelope.workingCopy.dismissedMissingGroups ?? []),
+      narrowedGuardQuestions: new Set(envelope.workingCopy.narrowedGuardQuestions ?? []),
+      narrowUndoStack: [],
+    });
     clearGuardRuleIdsIfModelsChanged(envelope.workingCopy.startIr, workingCopyState);
     applyTraversalSnapshot(envelope.traversal);
 
@@ -2136,6 +2148,11 @@ export function installDraftAutosave(projectKey: string): () => void {
   const unsubscribeSurveyAnswers = useSurveyAnswerStore.subscribe(scheduleSave);
   // spec 094: test builds and reports ride this same timer — no second one.
   const unsubscribeTesting = useTestingStore.subscribe(scheduleSave);
+  // Every other store whose state is written into the envelope rides the same
+  // timer too: a lone change to one of these would otherwise schedule no save.
+  const unsubscribeGuardIntent = useGuardIntentStore.subscribe(scheduleSave);
+  const unsubscribeCriteriaRecord = useCriteriaRecordStore.subscribe(scheduleSave);
+  const unsubscribeDecisionLog = useDecisionLogStore.subscribe(scheduleSave);
 
   // spec 079 FR-030: a reload or tab close inside the debounce window would
   // drop the last answer. `pagehide` flushes a PENDING save only — no new
@@ -2155,6 +2172,9 @@ export function installDraftAutosave(projectKey: string): () => void {
     unsubscribePhaseBDraft();
     unsubscribeSurveyAnswers();
     unsubscribeTesting();
+    unsubscribeGuardIntent();
+    unsubscribeCriteriaRecord();
+    unsubscribeDecisionLog();
     if (typeof window !== "undefined") window.removeEventListener("pagehide", flushPending);
     if (timer !== null) {
       clearTimeout(timer);
@@ -2540,6 +2560,16 @@ export function startCloudSync(getToken: () => string | null): () => void {
   const unsubscribeWorkingCopy = useWorkingCopyStore.subscribe(schedule);
   const unsubscribeSurveySession = useSurveySessionStore.subscribe(schedule);
   const unsubscribePhaseBDraft = useDecisionStore.subscribe(schedule);
+  // The push reads the local record, which installDraftAutosave writes from
+  // these stores too; watching the same set keeps a lone change to one of them
+  // from waiting for the visibility/unload flush to reach the cloud.
+  const unsubscribeOtherStores = [
+    useSurveyAnswerStore.subscribe(schedule),
+    useTestingStore.subscribe(schedule),
+    useGuardIntentStore.subscribe(schedule),
+    useCriteriaRecordStore.subscribe(schedule),
+    useDecisionLogStore.subscribe(schedule),
+  ];
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onVisibilityChange);
   }
@@ -2561,6 +2591,7 @@ export function startCloudSync(getToken: () => string | null): () => void {
     unsubscribeWorkingCopy();
     unsubscribeSurveySession();
     unsubscribePhaseBDraft();
+    for (const unsubscribe of unsubscribeOtherStores) unsubscribe();
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     }

@@ -10,7 +10,7 @@ import { useDecisionStore, getDecisionSnapshot } from "../stores/decisionStore.t
 import { useGuardIntentStore } from "../stores/guardIntentStore.ts";
 import { useOpenUndoStore } from "../stores/openUndoStore.ts";
 import { applyOpenChange } from "./openApply.ts";
-import { draftKey, saveDraft, loadDraft, type DurableDraft } from "./draftPersistence.ts";
+import { draftKey, saveDraft, loadDraft, applyRemoteDraft, type DurableDraft } from "./draftPersistence.ts";
 import {
   rehydrateWorkingCopyFromSession,
   repairOpenDraftDescriptor,
@@ -154,10 +154,52 @@ describe("Open draft", () => {
     env.workingCopy.startVfsEntries.find((e) => e.path === KMN)!.content = KMN_TEXT.replace("'a'", "'z'");
     localStorage.setItem(draftKey(ID), JSON.stringify(env));
     useWorkingCopyStore.getState().reset();
-    useGuardIntentStore.setState({ keptGuardRuleIds: new Set(["rule#0"]), narrowedGuardQuestions: new Set(["q"]), narrowUndoStack: [] });
+    // The live store is emptied between save and load, so the saved draft is the
+    // only source of the dispositions the restore must bring back.
+    useGuardIntentStore.getState().reset();
     expect(loadDraft(ID)).toBe(true);
     expect(useGuardIntentStore.getState().keptGuardRuleIds.size).toBe(0);
     expect(useGuardIntentStore.getState().narrowedGuardQuestions.has("q")).toBe(true);
+  });
+
+  it("restores the guard dispositions from the saved draft on loadDraft and applyRemoteDraft, and tolerates a pre-082 draft", () => {
+    useGuardIntentStore.setState({
+      keptGuardRuleIds: new Set(["rule#0"]),
+      dismissedMissingGroups: new Set(["store::fam"]),
+      narrowedGuardQuestions: new Set(["q"]),
+      narrowUndoStack: [{ ruleId: "r", question: "q" }],
+    });
+    saveDraft(ID);
+    const raw = localStorage.getItem(draftKey(ID))!;
+
+    useWorkingCopyStore.getState().reset();
+    useGuardIntentStore.getState().reset();
+    expect(loadDraft(ID)).toBe(true);
+    let g = useGuardIntentStore.getState();
+    expect([...g.keptGuardRuleIds]).toEqual(["rule#0"]);
+    expect([...g.dismissedMissingGroups]).toEqual(["store::fam"]);
+    expect([...g.narrowedGuardQuestions]).toEqual(["q"]);
+    expect(g.narrowUndoStack).toEqual([]); // transient, never persisted
+
+    useWorkingCopyStore.getState().reset();
+    useGuardIntentStore.getState().reset();
+    expect(applyRemoteDraft(JSON.parse(raw) as DurableDraft)).toBe(true);
+    g = useGuardIntentStore.getState();
+    expect([...g.keptGuardRuleIds]).toEqual(["rule#0"]);
+    expect([...g.dismissedMissingGroups]).toEqual(["store::fam"]);
+    expect([...g.narrowedGuardQuestions]).toEqual(["q"]);
+
+    // Pre-082 draft: the fields are absent -> empty, not a throw.
+    const env = JSON.parse(raw) as DurableDraft;
+    const wc = env.workingCopy as unknown as Record<string, unknown>;
+    delete wc.keptGuardRuleIds;
+    delete wc.dismissedMissingGroups;
+    delete wc.narrowedGuardQuestions;
+    localStorage.setItem(draftKey(ID), JSON.stringify(env));
+    useWorkingCopyStore.getState().reset();
+    useGuardIntentStore.setState({ keptGuardRuleIds: new Set(["stale"]) });
+    expect(loadDraft(ID)).toBe(true);
+    expect(useGuardIntentStore.getState().keptGuardRuleIds.size).toBe(0);
   });
 
   it("drops a stale saved touch layout when the saved files have no touch file", () => {
