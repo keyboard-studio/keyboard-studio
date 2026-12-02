@@ -341,6 +341,9 @@ function mergeGroupBlock(
         return re.test(l.trim());
       });
       if (dupIdx !== -1) {
+        // The very same directive is already the tail: keep it. Removing it
+        // and then refusing the new line as a duplicate would lose it.
+        if (mergedTail[dupIdx]!.trim() === newTrimmed) continue;
         mergedTail.splice(dupIdx, 1);
       }
     }

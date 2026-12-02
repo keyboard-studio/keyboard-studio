@@ -368,6 +368,15 @@ describe("applyAssignments — deduplication", () => {
     const countSecond = (second.match(/\+ \[K_QUOTE\] > deadkey\(accent\)/g) ?? []).length;
     expect(countSecond).toBe(countFirst);
   });
+
+  it("keeps the group's match directive when the same assignment is applied again", () => {
+    const assignment = makeAssignment();
+    const { kmn: first } = applyAssignments([assignment], resolver, BASE_WITH_MAIN_GROUP);
+    const { kmn: second } = applyAssignments([assignment], resolver, first);
+    const count = (t: string): number => (t.match(/match > use\(deadkeys\)/g) ?? []).length;
+    expect(count(first)).toBe(1);
+    expect(count(second)).toBe(1);
+  });
 });
 
 // ---------------------------------------------------------------------------

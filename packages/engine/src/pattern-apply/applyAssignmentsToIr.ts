@@ -428,6 +428,9 @@ function mergeInto(wg: WorkGroup, fg: LoweredGroup, existing: Set<string>): void
   const mergeTail = (region: TailEntry[]): void => {
     for (const t of newTail) {
       const at = lastIndex(region, (e) => e.item.tail === t.tail);
+      // The very same directive is already the tail: keep it. Removing it and
+      // then refusing the new one as a duplicate would lose it.
+      if (at !== -1 && region[at]!.item.key === t.key) continue;
       if (at !== -1) {
         const [gone] = region.splice(at, 1);
         if (gone?.existingNodeId !== undefined) wg.removed.push(gone.existingNodeId);

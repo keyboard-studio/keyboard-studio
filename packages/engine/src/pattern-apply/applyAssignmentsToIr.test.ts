@@ -80,8 +80,11 @@ describe("applyAssignmentsToIr", () => {
     const first = applyAssignmentsToIr(startIr, [deadkey], resolver).ir;
     const again = applyAssignmentsToIr(first, [deadkey], resolver);
     expect(again.ir.stores).toHaveLength(first.stores.length);
-    const plain = (k: typeof first): number[] => k.groups.map((g) => g.rules.filter((r) => r.matchKind === undefined).length);
-    expect(plain(again.ir)).toEqual(plain(first));
+    const counts = (k: typeof first): number[] => k.groups.map((g) => g.rules.length);
+    expect(counts(again.ir)).toEqual(counts(first));
+    // The match directive survives a repeat: the same directive is kept, not
+    // removed and then refused as a duplicate.
+    expect(again.ir.groups[0]!.rules.at(-1)!.matchKind).toBe("match");
   });
 
   it("replaces a same-name store in place instead of adding a duplicate", () => {
