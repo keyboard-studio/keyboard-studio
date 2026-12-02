@@ -165,7 +165,7 @@ describe("spec 017 — writes-before-inputs sequencing keeps C5 green (FR-009, S
   const baseline: Step[] = manifest.map((s) => ({ ...s, inputs: [], writes: [] }));
 
   // Final declared contracts, keyed by step id (read off the real manifest).
-  const finalById = new Map(manifest.map((s) => [s.id, { inputs: s.inputs, writes: s.writes }]));
+  const finalById = new Map<string, { inputs: Step["inputs"]; writes: Step["writes"] }>(manifest.map((s) => [s.id, { inputs: s.inputs, writes: s.writes }]));
 
   function withStep(
     state: readonly Step[],

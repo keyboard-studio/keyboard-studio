@@ -9,6 +9,7 @@ import type { IRPath } from "@keyboard-studio/contracts";
 import type { SurveyContext } from "../survey/types.ts";
 
 import type { EvidenceKeyFnId } from "./evidence.ts";
+import type { StepId } from "./stepIds.ts";
 
 // Re-export SurveyContext so consumers can import from one place.
 export type { SurveyContext };
@@ -80,7 +81,7 @@ export type PersistenceDeclaration =
 
 export interface StepBase {
   /** Unique across the whole flow. The reducer and completeness graph key on this. */
-  id: string;
+  id: StepId;
   kind: StepKind;
   /** Human label (dashboard + chrome). */
   title: string;

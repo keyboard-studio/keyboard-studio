@@ -15,6 +15,7 @@ import { advance, nextMainLineStepAfter, manifestIndexOf, isTouchPreviewAvailabl
 import { manifest as stepManifest } from "./manifest.ts";
 import { buildManifest, manifest, validateManifestShape } from "./manifest.ts";
 import { STEP_TRAILS } from "./stepOrder.ts";
+import type { ActiveStepId } from "./stepIds.ts";
 import { deriveScreens } from "../decisions/deriveScreens.ts";
 import type { DecisionId } from "../decisions/decisionTypes.ts";
 import {
@@ -29,9 +30,7 @@ import {
 // full-walk assertions below. Guarded against a non-terminating manifest.
 // ---------------------------------------------------------------------------
 
-type WalkStep =
-  | "identity" | "layout" | "choose_base" | "attribution" | "project_name" | "open_languages" | "characters"
-  | "carve" | "deadkeys" | "rules" | "marks" | "punctuation" | "invisibles" | "convenience" | "mechanisms" | "fallback_policy" | "osk" | "touch_seed_source" | "touch" | "help" | "done" | "unsupported";
+type WalkStep = ActiveStepId;
 
 function walkSpine(
   ctx: { selectedTrack: "copy" | "adapt" | null; identitySupported: boolean },

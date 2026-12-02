@@ -16,10 +16,10 @@
 // never reach a compile, a validator run, or any authoring store. A value that
 // could change an emitted artifact does not belong in this file.
 //
-// `reset()` is called from exactly the two existing start-over paths —
-// `StudioShell.handleStartOver()` and WelcomeScreen's "Continue as guest" — so view
-// state is cleared with the session it belongs to and never outlives it
-// (FR-052).
+// `reset()` is called from exactly one place — `resetSession()` in
+// lib/freshSession.ts, which Start over, Create a new keyboard and "Continue as
+// guest" all share — so view state is cleared with the session it belongs to
+// and never outlives it (FR-052).
 
 import { create } from "zustand";
 import type { StartKeyboard } from "@keyboard-studio/contracts";

@@ -12,9 +12,10 @@
 //      machinery (setTimeout / useDebounce / DEBOUNCE_MS / async / Promise /
 //      await). It CONSUMES already-computed LintFinding[]; it never produces them.
 //   2. The single debounce remains in hooks/useValidator.ts (the one
-//      useDebounce(...) call), and StudioShell wires that hook's `findings` into
-//      runCompleteness — there is exactly ONE useValidator call site and exactly
-//      ONE runCompleteness call site, and the latter receives the former's output.
+//      useDebounce(...) call), and the Flow Map route host (FlowMapScreen) feeds
+//      that cycle's published `findings` into runCompleteness — there is exactly
+//      ONE useValidator call site and exactly ONE runCompleteness call site, and
+//      the latter receives the former's output.
 //
 // Source of truth:
 //   specs/014-mutate-seam-touch-propagation/contracts/flag-and-validator.contract.md (V3)
@@ -126,8 +127,14 @@ describe("T033 / US5 — Article IV probe: no second debounce timer / parallel v
       expect(countMatches(shellCode, /useValidator\s*\(/g)).toBeLessThanOrEqual(1);
     });
 
-    it("calls runCompleteness exactly once", () => {
-      expect(countMatches(shellCode, /runCompleteness\s*\(/g)).toBe(1);
+    it("calls runCompleteness exactly once, in the Flow Map route host", () => {
+      // The one call site moved from StudioShellContent to FlowMapScreen; it
+      // still consumes the single useValidator cycle's published findings.
+      const flowMapCode = codeOnly(read("components/FlowMapScreen.tsx"));
+      expect(countMatches(shellCode, /runCompleteness\s*\(/g)).toBe(0);
+      expect(countMatches(flowMapCode, /runCompleteness\s*\(/g)).toBe(1);
+      expect(flowMapCode).not.toMatch(/useValidator\s*\(/);
+      expect(flowMapCode).not.toMatch(/DEBOUNCE_MS|useDebounce|setTimeout\s*\(/);
     });
 
     it("introduces no debounce timer (no DEBOUNCE_MS / setTimeout / useDebounce)", () => {

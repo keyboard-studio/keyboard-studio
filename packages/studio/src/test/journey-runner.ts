@@ -97,7 +97,7 @@ import {
 import { useWorkingCopyStore, bindManifest } from "../stores/workingCopyStore.ts";
 import { instantiateFromExistingWithIdentitySeed } from "../lib/confirmRebase.ts";
 import { flowSources } from "../steps/flowSources.ts";
-import { loadFlowSourceDef } from "../steps/flowSources.ts";
+import { loadFlowSourceDef, screenIdForFlow } from "../steps/flowSources.ts";
 import { evalCondition as _evalCondition, resolveNext, advanceThrough } from "../survey/SurveyRunner.tsx";
 import type { FlowQuestion, SurveyContext } from "../survey/types.ts";
 import {
@@ -123,13 +123,22 @@ export type { ReplayResult } from "../survey/journeyFixture.ts";
 // intentionally unreachable here, same as the live survey).
 // ---------------------------------------------------------------------------
 
-const STEP_FLOW_IDS: Readonly<Record<string, string>> = {
-  identity: "identity_lite",
-  attribution: "attribution",
-  project_name: "project_name",
-  characters: "phase_b_characters",
-  help: "phase_f_helpdocs",
-};
+// Derived from steps/flowSources.ts (the inverse of screenIdForFlow over the
+// live flows), so a step's hosting flow is never a second hand-kept table. A
+// screen hosting two live flows would make the inverse ambiguous: that throws.
+const STEP_FLOW_IDS: Readonly<Record<string, string>> = (() => {
+  const byStep: Record<string, string> = {};
+  for (const [flowId, source] of Object.entries(flowSources)) {
+    if (source.status !== "live") continue;
+    const stepId = screenIdForFlow(flowId);
+    if (stepId === undefined) continue;
+    if (byStep[stepId] !== undefined) {
+      throw new Error(`journey-runner: screen "${stepId}" hosts two live flows (${byStep[stepId]}, ${flowId})`);
+    }
+    byStep[stepId] = flowId;
+  }
+  return byStep;
+})();
 
 // ---------------------------------------------------------------------------
 // Convenience gate (spec 079) — see the module header. Not a live modular

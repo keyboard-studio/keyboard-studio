@@ -13,9 +13,9 @@
 // gained in this story, the same "read on mount, notify on change" idiom
 // `useResizablePanes` already uses for pane splits. dashboard/ and decisions/
 // may not import `stores/` directly (the dashboard-layer / decisions-layer
-// depcruise boundaries), so this file plays StudioShell's part: it reads
+// depcruise boundaries), so this file plays the route containers' part (FlowMapScreen, TrailScreen): it reads
 // `viewStateStore` itself and hands the components only plain values and
-// callbacks, exactly as StudioShell will.
+// callbacks, exactly as those containers do.
 //
 // The remaining three (pane split, OSK mode, scroll offset — plus the
 // Compare-tab selection, a fourth FR-050 control this file also covers) are

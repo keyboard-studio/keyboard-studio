@@ -289,7 +289,7 @@ export function DecisionTrailView({
   type DisplayItem =
     | { kind: "group"; group: StageGroup }
     | { kind: "notAsked"; stepId: string; status: Extract<StepStatus, { kind: "not-asked" }> };
-  const manifestOrder = useMemo(() => new Map(manifest.map((s, i) => [s.id, i])), []);
+  const manifestOrder = useMemo(() => new Map<string, number>(manifest.map((s, i) => [s.id, i])), []);
   const displayItems = useMemo<DisplayItem[]>(() => {
     const sortedNotAsked = [...notAskedOnlySteps].sort(
       (a, b) => (manifestOrder.get(a.stepId) ?? 0) - (manifestOrder.get(b.stepId) ?? 0),

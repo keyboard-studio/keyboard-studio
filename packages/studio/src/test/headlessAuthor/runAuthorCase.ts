@@ -81,6 +81,7 @@ import { readRunRecord } from "./recordWriter.ts";
 import { resetAuthorStores } from "./resetStores.ts";
 import { StepFailure } from "./stepFailure.ts";
 import type { DriverContext, StepDrivers } from "./stepDrivers/types.ts";
+import type { StepId } from "../../steps/stepIds.ts";
 import { identityDrivers } from "./stepDrivers/identity.ts";
 import { windowsLayoutDrivers } from "./stepDrivers/windowsLayout.ts";
 import { catalogStartKeyboard, commitStartKeyboard, trackDrivers } from "./stepDrivers/track.ts";
@@ -170,7 +171,8 @@ async function walk(base: DriverContext, point: StartingPoint, onStep?: (step: s
     if (visits >= MAX_STEP_VISITS) {
       throw new StepFailure({ step, kind: "step-blocked", detail: `routing did not finish in ${MAX_STEP_VISITS} steps` });
     }
-    const driver = DRIVERS[step];
+    // `step` is a manifest id here (the terminals ended the loop above); an id with no driver reports below.
+    const driver = DRIVERS[step as StepId];
     if (driver === undefined) {
       throw new StepFailure({ step, kind: "step-blocked", detail: `no driver for step "${step}"` });
     }
