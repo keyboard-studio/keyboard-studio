@@ -11,9 +11,14 @@ export function createUpdateAdapter(applyOnOpen: ApplyOnOpenFn): EditPort {
     async apply(edit: Edit): Promise<EditOutcome> {
       const change = edit.update();
       if (change === null) return "failed";
+      if (change === "unchanged") {
+        edit.onUpdateHeld?.();
+        return "unchanged";
+      }
       const result = await applyOnOpen(change);
       const outcome = outcomeOfApply(result);
       if (outcome === "applied") edit.afterWrite?.();
+      if (outcome === "applied" || outcome === "unchanged") edit.onUpdateHeld?.();
       else if (result.status === "failed") edit.onFailed?.(result.reason);
       return outcome;
     },
@@ -21,16 +26,20 @@ export function createUpdateAdapter(applyOnOpen: ApplyOnOpenFn): EditPort {
     applyNow(edit: Edit, onHeld?: () => void): EditOutcome {
       const change = edit.update();
       if (change === null) return "failed";
+      const held = (): void => {
+        edit.onUpdateHeld?.();
+        onHeld?.();
+      };
+      if (change === "unchanged") {
+        held();
+        return "unchanged";
+      }
       const result = applyThroughOpenSeam(change);
       if (result.status === "applied" || result.status === "unchanged") {
-        onHeld?.();
+        held();
         return result.status;
       }
-      const handed = handOverToOpenApplyHost({
-        build: () => change,
-        onNotApplied: () => {},
-        ...(onHeld !== undefined ? { onApplied: onHeld } : {}),
-      });
+      const handed = handOverToOpenApplyHost({ build: () => change, onNotApplied: () => {}, onApplied: held });
       // With a host mounted its notice tells the author (a refused restore included: it
       // applies the change again and shows the refusal). With none, say so in the log.
       if (!handed) {

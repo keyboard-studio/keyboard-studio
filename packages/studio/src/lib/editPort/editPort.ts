@@ -25,10 +25,12 @@ import type { EditOutcome } from "./outcome.ts";
 export interface Edit {
   /**
    * Update realization: the change to write, built when the port runs it. Null
-   * means there is nothing to write (the outcome is "failed"; the caller, which
-   * built the null, says why).
+   * means the edit cannot be written (the outcome is "failed"; the caller, which
+   * built the null, says why). `"unchanged"` means there is nothing to write
+   * because the files already hold the edit: the outcome is "unchanged", and the
+   * edit counts as held.
    */
-  update: () => OpenChange | null;
+  update: () => OpenChange | null | "unchanged";
   /** Copy realization: record the edit in the working copy (or the draft held for it). */
   copy: () => EditOutcome;
   /**
@@ -37,6 +39,12 @@ export interface Edit {
    * adapter never calls it: its caller did that work in `copy`.
    */
   afterWrite?: () => void;
+  /**
+   * Update only: runs when the files hold the edit, written or already there
+   * (and, for a change handed to the host, after the author agreed), before the
+   * caller's `onHeld`. The copy adapter never calls it.
+   */
+  onUpdateHeld?: () => void;
   /** Update only: the host's failure reason when the write failed (English, for the editor's own error line). */
   onFailed?: (reason: string) => void;
 }

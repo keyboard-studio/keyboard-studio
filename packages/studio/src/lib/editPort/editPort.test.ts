@@ -75,6 +75,40 @@ describe("createEditPort", () => {
     expect(applyOnOpen).not.toHaveBeenCalled();
   });
 
+  it("an update realization that answers \"unchanged\" writes nothing and still counts as held", async () => {
+    const applyOnOpen = vi.fn();
+    const port = createEditPort({ applyOnOpen, isUpdate: () => true });
+    const onUpdateHeld = vi.fn();
+    const onHeld = vi.fn();
+    const e: Edit = { update: () => "unchanged", copy: () => "applied", onUpdateHeld };
+    expect(await port.apply(e)).toBe("unchanged");
+    expect(port.applyNow(e, onHeld)).toBe("unchanged");
+    expect(applyOnOpen).not.toHaveBeenCalled();
+    expect(onUpdateHeld).toHaveBeenCalledTimes(2);
+    expect(onHeld).toHaveBeenCalledOnce();
+  });
+
+  it("afterWrite runs only when the host wrote (applied), onFailed only on a failure, and neither on copy", async () => {
+    const afterWrite = vi.fn();
+    const onFailed = vi.fn();
+    const results: OpenApplyResult[] = [
+      { status: "applied", changedPaths: ["a.txt"] },
+      { status: "unchanged" },
+      { status: "failed", reason: "no" },
+    ];
+    const port = createEditPort({ applyOnOpen: async () => results.shift() ?? { status: "unchanged" }, isUpdate: () => true });
+    const e: Edit = { update: () => change, copy: () => "applied", afterWrite, onFailed };
+    await port.apply(e);
+    await port.apply(e);
+    await port.apply(e);
+    expect(afterWrite).toHaveBeenCalledOnce();
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith("no");
+
+    const copyPort = createEditPort({ applyOnOpen: vi.fn(), isUpdate: () => false });
+    await copyPort.apply(e);
+    expect(afterWrite).toHaveBeenCalledOnce();
+  });
+
   it("applyNow: update writes through the seam and runs onHeld at once", () => {
     setOpenChangeApplier(() => ({ status: "applied", changedPaths: ["a.txt"] }));
     const port = createEditPort({ applyOnOpen: vi.fn(), isUpdate: () => true });
