@@ -252,15 +252,22 @@ function stripRemovedFromRawKey(
   isRemoved: (candidate: RawKey | RawSubKey) => boolean,
 ): void {
   // The codec never writes an empty `sk`/`multitap`, so in a layout that carries provenance
-  // tags the array goes when the carve empties it. An untagged layout keeps the empty array.
-  // (Known gap: this also drops an array that was already empty on a key the carve did not touch.)
+  // tags an array the carve itself emptied goes. An array that was already empty is left as
+  // it was (R9: only keys and members the replay writes change), and an untagged layout keeps
+  // the emptied array.
   if (Array.isArray(key.sk)) {
-    key.sk = key.sk.filter((s) => !isRemoved(s));
-    if (tagged && key.sk.length === 0) delete key.sk;
+    const kept = key.sk.filter((s) => !isRemoved(s));
+    if (kept.length !== key.sk.length) {
+      if (tagged && kept.length === 0) delete key.sk;
+      else key.sk = kept;
+    }
   }
   if (Array.isArray(key.multitap)) {
-    key.multitap = key.multitap.filter((m) => !isRemoved(m));
-    if (tagged && key.multitap.length === 0) delete key.multitap;
+    const kept = key.multitap.filter((m) => !isRemoved(m));
+    if (kept.length !== key.multitap.length) {
+      if (tagged && kept.length === 0) delete key.multitap;
+      else key.multitap = kept;
+    }
   }
   if (key.flick && typeof key.flick === "object") {
     for (const direction of Object.keys(key.flick)) {
