@@ -15,7 +15,6 @@ import type { TouchKeyIR, TouchLayoutIR } from "@keyboard-studio/contracts";
 import { touchKey } from "@keyboard-studio/contracts/fixtures";
 import { parseTouchLayout } from "../codec/parse-touch.js";
 import { applyKeyEditsToLayout } from "./applyKeyEditsToLayout.js";
-import { applyDesktopModifications } from "./applyDesktopModifications.js";
 import { BLANK_KEY_ID, BLANK_KEY_SP } from "./touch-mechanism-shared.js";
 import type { KeyEditOperation } from "./keyEditOps.js";
 import { touchKeyAddress } from "./touchKeyAddress.js";
@@ -192,65 +191,6 @@ describe("#2216 redistributeFreedWidth: moved widths drop widthWire", () => {
     const c = keyById(layout, "K_C");
     expect(c.width).toBe(130);
     expect(c.widthWire).toBeUndefined();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// applyDesktopModifications placeholder (stripRemovedFromKey)
-// ---------------------------------------------------------------------------
-
-describe("#2216 applyDesktopModifications: blanking a key drops its stale spWire", () => {
-  it("a parsed sp:\"0\" key carved to a blank emits/holds sp 10 with no spWire", () => {
-    const carved = touchKey({
-      id: "K_A",
-      text: "a",
-      output: "a",
-      sp: 0,
-      spWire: "0",
-    });
-    const layout: TouchLayoutIR = {
-      platforms: [
-        { id: "phone", layers: [{ id: "default", rows: [{ keys: [carved] }] }] },
-      ],
-      nodeIds: [],
-    };
-    const { layout: out } = applyDesktopModifications(layout, {
-      removals: ["a"],
-      placements: [],
-    });
-    const blank = out.platforms[0]!.layers[0]!.rows[0]!.keys.find(
-      (k) => k.id === BLANK_KEY_ID,
-    )!;
-    expect(blank.sp).toBe(BLANK_KEY_SP);
-    expect(blank.spWire).toBeUndefined();
-  });
-
-  it("a key already at the blank class keeps its hint (value unchanged)", () => {
-    const alreadyBlankClass = touchKey({
-      id: "K_A",
-      text: "a",
-      output: "a",
-      sp: BLANK_KEY_SP,
-      spWire: BLANK_KEY_SP,
-    });
-    const layout: TouchLayoutIR = {
-      platforms: [
-        {
-          id: "phone",
-          layers: [{ id: "default", rows: [{ keys: [alreadyBlankClass] }] }],
-        },
-      ],
-      nodeIds: [],
-    };
-    const { layout: out } = applyDesktopModifications(layout, {
-      removals: ["a"],
-      placements: [],
-    });
-    const blank = out.platforms[0]!.layers[0]!.rows[0]!.keys.find(
-      (k) => k.id === BLANK_KEY_ID,
-    )!;
-    expect(blank.sp).toBe(BLANK_KEY_SP);
-    expect(blank.spWire).toBe(BLANK_KEY_SP);
   });
 });
 

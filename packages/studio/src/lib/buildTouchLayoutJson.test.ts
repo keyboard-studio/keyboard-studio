@@ -375,11 +375,12 @@ describe("buildTouchLayoutJson — Case B (router → raw path)", () => {
       const phoneDefaultKeys = parsed.phone.layer[0]!.row[0]!.key;
 
       const kaPlaceholder = phoneDefaultKeys.find((k) => k["id"] === "T_BLANK")!;
-      // `sp` is the one field the carve now REWRITES — see the sibling test
-      // above. Width and pad keep their string spelling, which is the fidelity
-      // claim this test actually exists to make: the raw path must not
-      // renormalize fields it had no reason to touch.
-      expect(kaPlaceholder["sp"]).toBe(10);
+      // `sp` is the one field the carve REWRITES — see the sibling test above —
+      // and it keeps the spelling the key already had (a string here). Width and
+      // pad keep their string spelling too, which is the fidelity claim this test
+      // actually exists to make: the raw path must not renormalize fields it had
+      // no reason to touch.
+      expect(kaPlaceholder["sp"]).toBe("10");
       expect(kaPlaceholder["width"]).toBe("150");
       expect(typeof kaPlaceholder["width"]).toBe("string");
       expect(kaPlaceholder["pad"]).toBe("5");
