@@ -92,6 +92,15 @@ export const INVENTORY: readonly InventoryEntry[] = [
     module: "stores/testingStore.ts",
     callers: ["hooks/usePreviewArtifact.ts"],
   },
+  {
+    // The bundle error the download/test-build paths throw: the UI hook
+    // reads its diagnostics to show the real reason (usePreviewArtifact
+    // reportKmpError); the case runner's catches mirror that so a failed
+    // sweep case reports the diagnostics instead of a bare message.
+    fn: "OutputBundleError",
+    module: "lib/buildOutputBundle.ts",
+    callers: ["hooks/usePreviewArtifact.ts"],
+  },
   { fn: "getDecisionSnapshot", module: "stores/decisionStore.ts", callers: ["StudioShell.tsx", "lib/completeStep.ts"] },
   {
     // The start screen's act of recording the track (New = copy, Open =
