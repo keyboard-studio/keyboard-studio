@@ -462,5 +462,5 @@ export function projectAssignedKmn(
   startIr: KeyboardIR,
   edits: readonly KmnEdit[],
 ): SpliceKmnResult {
-  return spliceKmn(startText, startIr, edits, { lineSplitLayout: true });
+  return spliceKmn(startText, startIr, edits, { legacyAssignLayout: true });
 }

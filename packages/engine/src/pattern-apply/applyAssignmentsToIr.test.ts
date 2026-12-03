@@ -92,7 +92,7 @@ describe("applyAssignmentsToIr", () => {
     const startIr = parse(text, "k").ir;
     const { ir, edits } = applyAssignmentsToIr(startIr, [deadkey], resolver);
     expect(ir.stores.filter((s) => s.name === "dk_bases")).toHaveLength(1);
-    expect(edits.some((e) => e.kind === "replace")).toBe(true);
+    expect(edits).toContainEqual(expect.objectContaining({ kind: "replace", text: "store(dk_bases)  'aeiou'" }));
   });
 
   it("projects the edits onto the start text through spliceKmn", () => {

@@ -62,13 +62,23 @@ describe("spliceKmn before-begin anchor", () => {
     expect(last).toEqual({ ok: true, text: "begin Unicode > use(a)\ngroup(a) using keys\n+ [K_A] > 'a'\nmatch > use(a)\n" });
   });
 
-  it("lineSplitLayout is off unless asked for", () => {
+  it("legacyAssignLayout is off unless asked for", () => {
     const kmn = "begin Unicode > use(a)\ngroup(a) using keys\n+ [K_A] > 'a'\n\n";
     const ir = parse(kmn, "k").ir;
     const grp: Parameters<typeof spliceKmn>[2] = [{ kind: "insert-group", groupNodeId: "g", text: "group(b) using keys" }];
     const plain = spliceKmn(kmn, ir, grp);
-    const inherited = spliceKmn(kmn, ir, grp, { lineSplitLayout: true });
-    expect(plain.ok && inherited.ok && inherited.text.length - plain.text.length).toBe(1);
+    const inherited = spliceKmn(kmn, ir, grp, { legacyAssignLayout: true });
+    expect(plain).toEqual({ ok: true, text: "begin Unicode > use(a)\ngroup(a) using keys\n+ [K_A] > 'a'\n\ngroup(b) using keys\n" });
+    expect(inherited).toEqual({ ok: true, text: "begin Unicode > use(a)\ngroup(a) using keys\n+ [K_A] > 'a'\n\n\ngroup(b) using keys\n" });
+  });
+
+  it("group-body-end on a CRLF last group with no final newline", () => {
+    const kmn = "begin Unicode > use(a)\r\ngroup(a) using keys\r\n+ [K_A] > 'a'";
+    const ir = parse(kmn, "k").ir;
+    const r = spliceKmn(kmn, ir, [
+      { kind: "insert", anchor: { after: "group-body-end", groupNodeId: ir.groups[0]!.nodeId }, text: "match > use(a)" },
+    ]);
+    expect(r).toEqual({ ok: true, text: "begin Unicode > use(a)\r\ngroup(a) using keys\r\n+ [K_A] > 'a'\r\nmatch > use(a)\r\n" });
   });
 
   it("falls back to above the first group when the text has no begin line", () => {

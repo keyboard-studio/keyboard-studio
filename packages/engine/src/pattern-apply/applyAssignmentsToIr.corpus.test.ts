@@ -98,8 +98,8 @@ function cases(): Case[] {
   if (akha !== undefined) {
     // Deliberately differs from the pre-IR path (owner ruling 2026-12-03): CRLF stays CRLF throughout, no mixed endings.
     out.push({ name: "akha_lahu", file: akha, variant: "crlf" });
-    // Input with no final newline; the matchTail set's outputs below deliberately keep the final newline
-    // the pre-IR path dropped (owner ruling 2026-12-03).
+    // Input with no final newline. Third ruled item (owner ruling 2026-12-03): the matchTail set's outputs
+    // deliberately differ from the pre-IR path for a match directive on a file's last group; the final newline is kept.
     out.push({ name: "akha_lahu", file: akha, variant: "nonl" });
   }
   return out;

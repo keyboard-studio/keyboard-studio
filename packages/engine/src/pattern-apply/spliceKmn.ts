@@ -469,10 +469,9 @@ function refineReplacement(info: NodeInfo, orig: string, next: string): string {
   return next;
 }
 
-/** Apply edits to the starting text. ok:false names the first ineligible edit. */
 export interface SpliceOptions {
   /**
-   * Reproduce the layout the retired line-split assignment injector gave
+   * Reproduce the layout assignment projections had before they moved onto the IR
    * (kept so those projections stay byte-identical; removing it is a
    * deliberate change that only touches the golden fixtures):
    *  - a group appended to a file that ends with a newline and already has a
@@ -481,16 +480,16 @@ export interface SpliceOptions {
    *    final-newline blank line, and a group appended after it comes straight
    *    after the directive.
    */
-  lineSplitLayout?: boolean;
+  legacyAssignLayout?: boolean;
 }
 
 /** The inherited layout above, as a rewrite of the edit list. */
-function applyLineSplitLayout(startText: string, startIr: KeyboardIR, edits: readonly KmnEdit[]): KmnEdit[] {
+function applyLegacyAssignLayout(startText: string, startIr: KeyboardIR, edits: readonly KmnEdit[]): KmnEdit[] {
   const tail = startText.split("\n");
   let blank = 0;
   while (blank < tail.length && tail[tail.length - 1 - blank]!.trim() === "") blank++;
   const endsWithNewline = startText.endsWith("\n");
-  const extra = blank - (endsWithNewline ? 1 : 0) > 0 && endsWithNewline;
+  const extra = endsWithNewline && blank > 1;
   const lastGroup = [...startIr.groups]
     .filter((g) => g.sourceLine !== undefined)
     .sort((x, y) => (y.sourceLine ?? 0) - (x.sourceLine ?? 0))[0];
@@ -516,6 +515,7 @@ function applyLineSplitLayout(startText: string, startIr: KeyboardIR, edits: rea
   });
 }
 
+/** Apply edits to the starting text. ok:false names the first ineligible edit. */
 export function spliceKmn(
   startText: string,
   startIr: KeyboardIR,
@@ -523,7 +523,7 @@ export function spliceKmn(
   options: SpliceOptions = {},
 ): SpliceKmnResult {
   if (edits.length === 0) return { ok: true, text: startText };
-  if (options.lineSplitLayout === true) edits = applyLineSplitLayout(startText, startIr, edits);
+  if (options.legacyAssignLayout === true) edits = applyLegacyAssignLayout(startText, startIr, edits);
 
   const nodes = indexNodes(startIr);
   const logical = new Map<number, LogicalLine>(joinContinuations(startText).map((l) => [l.line, l]));
