@@ -8,10 +8,10 @@ import { screen, fireEvent, act } from "@testing-library/react";
 import { render } from "../../test/renderWithI18n.tsx";
 import {
   TouchGallery,
-  buildTouchMechanismRef,
   baseKeyShortLabel,
   isCasingBearingTouchLayer,
 } from "./TouchGallery.tsx";
+import { buildTouchMechanismRef } from "./touchAssignmentDraft.ts";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import type { MechanismAssignment } from "@keyboard-studio/contracts";
 import { changeSelectMenu } from "../../test/selectMenuTestUtils.ts";

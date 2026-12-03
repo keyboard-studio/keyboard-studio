@@ -23,7 +23,7 @@ export interface FakeEditPort extends EditPort {
 export function createFakeEditPort(opts: { mode: "copy" | "update"; script?: EditOutcome[] }): FakeEditPort {
   const calls: FakeEditPort["calls"] = [];
   const changes: OpenChange[] = [];
-  const pending: Array<(() => void) | undefined> = [];
+  const pending: Array<() => void> = [];
   const script = [...(opts.script ?? [])];
 
   const run = (edit: Edit, onHeld?: () => void): EditOutcome => {
@@ -33,12 +33,18 @@ export function createFakeEditPort(opts: { mode: "copy" | "update"; script?: Edi
       if (isHeld(outcome)) onHeld?.();
       return outcome;
     }
-    const change = edit.update();
+    const built = edit.update();
+    const change = built === "unchanged" ? null : built;
     if (change !== null) changes.push(change);
-    const outcome: EditOutcome = change === null ? "failed" : (script.shift() ?? "applied");
+    const outcome: EditOutcome =
+      built === null ? "failed" : built === "unchanged" ? "unchanged" : (script.shift() ?? "applied");
     calls.push({ mode: "update", change, outcome });
-    if (isHeld(outcome)) onHeld?.();
-    else if (outcome === "pending") pending.push(onHeld);
+    const held = (): void => {
+      edit.onUpdateHeld?.();
+      onHeld?.();
+    };
+    if (isHeld(outcome)) held();
+    else if (outcome === "pending") pending.push(held);
     return outcome;
   };
 
@@ -48,8 +54,8 @@ export function createFakeEditPort(opts: { mode: "copy" | "update"; script?: Edi
     apply: (edit) => Promise.resolve(run(edit)),
     applyNow: run,
     settlePending(outcome) {
-      const onHeld = pending.shift();
-      if (outcome === "applied") onHeld?.();
+      const held = pending.shift();
+      if (outcome === "applied") held?.();
     },
   };
 }
