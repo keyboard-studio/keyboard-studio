@@ -338,9 +338,12 @@ function writeEditableFields(target: EditableRawTarget, fields: EditableKeyField
   // field the merged set omits leaves no stale wire property behind.
   if (fields.hint !== undefined) target["hint"] = fields.hint;
   else delete target["hint"];
-  if (fields.width !== undefined) target["width"] = fields.width;
+  // Written as numbers, and only when not the default: KeymanWeb applies width 100 and pad 15
+  // to a key without them (activeLayout.ts, DEFAULT_KEY_WIDTH line 98, DEFAULT_PAD line 96,
+  // applied at lines 300 and 305), so a default value is omitted.
+  if (fields.width !== undefined && fields.width !== DEFAULT_KEY_WIDTH_PCT) target["width"] = fields.width;
   else delete target["width"];
-  if (fields.pad !== undefined) target["pad"] = fields.pad;
+  if (fields.pad !== undefined && fields.pad !== DEFAULT_KEY_PAD_PCT) target["pad"] = fields.pad;
   else delete target["pad"];
   if (fields.layer !== undefined) target["layer"] = fields.layer;
   else delete target["layer"];
