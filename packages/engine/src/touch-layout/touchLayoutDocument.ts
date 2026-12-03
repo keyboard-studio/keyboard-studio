@@ -193,7 +193,11 @@ export function forEachTouchKey(
 /** The wire property carrying per-key provenance (see the codec's PROVENANCE_WIRE_KEY). */
 const PROVENANCE_TAG = "p";
 
-/** Whether any key of the document carries a provenance tag, i.e. it was emitted by the codec. */
+/**
+ * Whether any key of the document carries a provenance tag. Provenance tags survive into shipped
+ * output, so this says the layout carries them, not that the codec just emitted it; callers
+ * must change only the keys they write.
+ */
 export function documentTagsProvenance(doc: RawTouchLayout): boolean {
   let tagged = false;
   forEachTouchKey(doc, (key) => {
@@ -213,8 +217,9 @@ export function newRawSubKey(id: string, text: string, tagged: boolean): RawSubK
 }
 
 // The codec's key-property order. A key with no `sp` is written one in its canonical slot
-// when the key already carries a provenance tag (an emitted layout), so the result matches
-// what the codec would write; any other key gets it appended, as the shipped order was free.
+// when the key itself carries a provenance tag, so the result matches what the codec writes for
+// a tagged key; any other key gets it appended, as the shipped order was free. Only the key
+// being written is reordered.
 const AFTER_SP = ["width", "pad", "nextlayer", "layer", "default", "font", "fontsize", "dk", "sk", "flick", "multitap"];
 
 /**
