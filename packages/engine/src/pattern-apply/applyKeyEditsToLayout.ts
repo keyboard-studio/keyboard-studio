@@ -8,7 +8,7 @@
  * R9: the shipped JSON stays verbatim outside the edited keys). This is that operation
  * over the emitted layout, parsed back, so the preview and the output cannot disagree.
  * What the wire cannot carry is carried across by hand: each key's node id and its
- * keycap-authored flag (found by address, or by position when an edit changed the id),
+ * keycap-authored flag (found by address, or through a rename in the edit list),
  * and the platform order. A new key gets a fresh node id. The `nodeIds` address index is
  * rebuilt for the result.
  *
@@ -19,7 +19,7 @@
 import type { TouchKeyIR, TouchLayoutIR } from "@keyboard-studio/contracts";
 import { emitTouchLayout, parseTouchLayout } from "../codec/parse-touch.js";
 import { touchNodeIndex } from "../touch-layout/touchNodeIndex.js";
-import { touchKeyAddress } from "./touchKeyAddress.js";
+import { parseTouchKeyAddress, touchKeyAddress } from "./touchKeyAddress.js";
 import { applyKeyEditsToRawJson } from "./applyKeyEditsToRawJson.js";
 import type { KeyEditOperation, KeyEditOverlay } from "./keyEditOps.js";
 import { createKeyOccurrenceCounter } from "@keyboard-studio/contracts";
@@ -69,20 +69,35 @@ function keysByAddress(layout: TouchLayoutIR): Map<string, IrKey> {
   return out;
 }
 
-/** Whether a layer has the same rows with the same number of keys in each. */
-function sameShape(a: TouchLayoutIR["platforms"][number]["layers"][number], b: typeof a): boolean {
-  return a.rows.length === b.rows.length && a.rows.every((row, i) => row.keys.length === b.rows[i]!.keys.length);
+/**
+ * Where each key an edit renamed was before: new address -> original address. A key keeps its
+ * node id across a rename only because the edit list says so; a key that merely sits where
+ * another used to (a remove, then an add) is a new key.
+ */
+function renamedFrom(ops: readonly KeyEditOperation[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const op of ops) {
+    const newId = op.kind === "rename" ? op.toId : op.kind === "set" ? op.fields.id : undefined;
+    if (newId === undefined) continue;
+    const parts = parseTouchKeyAddress(op.address);
+    if (parts === undefined || parts.sub !== undefined) continue;
+    const renamed = touchKeyAddress(parts.platform, parts.layerId, newId, parts.occurrence);
+    if (renamed === op.address) continue;
+    out.set(renamed, out.get(op.address) ?? op.address);
+  }
+  return out;
 }
 
 /**
  * Give the parsed result the IR-only state of the layout it was derived from: each key's node
  * id and keycap-authored flag (the wire carries neither). A key that is still there keeps
- * them, found by address, or, when an edit changed its id, by position in a layer that kept
- * its shape. A key that is new gets a fresh id, past every id in use.
+ * them, found by address, or, when an edit renamed it, through that rename. A key that is new
+ * gets a fresh id, past every id in use.
  */
-function carryIrOnly(before: TouchLayoutIR, after: TouchLayoutIR): TouchLayoutIR {
+function carryIrOnly(before: TouchLayoutIR, after: TouchLayoutIR, ops: readonly KeyEditOperation[]): TouchLayoutIR {
   const oldByAddress = keysByAddress(before);
   const newAddresses = new Set(keysByAddress(after).keys());
+  const renames = renamedFrom(ops);
   let next = 0;
   const bump = (key: IrKey): void => {
     for (const k of [key, ...childrenOf(key)]) {
@@ -100,12 +115,23 @@ function carryIrOnly(before: TouchLayoutIR, after: TouchLayoutIR): TouchLayoutIR
       ...(from?.keycapAuthored !== undefined ? { keycapAuthored: from.keycapAuthored } : {}),
     };
   };
+  /** The old sub-entries of a list, matched to the new ones: by id (each old entry once, so two
+   *  entries sharing an id keep one node id each), else by slot when the old entry's id is gone. */
+  const carryList = (list: IrKey[], from: IrKey[] | undefined): IrKey[] => {
+    const used = new Set<IrKey>();
+    const newIds = new Set(list.map((c) => c.id));
+    return list.map((child, i) => {
+      const byId = from?.find((c) => c.id === child.id && !used.has(c));
+      const slot = from?.length === list.length ? from[i] : undefined;
+      const donor = byId ?? (slot !== undefined && !newIds.has(slot.id) && !used.has(slot) ? slot : undefined);
+      if (donor !== undefined) used.add(donor);
+      return carry(child, donor);
+    });
+  };
   const carryChildren = (key: IrKey, from: IrKey | undefined): IrKey => {
-    const pick = (list: IrKey[] | undefined, child: IrKey, i: number, size: number): IrKey | undefined =>
-      list?.find((c) => c.id === child.id) ?? (list?.length === size ? list[i] : undefined);
     const out = carry(key, from);
-    if (key.sk !== undefined) out.sk = key.sk.map((c, i) => carry(c, pick(from?.sk, c, i, key.sk!.length)));
-    if (key.multitap !== undefined) out.multitap = key.multitap.map((c, i) => carry(c, pick(from?.multitap, c, i, key.multitap!.length)));
+    if (key.sk !== undefined) out.sk = carryList(key.sk, from?.sk);
+    if (key.multitap !== undefined) out.multitap = carryList(key.multitap, from?.multitap);
     if (key.flick !== undefined) {
       out.flick = Object.fromEntries(
         Object.entries(key.flick).map(([dir, c]) => [dir, c === undefined ? c : carry(c, from?.flick?.[dir as keyof typeof key.flick])]),
@@ -122,42 +148,35 @@ function carryIrOnly(before: TouchLayoutIR, after: TouchLayoutIR): TouchLayoutIR
   };
   const platforms = [...after.platforms]
     .sort((x, y) => order(x.id) - order(y.id))
-    .map((platform) => {
-      const beforePlatform = before.platforms.find((p) => p.id === platform.id);
-      return {
-        ...platform,
-        layers: platform.layers.map((layer, layerIndex) => {
-          const beforeLayer = beforePlatform?.layers[layerIndex];
-          const positional = beforeLayer !== undefined && beforeLayer.id === layer.id && sameShape(beforeLayer, layer);
-          const nextOccurrence = createKeyOccurrenceCounter();
-          return {
-            ...layer,
-            rows: layer.rows.map((row, r) => ({
-              ...row,
-              keys: row.keys.map((key, k) => {
-                const address = touchKeyAddress(platform.id, layer.id, key.id, nextOccurrence(key.id));
-                let from = oldByAddress.get(address);
-                if (from === undefined && positional) {
-                  const candidate = beforeLayer.rows[r]!.keys[k]!;
-                  // The key at this position, if its own address no longer exists: it was renamed.
-                  const candidateAddress = [...oldByAddress].find(([, v]) => v === candidate)?.[0];
-                  if (candidateAddress !== undefined && !newAddresses.has(candidateAddress)) from = candidate;
-                }
-                return carryChildren(key, from);
-              }),
-            })),
-          };
-        }),
-      };
-    });
+    .map((platform) => ({
+      ...platform,
+      layers: platform.layers.map((layer) => {
+        const nextOccurrence = createKeyOccurrenceCounter();
+        return {
+          ...layer,
+          rows: layer.rows.map((row) => ({
+            ...row,
+            keys: row.keys.map((key) => {
+              const address = touchKeyAddress(platform.id, layer.id, key.id, nextOccurrence(key.id));
+              const origin = renames.get(address);
+              const from =
+                oldByAddress.get(address) ??
+                (origin !== undefined && !newAddresses.has(origin) ? oldByAddress.get(origin) : undefined);
+              return carryChildren(key, from);
+            }),
+          })),
+        };
+      }),
+    }));
   return { platforms, nodeIds: touchNodeIndex(platforms) };
 }
 
 /**
  * Apply `ops`, in order, to a layout: the raw-document operation over the emitted layout,
  * parsed back. One implementation of key editing (spec 035 R9 and spec 063); this is its IR
- * view, which keeps the node ids and keycap-authored flags the wire does not carry. An
- * empty list, or one that changes nothing, returns the layout itself.
+ * view, which keeps the node ids and keycap-authored flags the wire does not carry. It
+ * returns the layout itself when the list is empty or the raw operation writes the same text
+ * (e.g. every operation orphans).
  */
 export function applyKeyEditsToLayout(
   layout: TouchLayoutIR,
@@ -168,7 +187,7 @@ export function applyKeyEditsToLayout(
   const result = applyKeyEditsToRawJson(text, ops);
   if (result.json === text) return { layout, orphaned: result.orphaned, warnings: result.warnings };
   return {
-    layout: carryIrOnly(layout, parseTouchLayout(result.json)),
+    layout: carryIrOnly(layout, parseTouchLayout(result.json), ops),
     orphaned: result.orphaned,
     warnings: result.warnings,
   };
