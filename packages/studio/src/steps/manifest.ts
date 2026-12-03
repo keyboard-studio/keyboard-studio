@@ -288,11 +288,8 @@ const stepPool: readonly Step[] = [
   rulesStep,
 
   // --- Mechanisms (Phase C: physical key assignment) ---
-  // The reducer fires lockDesktop() when this step completes (R1).
-  {
-    ...mechanismsStep,
-    lock: "physical",
-  } satisfies Step,
+  // Declares lock:"physical"; the lock effects fire in lib/assignLoopCompletion.ts.
+  mechanismsStep,
 
   // --- Fallback policy (spec 109) — after mechanisms, before OSK (#2539) ---
   fallbackPolicyStep,
@@ -308,11 +305,8 @@ const stepPool: readonly Step[] = [
   touchSeedSourceStep,
 
   // --- Touch carve+add (Phase E: touch key assignment) ---
-  // The reducer fires buildTouchLayoutJson when this step completes (R2).
-  {
-    ...touchStep,
-    lock: "touch",
-  } satisfies Step,
+  // Declares lock:"touch"; the build effects fire in lib/assignLoopCompletion.ts.
+  touchStep,
 
   // --- Custom CSS (optional, after Touch) ---
   // Monaco editor for the keyboard's custom stylesheet (&KMW_EMBEDCSS).
@@ -396,10 +390,11 @@ export const manifest: readonly Step[] = ((): readonly Step[] => {
 export { derivedScreens, manifestStepIds, screenGates, screenTrails } from "./derivedViews.ts";
 // Local binding for validateManifestShape below (a re-export alone binds
 // nothing locally).
-import { derivedScreens, screenTrails } from "./derivedViews.ts";
+import { derivedScreens, manifestStepIds, screenTrails } from "./derivedViews.ts";
+import { STEP_IDS } from "./stepIds.ts";
 
 // ---------------------------------------------------------------------------
-// validateManifestShape — throw-on-mismatch structural guard (M3, M5, layout).
+// validateManifestShape — throw-on-mismatch structural guard (M3, M5, step ids, right pane).
 //
 // The ONE structural invariant check over the manifest. Called once at module
 // load by StudioShell (a misshapen manifest is a hard error, not a logged
@@ -415,6 +410,21 @@ import { derivedScreens, screenTrails } from "./derivedViews.ts";
 
 export function validateManifestShape(): void {
   const ids = manifest.map((s) => s.id);
+
+  // STEP_IDS (steps/stepIds.ts) is the one declaration of the id vocabulary the
+  // type unions are built from: it must list exactly the ids the manifest
+  // derives. Membership only: order comes from the gallery modules'
+  // requires/screen (ADR 0001), and stepOrder.parity.test.ts is the one
+  // deliberate second record of it, so a reorder never edits this list.
+  const declared = new Set<string>(STEP_IDS);
+  if (
+    declared.size !== manifestStepIds.length ||
+    manifestStepIds.some((id) => !declared.has(id))
+  ) {
+    throw new Error(
+      `[manifest] STEP_IDS [${STEP_IDS.join(",")}] does not match the derived step ids [${manifestStepIds.join(",")}]`,
+    );
+  }
 
   // The array is the derived order, and every derived side trail can rejoin.
   const derivedOrder = [...derivedScreens.map((s) => s.id), "package"];
@@ -442,55 +452,6 @@ export function validateManifestShape(): void {
       throw new Error(`[manifest] duplicate step id: "${id}"`);
     }
     seen.add(id);
-  }
-
-  // Layout guard (spec 028 Stage 5, T016): layout:"full" is LOAD-BEARING —
-  // StepHost reads step.layout to select full-screen vs two-pane chrome (R4).
-  // EXACTLY {carve, deadkeys, rules, mechanisms, fallback_policy, osk, touch, touch_seed_source,
-  // css, html, icon, trial, publish} must declare layout:"full"; all others must be "pane" or omit
-  // layout. A
-  // mismatched layout would silently change the chrome. touch_seed_source
-  // joined this set in the P0 fix for the panel's inline live OSK preview
-  // (spec 035 R4b follow-up) — without full-screen, StudioShell's persistent
-  // right-pane OSKFrame co-mounted alongside the panel's own OSK.
-  // deadkeys joined as a full-screen tabbed editor like carve (spec 083) —
-  // its own Back/Continue nav renders inside.
-  // rules joined in spec 082: the demo pane + rule builder need the full
-  // width, same as the carve and mechanisms galleries it sits between.
-  // trial and publish joined in spec 113 (#2540): the Trial and Publish
-  // steps host the Output screen's panels (test builds, downloads, PR
-  // submit), which need the full width the Output pane used to have.
-  const FULL_LAYOUT_IDS = new Set([
-    "carve",
-    "deadkeys",
-    "rules",
-    "mechanisms",
-    "fallback_policy",
-    "osk",
-    "touch",
-    "touch_seed_source",
-    "css",
-    "html",
-    "icon",
-    "trial",
-    "publish",
-  ]);
-  for (const step of manifest) {
-    if (step.layout === "full") {
-      if (!FULL_LAYOUT_IDS.has(step.id)) {
-        throw new Error(
-          `[manifest] unexpected layout:"full" on step "${step.id}" — only carve/deadkeys/rules/mechanisms/fallback_policy/osk/touch/touch_seed_source/css/html/icon/trial/publish may be full-screen (spec 024 Stage 0)`,
-        );
-      }
-    }
-  }
-  for (const expectedId of FULL_LAYOUT_IDS) {
-    const step = manifest.find((s) => s.id === expectedId);
-    if (step?.layout !== "full") {
-      throw new Error(
-        `[manifest] step "${expectedId}" must declare layout:"full" (spec 024 Stage 0)`,
-      );
-    }
   }
 
   // Right-pane guard: rightPane, when declared, must be one of the

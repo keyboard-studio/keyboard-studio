@@ -42,6 +42,25 @@
 
 [Gates determined based on constitution file]
 
+## Decisions & Vocabulary Check (Constitution: Precedence, product rulings)
+
+*GATE: answered in every plan. Read [docs/adr/README.md](../../docs/adr/README.md)
+(the index) and the glossaries it lists, then open only the ADRs whose
+one-line summary touches this feature.*
+
+1. **ADRs this plan relies on or touches**: list them, or write exactly —
+   *ADRs: none touched.*
+2. **Contradictions**: for each listed ADR, does the plan do what it
+   rules out? If yes, STOP. Either change the plan, or write a superseding
+   ADR (it lands in this feature's PR) and name it here. Silence is not an
+   answer.
+3. **New cross-cutting rulings**: any clarification answer or design choice
+   in this feature that binds more than this feature becomes a new ADR in
+   this PR. Name it, or write *New rulings: none.*
+4. **Vocabulary**: new or changed domain terms (user-facing or code
+   identifiers) are added to the glossary in this PR. Terms that conflict
+   with an existing glossary entry are resolved, not used side by side.
+
 ## Personal Data Check (Constitution Article XII, spec 100)
 
 *GATE: answered in every plan, briefly or at length. "None" is a complete

@@ -8,9 +8,11 @@
 // CONTRACT (advance-and-stephost.contract.md §1):
 //   - Pure: same inputs → same output. No store reads, no I/O.
 //   - Total over ActiveStepId: every manifest step id + the two terminals.
-//   - Imports ONLY ./manifest.ts + ./stepOrder.ts (depcruise: steps/ boundary clean).
-//   - ActiveStepId and Track are defined locally (type mirrors) to avoid a
-//     steps/ → stores/ import that depcruise would reject.
+//   - Imports ONLY ./manifest.ts + ./stepOrder.ts + ./stepIds.ts (depcruise: steps/
+//     boundary clean).
+//   - ActiveStepId comes from ./stepIds.ts (surveySessionStore re-exports the same
+//     type); Track is defined locally (a type mirror) to avoid a steps/ → survey/
+//     import that depcruise would reject.
 //
 // Research decisions: R1 (advance owns the fork), R2 (signature), R3 (mapping),
 // R9 (boundary).
@@ -18,46 +20,15 @@
 import type { DecisionSet } from "../decisions/decisionTypes.ts";
 import { manifest, screenGates } from "./manifest.ts";
 import { STEP_TRAILS } from "./stepOrder.ts";
+import type { ActiveStepId } from "./stepIds.ts";
 import type { Step } from "./types.ts";
 
 // ---------------------------------------------------------------------------
-// Local type mirrors — defined here to avoid steps/ → stores/ import.
-// These must stay in sync with surveySessionStore.ActiveStepId and
-// survey/PhaseTrack.Track. Any drift is a compile error at the call site
-// (StepHost passes a surveySessionStore.ActiveStepId and receives one back).
+// Local type mirrors — Track (and TouchSeedSource) are defined here to avoid a
+// steps/ → survey/ (or stores/) import. They must stay in sync with
+// survey/PhaseTrack.Track; drift is a compile error at the call site.
+// ActiveStepId is NOT mirrored: it is the shared type from ./stepIds.ts.
 // ---------------------------------------------------------------------------
-
-/** Mirror of surveySessionStore.ActiveStepId (kept local, boundary-clean). */
-type ActiveStepId =
-  | "identity"
-  | "layout"
-  | "choose_base"
-  | "attribution"
-  | "project_name"
-  | "open_languages"
-  | "open_missing_letters"
-  | "open_upgrades"
-  | "characters"
-  | "carve"
-  | "deadkeys"
-  | "rules"
-  | "marks"
-  | "punctuation"
-  | "invisibles"
-  | "convenience"
-  | "mechanisms"
-  | "fallback_policy"
-  | "osk"
-  | "touch_seed_source"
-  | "touch"
-  | "css"
-  | "help"
-  | "html"
-  | "icon"
-  | "trial"
-  | "publish"
-  | "done"
-  | "unsupported";
 
 /** Mirror of survey/index.ts Track (kept local, boundary-clean). */
 type Track = "copy" | "adapt";

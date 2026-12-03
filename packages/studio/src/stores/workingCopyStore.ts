@@ -1,12 +1,11 @@
 // workingCopyStore — single canonical source of truth for the working copy.
 //
-// Holds the union of all state previously split across irStore and
-// surveyResultsStore, plus base keyboard, base VFS, and base IR. irStore
-// and surveyResultsStore are re-implemented as typed adapter views over this
-// store so existing consumers continue to work byte-for-byte.
+// Holds the carve/IR state, the survey-result slots, and the starting-point
+// keyboard, VFS, and IR. The state shape is `WorkingCopyData` (fields) plus
+// `WorkingCopyActions` (actions), joined as `WorkingCopyState`.
 //
 // Architecture contract:
-//   - State lives HERE. The adapter hooks are selectors, not independent stores.
+//   - State lives HERE; consumers read it through selectors on this store.
 //   - `reset()` clears every slot including base + identity + instantiationMode.
 //   - `instantiateFromStart()` is the explicit Track-1 entry point (spec §8 v1.3.0);
 //     it sets base slots, seeds the carve IR, resets identity and all edit layers,
@@ -453,7 +452,14 @@ function pruneCarveSuggestion(
   return { ...cs, derived: cs.derived.filter((k) => !gone.has(k)), touched: true };
 }
 
-export interface WorkingCopyState {
+/**
+ * The store's data fields only — actions excluded. This is the single source of
+ * truth for "what is the serializable shape of a working copy": `INITIAL_STATE`
+ * below, `reset()`, and the cross-redirect snapshot in `persistWorkingCopy.ts`
+ * all derive from it, so a new data field belongs here and forces every
+ * consumer to account for it (no silent omission).
+ */
+export interface WorkingCopyData {
   // -- Instantiation mode (spec §8 v1.3.0) ------------------------------------
   /**
    * Which authoring track created this working copy.
@@ -465,8 +471,10 @@ export interface WorkingCopyState {
   // -- Canonical base slots (set by instantiateFromStart / instantiateFromExisting) --
   /** The keyboard the author chose as their adaptation base. Null until instantiation. */
   startKeyboard: StartKeyboard | null;
+
   /** VFS snapshot of the fetched base keyboard source. Null until instantiation. */
   startVfs: VirtualFS | null;
+
   /** IR parsed from the base keyboard source. Null until instantiation. */
   startIr: KeyboardIR | null;
 
@@ -582,12 +590,14 @@ export interface WorkingCopyState {
    * like {@link startLicenseText}.
    */
   startReadmeMdText: string | null;
+
   /**
    * The base keyboard's own `HISTORY.md`, verbatim, or null. Same contract as
    * {@link startReadmeMdText}; the adapt track's rendered HISTORY preserves
    * these entries below the new one (criterion 3.4).
    */
   startHistoryMdText: string | null;
+
   /**
    * The stylesheets the base's welcome / help pages use (conventionally
    * `kb.css` in each page's folder), each with the path it was fetched
@@ -599,6 +609,7 @@ export interface WorkingCopyState {
    * accepted stylesheet amendment back at the entry's own path.
    */
   startDocCssTexts: StartDocCssText[] | null;
+
   /**
    * The starting keyboard's packaged fonts: font files and their
    * licence companions (all written into the VFS by the loader) plus its
@@ -607,6 +618,7 @@ export interface WorkingCopyState {
    * which declares them in the package descriptor (criteria 8/9/10).
    */
   startPackageFonts: PackageFontSet | null;
+
   /**
    * The base's `source/welcome/` image files (spec 079 FR-006), or null when
    * the base ships none. Set on BOTH tracks — a Track 1 copy inherits the
@@ -615,12 +627,14 @@ export interface WorkingCopyState {
    * in the descriptor; nothing else reads the bytes.
    */
   startWelcomeImages: WelcomeFolderImage[] | null;
+
   /**
    * Which welcome-page convention the base used (`folder` / `flat` / `absent`),
    * or null before instantiation. Metadata for the documentation checklist;
    * output always uses the folder convention regardless (FR-002).
    */
   startWelcomeConvention: WelcomeConvention | null;
+
   /**
    * True when the base's welcome images were carried at instantiation but
    * could NOT be kept across a reload — they exceeded the draft's image size
@@ -642,6 +656,7 @@ export interface WorkingCopyState {
    * Output checklist (FR-011). Whole-value replace like {@link helpDocs}.
    */
   historyEntryState: HistoryEntryState | null;
+
   /**
    * The author's layout-chart choice (spec 079 FR-015): keep the base's own
    * welcome images, or regenerate charts from the model. Null means "not
@@ -650,23 +665,27 @@ export interface WorkingCopyState {
    * AFTER this slice was seeded still gets the right default. Persisted.
    */
   chartPreference: ChartPreference | null;
+
   /**
    * The LDML target profile the author picked for the LDML download (spec 108
    * FR-027). Null means "not chosen": the newest profile applies at read time.
    * Persisted; never reaches the `.kmp`, `.zip` or pull-request paths.
    */
   ldmlProfile: LdmlProfileId | null;
+
   /**
    * The author's override of the LDML export's base keyboard (spec 108 FR-027).
    * Null means "use the resolved default". Persisted.
    */
   ldmlBaseLayout: LdmlBaseLayoutChoice | null;
+
   /**
    * The last successfully parsed preview projection (spec 108 T054): the parsed IR plus the
    * touch-layout and `.kvks` text the same compile run read. The LDML findings view classifies
    * from this. Ephemeral: never persisted, cleared on a base change.
    */
   previewProjection: PreviewProjection | null;
+
   /**
    * The author's recorded answers to the deterministic documentation-fix
    * proposals for an adaptation's inherited welcome/help pages (issue
@@ -677,6 +696,7 @@ export interface WorkingCopyState {
    * Persisted.
    */
   docFixProposals: DocFixProposals | null;
+
   /**
    * Spec 104: the touch key-identity record set — the decision-spine records
    * (contracts `decisionRecord.ts`) for dead-key repairs, severance /
@@ -689,6 +709,7 @@ export interface WorkingCopyState {
    * Persisted.
    */
   touchKeyIdentity: TouchKeyIdentityRecords | null;
+
   /**
    * The selected base's documentation profile (spec 079 FR-008), computed by
    * the base browser for the focused base and recorded at selection; null
@@ -696,6 +717,7 @@ export interface WorkingCopyState {
    * adaptive description question (FR-009). Persisted.
    */
   startDocProfile: StartDocumentationProfile | null;
+
   /**
    * The Layer C documentation findings the BASE's own files carried at
    * instantiation (spec 079 FR-020, research R8) — the baseline the studio's
@@ -704,6 +726,7 @@ export interface WorkingCopyState {
    * empty array means "computed, nothing found". Persisted.
    */
   baselineDocFindings: LintFinding[] | null;
+
   /**
    * Which repository's copy an opened keyboard came from, and the commit it was
    * pinned at (spec 111 US4). Null when not opened for update or not yet
@@ -718,6 +741,7 @@ export interface WorkingCopyState {
    * Null until the compile step sets it.
    */
   ir: KeyboardIR | null;
+
   /**
    * Per-rule removal capability map, computed once at instantiation from the
    * base IR by `classifyRemovalCapabilities`. Keyed by rule.nodeId (and by
@@ -725,11 +749,13 @@ export interface WorkingCopyState {
    * it derives from the base IR, not the carve working IR.
    */
   removalCapabilities: Map<string, RemovalCapability>;
+
   /**
    * Set of node IDs the user has marked for deletion in the carve gallery.
    * Kept as a layer (not an eager IR mutation) so undo is O(1).
    */
   deletedNodeIds: Set<string>;
+
   /**
    * Set of rule-family IDs the author has disabled via the rules step's
    * "Disable group" toggle (spec 082 FR-018). Kept as a layer (not an eager
@@ -739,11 +765,13 @@ export interface WorkingCopyState {
    * on the next compile cycle.
    */
   disabledFamilyIds: Set<string>;
+
   /**
    * Set of item IDs (individual characters / rules within a node) the user
    * has removed. Format: `"<nodeId>#<index>"` or `"<nodeId>#r<ruleIndex>"`.
    */
   deletedItemIds: Set<string>;
+
   /**
    * Set of individually-deleted pre-existing touch methods (main key /
    * longpress / multitap / flick provided by the base keyboard's
@@ -756,6 +784,7 @@ export interface WorkingCopyState {
    * deletion step (`applyTouchKeycapRemovalsToVfs`).
    */
   deletedTouchKeyIds: Set<string>;
+
   /**
    * NFC-normalized characters carved via the carve gallery (issue #1809,
    * ruling §1: ONE aggregated carved set R, one nomination pass). The
@@ -769,6 +798,7 @@ export interface WorkingCopyState {
    * and the base-instantiation reset.
    */
   carveChars: Set<string>;
+
   /** Ordered list of undo entries (latest last). Each entry is either a whole-node
    * deletion, a single-item removal, a single touch-method deletion, a grouped
    * cascade-delete batch, or (spec 063 FR-032) a single committed key-level
@@ -799,9 +829,6 @@ export interface WorkingCopyState {
    */
   carveTouchKeepInert: string[];
 
-  /** Set the keep-inert character set for carved touch keys (replaces wholesale). */
-  setCarveTouchKeepInert: (chars: string[]) => void;
-
   /**
    * Declined displacement proposals (spec 106 FR-043): each entry is
    * `displaced|vkey|sorted-modifiers|incoming`, written when the author leaves a
@@ -812,9 +839,6 @@ export interface WorkingCopyState {
    */
   displacedDeclined: string[];
 
-  /** Record one declined displacement (idempotent). */
-  declineDisplacement: (key: string) => void;
-
   /**
    * The carve gallery's suggested-discard default (spec 106 FR-042): which
    * suggested characters the author kept, and which removals Continue
@@ -823,21 +847,22 @@ export interface WorkingCopyState {
    */
   carveSuggestion: CarveSuggestionApplied | null;
 
-  /** Record the applied carve suggestion (replaces wholesale). */
-  setCarveSuggestion: (applied: CarveSuggestionApplied | null) => void;
-
   // -- Survey results (surveyResultsStore slots) --------------------------------
   /** Phase results captured so far, in completion order (A → B → … → F). */
   phaseResults: SurveyPhaseResult[];
+
   /**
    * IR-derived axis baseline, set before Phase A from the recognized patterns.
    * Updating this re-derives the session.
    */
   irAxes: Partial<DiscoveryAxisVector>;
+
   /** Merged session derived from irAxes + phaseResults via mergePhaseResults(). */
   session: SurveySession;
+
   /** Desktop layout lock — prevents further physical edits until unlocked. */
   desktopLocked: boolean;
+
   /**
    * De-duplicated, insertion-ordered list of characters flagged (via
    * flagCharForSequence) for later sequence definition. Dates from the
@@ -848,6 +873,7 @@ export interface WorkingCopyState {
    * own doc comment.
    */
   sequenceFlaggedChars: string[];
+
   /**
    * Serialized JSON for the `.keyman-touch-layout` artifact, derived from
    * scaffoldTouchLayout(ir) at Phase E completion. Written into the cloned
@@ -857,6 +883,7 @@ export interface WorkingCopyState {
    * Null until Phase E completes.
    */
   touchLayoutJson: string | null;
+
   /**
    * The keyboard's OSK stylesheet (`&KMW_EMBEDCSS`) as the author left it in
    * the CSS step. Null = untouched (the start keyboard's own file, if any,
@@ -865,6 +892,7 @@ export interface WorkingCopyState {
    * OSK preview and the zip read the same text.
    */
   customCss: string | null;
+
   /**
    * The icon step's edited icon as base64 `.ico` bytes (#2927). Null =
    * untouched (the start keyboard's own icon file, if any, ships as-is).
@@ -874,6 +902,7 @@ export interface WorkingCopyState {
    * this field stays null.
    */
   iconIcoBase64: string | null;
+
   /**
    * The Documentation step's authored overrides (specs/html-editor), one
    * nullable string per editable doc member, mirroring `customCss`:
@@ -883,9 +912,13 @@ export interface WorkingCopyState {
    * so regeneration cannot overwrite them.
    */
   authoredWelcomeHtm: string | null;
+
   authoredReadmeHtm: string | null;
+
   authoredReadmeMd: string | null;
+
   authoredHelpPhp: string | null;
+
   /**
    * In-progress Phase E (touch gallery) draft state — persisted across
    * unmount/remount when the user navigates back to Phase C and returns.
@@ -937,6 +970,7 @@ export interface WorkingCopyState {
    * a new instantiation.
    */
   keyEditOverlay: KeyEditOverlay;
+
   /**
    * The ordered log of committed deadkey lifecycle mutations (spec 083).
    * Order is semantic, mirroring the key-edit overlay: replay resolves each
@@ -949,6 +983,7 @@ export interface WorkingCopyState {
    * would silently lose deadkey edits across a reload.
    */
   deadkeyOverlay: DeadkeyOverlay;
+
   /**
    * The touch step's mode selector — `"character"` (the per-character
    * assignment walk) or `"key"` (the key-grid editor). A view toggle, not a
@@ -992,12 +1027,14 @@ export interface WorkingCopyState {
    * Plain JSON-safe data — persisted with the working copy.
    */
   keyIdentityDecisions: KeyIdentityDecision[];
+
   /**
    * The FR-008 transplant records for this working copy (one per severance
    * attempt, completed or refused). The panel's FR-029 re-link offer keys
    * off the completed ones. Plain JSON-safe data — persisted.
    */
   keyTransplants: TransplantRecord[];
+
   /**
    * The keyboard's guard specification (FR-013): what a combining mark
    * does with no base character. `null` until the marks step's question is
@@ -1008,8 +1045,10 @@ export interface WorkingCopyState {
   // -- Context tolerance slice (spec 078) ---------------------------------------
   /** See {@link ContextToleranceState}. Derived UI state, not persisted. */
   contextTolerance: ContextToleranceState;
+
   /** See {@link AppliedContextTolerance}. `null` when no fix is applied. */
   contextToleranceOverlay: AppliedContextTolerance | null;
+
   /**
    * Authoring cache of the generated normalization step (spec 086 FR-016),
    * keyed by source content + generator version. Persisted with the working
@@ -1035,6 +1074,22 @@ export interface WorkingCopyState {
    * survey-session persistence path.
    */
   axisFills: AxisFill[];
+}
+
+/**
+ * The store's actions only. Declared apart from {@link WorkingCopyData} so
+ * adding an action never touches the data shape (and the reverse); the
+ * derived-surface census test reads both interfaces.
+ */
+export interface WorkingCopyActions {
+  /** Set the keep-inert character set for carved touch keys (replaces wholesale). */
+  setCarveTouchKeepInert: (chars: string[]) => void;
+
+  /** Record one declined displacement (idempotent). */
+  declineDisplacement: (key: string) => void;
+
+  /** Record the applied carve suggestion (replaces wholesale). */
+  setCarveSuggestion: (applied: CarveSuggestionApplied | null) => void;
 
   // -- Actions (irStore) -------------------------------------------------------
   /**
@@ -1049,6 +1104,7 @@ export interface WorkingCopyState {
    * the live carve-deletion overlay.
    */
   setIR: (ir: KeyboardIR) => void;
+
   /**
    * Update the carve working IR WITHOUT touching the carve-deletion overlay
    * (deletedNodeIds, deletedItemIds, undoStack).
@@ -1062,37 +1118,50 @@ export interface WorkingCopyState {
    * consume. Routing them through {@link setIR} silently wipes those deletions.
    */
   setWorkingIR: (ir: KeyboardIR) => void;
+
   /** Clear the carve working IR and reset carve deletion state. */
   clearIR: () => void;
+
   /** Mark a node as deleted and push to undo stack. */
   deleteNode: (nodeId: string) => void;
+
   /**
    * Toggle a rule family's disabled state (spec 082 FR-018 "Disable group").
    * Reversible: disabling adds the family ID, re-enabling removes it.
    */
   toggleFamilyDisabled: (familyId: string) => void;
+
   /** Pop the most recently deleted entry from the undo stack (node or item). */
   undoDelete: () => void;
+
   /** Restore a specific node by ID, removing all its undo stack entries. */
   restoreNode: (nodeId: string) => void;
+
   /** Returns true if the given nodeId is in the deletion set. */
   isDeleted: (nodeId: string) => boolean;
+
   /** Mark an individual item (character / rule within a node) as removed. */
   deleteItem: (itemId: string) => void;
+
   /** Restore an individual item by ID. */
   restoreItem: (itemId: string) => void;
+
   /** Returns true if the given itemId is in the item deletion set. */
   isItemDeleted: (itemId: string) => boolean;
+
   /**
    * Mark a pre-existing touch method (main key / longpress / multitap /
    * flick) as deleted, addressed by the `touchKeyAddress.ts` scheme. Pushes a
    * `'t'` undo entry so a single `undoDelete()` reverses it.
    */
   deleteTouchKey: (touchKeyId: string) => void;
+
   /** Restore a single deleted touch-method address. */
   restoreTouchKey: (touchKeyId: string) => void;
+
   /** Returns true if the given touch-method address is in the deletion set. */
   isTouchKeyDeleted: (touchKeyId: string) => boolean;
+
   /**
    * Clear all deletions (nodes + items + touch-method deletions) and the
    * undo stack, without touching the IR. Also clears `deletedTouchKeyIds` so
@@ -1104,8 +1173,10 @@ export interface WorkingCopyState {
    * strand that op permanently applied with no way to undo it.
    */
   keepAll: () => void;
+
   /** Clear all deletions (nodes + items + touch-method deletions) and the undo stack. Alias for keepAll with clearer name. */
   restoreAll: () => void;
+
   /**
    * Atomically delete a set of whole-rule nodes AND a set of output-store slot items
    * as a single grouped cascade, pushing ONE batch undo entry so a single
@@ -1131,6 +1202,7 @@ export interface WorkingCopyState {
     storeSlotIds: string[],
     carvedChars?: string[],
   ) => void;
+
   /**
    * Restore a set of item-channel ids (whole-rule + slot) that cascadeDelete removed.
    * `restoredChars`: the carved characters being un-carved; removed from `carveChars`.
@@ -1169,14 +1241,17 @@ export interface WorkingCopyState {
    * (`?? "base-plus-mark"`, steps/reducer.ts), which is a separate decision.
    */
   recordPhase: (result: SurveyPhaseResult, opts?: { stepId?: string }) => void;
+
   /**
    * Record a Phase C result carrying the given assignments, replacing any
    * prior Phase C assignments (last-wins semantics) and preserving every other
    * field on the Phase C entry. Call with [] to clear.
    */
   recordAssignments: (assignments: MechanismAssignment[]) => void;
+
   /** Update the IR-derived axis baseline and re-derive the session. */
   setIrAxes: (irAxes: Partial<DiscoveryAxisVector>) => void;
+
   /**
    * Run the A7a remap-posture derivation (spec §7.2 rule 8) for the
    * identity that has just landed and reconcile the `remapPosture` slot
@@ -1188,10 +1263,13 @@ export interface WorkingCopyState {
     scriptClass: ScriptClass;
     targetScript: string;
   }) => void;
+
   /** Lock the desktop layout (prevents MechanismGallery edits). */
   lockDesktop: () => void;
+
   /** Unlock the desktop layout (restores MechanismGallery editing). */
   unlockDesktop: () => void;
+
   /**
    * Persist the serialized `.keyman-touch-layout` JSON produced at Phase E
    * completion. Replaces any prior value (last-wins).
@@ -1200,18 +1278,25 @@ export interface WorkingCopyState {
    * and KMW renders its own native default (or the keyboard's shipped file).
    */
   setTouchLayoutJson: (json: string | null) => void;
+
   /** Record the CSS step's result (null = untouched, "" = cleared). */
   setCustomCss: (css: string | null) => void;
+
   /** Record the icon step's edited icon (base64 `.ico` bytes; null = untouched). */
   setIconIco: (base64: string | null) => void;
+
   /** Record the Documentation step's authored welcome.htm (null = untouched, "" = cleared). */
   setAuthoredWelcomeHtm: (text: string | null) => void;
+
   /** Record the Documentation step's authored readme.htm (null = untouched, "" = cleared). */
   setAuthoredReadmeHtm: (text: string | null) => void;
+
   /** Record the Documentation step's authored README.md (null = untouched, "" = cleared). */
   setAuthoredReadmeMd: (text: string | null) => void;
+
   /** Record the Documentation step's authored help .php (null = untouched, "" = cleared). */
   setAuthoredHelpPhp: (text: string | null) => void;
+
   /**
    * Persist the in-progress Phase E draft so it survives an unmount/remount
    * caused by back-navigation to Phase C. Call from TouchGallery whenever
@@ -1224,6 +1309,7 @@ export interface WorkingCopyState {
       bulkAccentGroups?: BulkAccentGroup[];
     } | null,
   ) => void;
+
   /** Mark a gallery's one-time intro splash as seen for this working-copy session. */
   markGalleryIntroSeen: (gallery: "mechanism" | "touch") => void;
 
@@ -1236,6 +1322,7 @@ export interface WorkingCopyState {
    * committed edit.
    */
   commitKeyEdit: (op: PendingKeyEditOperation) => void;
+
   /**
    * Remove the most recently committed key edit op (the highest `seq`).
    * No-op when the overlay is empty.
@@ -1247,6 +1334,7 @@ export interface WorkingCopyState {
    * `undoDelete`) never leaves an orphaned undo entry pointing at a removed op.
    */
   undoKeyEdit: () => void;
+
   /**
    * Commit a batch of key-level touch layout edits as ONE undo step (TIKE
    * touch-builder port, Code tab — Q2 ruling: one Apply = one undo step).
@@ -1261,6 +1349,7 @@ export interface WorkingCopyState {
    * verifies before popping.
    */
   commitKeyEditBatch: (ops: PendingKeyEditOperation[]) => void;
+
   /**
    * Remove the most recently committed key-edit batch (the highest `seq`s).
    * No-op when no `'kb'` entry is on the stack.
@@ -1274,6 +1363,7 @@ export interface WorkingCopyState {
    * remaining entries' tail correspondence is preserved.
    */
   undoKeyEditBatch: () => void;
+
   /**
    * Commit a deadkey lifecycle mutation: appends `op` to
    * `deadkeyOverlay.ops`, in commit order. The caller is the Deadkeys step
@@ -1288,6 +1378,7 @@ export interface WorkingCopyState {
    * `commitLayoutDeadkeyOp` is the undoable path.)
    */
   commitDeadkeyOp: (op: DeadkeyOperation) => void;
+
   /**
    * Commit a deadkey lifecycle op from the Layout tab (spec 117 US3, FR-027, FR-029b): refused,
    * writing nothing, when there is no working copy, the step is locked, the artifact is not
@@ -1302,6 +1393,7 @@ export interface WorkingCopyState {
     op: DeadkeyOperation | readonly DeadkeyOperation[],
     options?: { onAppliedLater?: () => void },
   ) => CommitKmnEditResult;
+
   /**
    * Commit a Layout-tab edit (spec 117, research R12): applies `op` (and the accepted case
    * `partner`, same confirm) to the live IR through `applyMutatePatch` / `LAYOUT_WRITES`, then
@@ -1331,6 +1423,7 @@ export interface WorkingCopyState {
       onAppliedLater?: () => void;
     },
   ) => CommitKmnEditResult;
+
   /**
    * Undo the most recent Layout-tab edit (an `l` or `lb` entry): records `kmn-edits` without
    * its entries and restores the live IR from the held effects. Returns false, writing nothing,
@@ -1338,6 +1431,7 @@ export interface WorkingCopyState {
    * (a rebuild re-minted them).
    */
   undoKmnEdit: () => boolean;
+
   /**
    * The complete key-rename reference fix-up (spec 063 T091;
    * key-id-policy.md §4; touch-key-rule-join.md §6.1's final bullet). ONE
@@ -1371,21 +1465,25 @@ export interface WorkingCopyState {
     fromKeyId: string,
     toKeyId: string,
   ) => CommitTouchKeyRenameOutcome;
+
   /**
    * Switch the touch step's mode selector. A view toggle only — never clears
    * `touchDraft` or `keyEditOverlay` as a side effect (FR-036b).
    */
   setTouchEditorMode: (mode: TouchEditorMode) => void;
+
   /**
    * Flag a character for later sequence assignment (idempotent add).
    * Tracked-for-Sequence-Gallery only — never emitted as a MechanismAssignment.
    */
   flagCharForSequence: (char: string) => void;
+
   /**
    * Remove a character from the sequence-flagged list.
    * Tracked-for-Sequence-Gallery only — never emitted as a MechanismAssignment.
    */
   unflagCharForSequence: (char: string) => void;
+
   /**
    * Reset the entire working copy to initial state. Clears all slots
    * including base keyboard, base VFS, base IR, identity, carve IR,
@@ -1518,6 +1616,7 @@ export interface WorkingCopyState {
 
   /** Retain the base's verbatim help/<id>.php so the output merge can read it. */
   setStartHelpPhpText: (text: string | null) => void;
+
   setBaseHelpPhpTextForExtraction: (text: string | null) => void;
 
   /** Retain the base's verbatim README.md (spec 079 FR-006). */
@@ -1618,8 +1717,10 @@ export interface WorkingCopyState {
 
   /** Append one spec 104 identity decision (recording order is display order). */
   recordKeyIdentityDecision: (decision: KeyIdentityDecision) => void;
+
   /** Append one spec 104 transplant record (completed or refused). */
   recordTransplant: (record: TransplantRecord) => void;
+
   /** Set (or clear, with `null`) the keyboard's guard specification (FR-013). */
   setGuardSpecification: (spec: GuardSpecification | null) => void;
 
@@ -1647,6 +1748,8 @@ export interface WorkingCopyState {
   setAxisFills: (axisFills: AxisFill[]) => void;
 }
 
+export type WorkingCopyState = WorkingCopyData & WorkingCopyActions;
+
 // ---------------------------------------------------------------------------
 // Helpers (mirrored from surveyResultsStore to avoid a cyclic dependency)
 // ---------------------------------------------------------------------------
@@ -1654,7 +1757,7 @@ export interface WorkingCopyState {
 function remerge(
   irAxes: Partial<DiscoveryAxisVector>,
   phaseResults: SurveyPhaseResult[],
-): Pick<WorkingCopyState, "phaseResults" | "irAxes" | "session"> {
+): Pick<WorkingCopyData, "phaseResults" | "irAxes" | "session"> {
   return {
     phaseResults,
     irAxes,
@@ -1835,6 +1938,19 @@ function resolveInstantiationCase(
  */
 function freshInstantiationTail() {
   return {
+    // A new working copy starts with no documentation decisions (spec 079):
+    // the HISTORY proposal is re-proposed for this keyboard and the chart
+    // choice falls back to the FR-015 default.
+    historyEntryState: null,
+    chartPreference: null,
+    ldmlProfile: null,
+    ldmlBaseLayout: null,
+    previewProjection: null,
+    docFixProposals: null,
+    touchKeyIdentity: null,
+    // Recomputed by the instantiation effect for the new base (FR-020).
+    baselineDocFindings: null,
+    startDocCssTexts: null,
     desktopLocked: false,
     // Reset unconditionally: a fresh/re-instantiated working copy has no
     // flags, and flagging only happens in Phase C (well after instantiation
@@ -1931,108 +2047,6 @@ export const EMPTY_TOUCH_KEY_IDENTITY: TouchKeyIdentityRecords = {
   transplantRecords: [],
   guardSpecifications: [],
 };
-
-/**
- * The store's data fields only — actions excluded. This is the single source of
- * truth for "what is the serializable shape of a working copy": `INITIAL_STATE`
- * below, `reset()`, and the cross-redirect snapshot in `persistWorkingCopy.ts`
- * all derive from it, so a new data field added to `WorkingCopyState` propagates
- * here and forces every consumer to account for it (no silent omission).
- */
-export type WorkingCopyData = Omit<
-  WorkingCopyState,
-  // actions are excluded from the data snapshot
-  | "setIR"
-  | "replaceStartingPointFromText"
-  | "replaceStartingPointFiles"
-  | "setWorkingIR"
-  | "clearIR"
-  | "deleteNode"
-  | "undoDelete"
-  | "restoreNode"
-  | "isDeleted"
-  | "deleteItem"
-  | "restoreItem"
-  | "isItemDeleted"
-  | "deleteTouchKey"
-  | "restoreTouchKey"
-  | "isTouchKeyDeleted"
-  | "keepAll"
-  | "restoreAll"
-  | "toggleFamilyDisabled"
-  | "cascadeDelete"
-  | "cascadeRestore"
-  | "setFallbackPolicy"
-  | "setCarveTouchKeepInert"
-  | "declineDisplacement"
-  | "setCarveSuggestion"
-  | "recordPhase"
-  | "recordAssignments"
-  | "setIrAxes"
-  | "syncRemapPostureFromIdentity"
-  | "lockDesktop"
-  | "unlockDesktop"
-  | "setTouchLayoutJson"
-  | "setCustomCss"
-  | "setIconIco"
-  | "setAuthoredWelcomeHtm"
-  | "setAuthoredReadmeHtm"
-  | "setAuthoredReadmeMd"
-  | "setAuthoredHelpPhp"
-  | "setTouchDraft"
-  | "markGalleryIntroSeen"
-  | "reset"
-  | "flagCharForSequence"
-  | "unflagCharForSequence"
-  | "instantiateFromStart"
-  | "instantiateFromExisting"
-  | "setIdentity"
-  | "isInstantiated"
-  | "setAttribution"
-  | "setLicenseUnparseable"
-  | "setStartHolderOverride"
-  | "setStartLicenseText"
-  | "setHelpDocs"
-  | "setStartWelcomeHtmText"
-  | "setStartHelpPhpText"
-  | "setBaseHelpPhpTextForExtraction"
-  | "setStartReadmeMdText"
-  | "setStartHistoryMdText"
-  | "setStartDocCssTexts"
-  | "setStartPackageFonts"
-  | "setStartWelcomeImages"
-  | "setStartWelcomeConvention"
-  | "setHistoryEntryState"
-  | "setChartPreference"
-  | "setLdmlProfile"
-  | "setLdmlBaseLayout"
-  | "setPreviewProjection"
-  | "setDocFixProposals"
-  | "setTouchKeyIdentity"
-  | "setStartDocProfile"
-  | "setBaselineDocFindings"
-  | "setStartSource"
-  | "markStale"
-  | "clearStale"
-  | "setValidatorFindings"
-  | "recordKeyIdentityDecision"
-  | "recordTransplant"
-  | "setGuardSpecification"
-  | "setContextTolerance"
-  | "setContextToleranceOverlay"
-  | "setContextNormalizationStep"
-  | "setAxisFills"
-  | "commitKeyEdit"
-  | "undoKeyEdit"
-  | "commitKeyEditBatch"
-  | "undoKeyEditBatch"
-  | "commitDeadkeyOp"
-  | "commitKmnEdit"
-  | "commitLayoutDeadkeyOp"
-  | "undoKmnEdit"
-  | "commitTouchKeyRename"
-  | "setTouchEditorMode"
->;
 
 const INITIAL_STATE: WorkingCopyData = {
   // instantiation mode
@@ -3286,19 +3300,6 @@ export const useWorkingCopyStore = create<WorkingCopyState>((set, get) => ({
     resetPhaseBDraftDecisions();
     set({
       instantiationMode: "new-from-base",
-      // A new working copy starts with no documentation decisions (spec 079):
-      // the HISTORY proposal is re-proposed for this keyboard and the chart
-      // choice falls back to the FR-015 default.
-      historyEntryState: null,
-      chartPreference: null,
-      ldmlProfile: null,
-      ldmlBaseLayout: null,
-      previewProjection: null,
-      docFixProposals: null,
-      touchKeyIdentity: null,
-      // Recomputed by the instantiation effect for the new base (FR-020).
-      baselineDocFindings: null,
-      startDocCssTexts: null,
       startKeyboard: base,
       startVfs: vfs,
       startIr: ir,
@@ -3352,16 +3353,6 @@ export const useWorkingCopyStore = create<WorkingCopyState>((set, get) => ({
     // Track 2: adapt existing keyboard — identity PRESERVED from loaded keyboard.
     set({
       instantiationMode: "adapt-existing",
-      // See instantiateFromStart: documentation decisions are per working copy.
-      historyEntryState: null,
-      chartPreference: null,
-      ldmlProfile: null,
-      ldmlBaseLayout: null,
-      previewProjection: null,
-      docFixProposals: null,
-      touchKeyIdentity: null,
-      baselineDocFindings: null,
-      startDocCssTexts: null,
       startKeyboard: keyboard,
       startVfs: vfs,
       startIr: ir,

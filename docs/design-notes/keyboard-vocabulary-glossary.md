@@ -16,7 +16,7 @@ key-level touch editor's terms.
 **Base keyboard** — Keyman's term, and the only sense this project uses: the
 OS layout Keyman Desktop runs on top of, set in Keyman Desktop's
 configuration. It supplies the fallback character for every keystroke a
-Keyman keyboard doesn't handle, and ideally matches the physical keyboard
+Keyman keyboard doesn't handle, and ideally matches the hardware keyboard
 that came with the machine. Never use "base keyboard" for the keyboard a
 track starts from — that collision with Keyman's meaning is retired.
 
@@ -64,23 +64,52 @@ is a project.
 It survives only for pattern/scaffold templates
 ([making-a-template.md](../archive/making-a-template.md)).
 
-## Layouts of your keyboard
+## Rules and layouts
 
-**Desktop layout** — the non-touch layout of the keyboard being designed.
-Never "physical layout": that phrase used to name both this and the base
-keyboard's layout, which is the ambiguity this glossary removes.
+Your keyboard has one set of rules and up to two layouts that feed keystrokes
+into them. This is a distinction Keyman Developer doesn't make (see
+**Rules**); the reasoning is [ADR 0003](../adr/0003-rules-hardware-layout-touch-layout.md).
 
-**Touch layout** — the `.keyman-touch-layout` structure; see the
+**Rules** — the `.kmn` logic: groups, stores, context, deadkeys, and
+`platform()` guards. Every keystroke resolves through the rules, whether it
+comes from a hardware key or a touch key. Keyman Developer's **Layout** tab is
+the `.kmn`: it was named before touch existed and never renamed, and its
+visual editor only lays out basic keys — after the first custom rule or
+deadkey it can only show the code. Call it **rules** here, never "layout".
+
+**Hardware layout** — what each key of a hardware keyboard produces in each
+modifier state, on your keyboard. *Hardware* is the input method (Keyman's
+`platform('hardware')`), not the device: a phone or tablet with a Bluetooth
+keyboard uses the hardware layout. A key whose output depends on context or a
+deadkey is driven by the rules. Never "desktop layout" or "physical layout".
+
+**Touch layout** — the `.keyman-touch-layout` structure (Keyman Developer's
+Touch Layout tab): geometry and key ids. Its behaviour resolves through the
+rules, under `platform('touch')` where a rule is touch-only; see the
 [touch editor glossary](touch-editor-glossary.md).
 
+**Desktop, tablet, phone** — form factors only: Keyman's `platform()` form
+factors, and the platforms inside a touch layout. Never used to mean "not
+touch".
+
 **OSK** — the on-screen keyboard rendering of a layout (KeymanWeb).
+
+In code, the hardware layout is spelled `physical*` (`physicalLayout`,
+`PhysicalLayoutValue`), and the persisted values `"physical"` (modality),
+`"physical-layout"` (decision id) and `"physical-suggested"` are kept
+deliberately — like the decision id `base-keyboard`, they are wire names, not
+user-facing terms. The rules are the `.kmn` source and its `KeyboardIR`.
 
 ## Retired and restricted terms
 
 | Term | Status |
 |---|---|
-| "physical keyboard / physical layout" (user-facing) | Retired. Say **base keyboard** for the OS layout, **desktop layout** for your keyboard's non-touch layout. |
-| "host layout", "underlying keyboard/layout", "hardware layout" | Retired user-facing synonyms for the base keyboard. |
+| "physical keyboard / physical layout" (user-facing) | Retired. Say **base keyboard** for the OS layout, **hardware layout** for your keyboard's key map on a hardware keyboard. "Physical layout" also means the ANSI/ISO/JIS key shape, a third sense. |
+| "host layout", "underlying keyboard/layout" | Retired user-facing synonyms for the base keyboard. |
+| "hardware layout" (for the base keyboard) | Retired in that sense. The phrase now has one meaning: your keyboard's **hardware layout** (above). |
+| "desktop layout" | Retired. Say **hardware layout**; "desktop" is a form factor, and a phone with a Bluetooth keyboard uses the hardware layout too. Shipped UI copy still says "desktop layout" until its copy sweep lands. |
+| "layout" (for the `.kmn`, after Keyman Developer's Layout tab) | Say **rules**. "Layout" is kept for key arrangements: the hardware layout and the touch layout. |
+| "dead key" (for a touch key with no output) | Retired in that sense. "Dead key" means only what Keyman and the OS mean: a key that changes the next keystroke (strategy S-02; `dk()` in the rules). An inert key is a **blank key** or **spacer key**; a pressable key with no or the wrong effect is a **misleading key** ([touch editor glossary](touch-editor-glossary.md)). |
 | "base layout" | Retired; it appeared beside "base keyboard" for two different concepts. |
 | "source keyboard" | Retired in UI copy; the copied keyboard / starting point names above apply. |
 | "template" (for a keyboard) | Retired — see **Template** above. |
@@ -97,3 +126,7 @@ keyboard's layout, which is the ambiguity this glossary removes.
   keyboard" changing referent — justifies a new id, and then it is required.
 - The decision trail and carve/mechanism summaries are worded against the
   **starting point**, so Track 2 never says "base".
+- Each term is defined in exactly one place. A sub-glossary defines only its
+  own feature's terms and links here for any term this glossary owns, adding
+  only what is specific to its feature; this glossary hands a term to a
+  sub-glossary by linking to it (as **Touch layout** does).

@@ -25,6 +25,7 @@ import { describe, it, expect } from "vitest";
 import { useWorkingCopyStore } from "../../src/stores/workingCopyStore.ts";
 import { runCompleteness } from "../../src/dashboard/completeness.ts";
 import type { Step, EditorStep } from "../../src/steps/types.ts";
+import type { StepId } from "../../src/steps/stepIds.ts";
 import type { LintFinding, LintSeverity } from "@keyboard-studio/contracts";
 
 // ---------------------------------------------------------------------------
@@ -46,7 +47,8 @@ function finding(severity: LintSeverity, origin?: "authored" | "upstream"): Lint
 function makeSpineStep(id: string): EditorStep {
   return {
     kind: "editor-step",
-    id,
+    // Synthetic fixture ids ("s0"...) are deliberately not real step ids.
+    id: id as StepId,
     title: id,
     component: (() => null) as EditorStep["component"],
     inputs: [],

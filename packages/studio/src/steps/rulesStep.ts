@@ -14,6 +14,7 @@ export const rulesStep: EditorStep = {
   kind: "editor-step",
   id: "rules",
   title: "Rules",
+  // Full-screen chrome: the demo pane + rule builder need the full width.
   layout: "full",
   component: RulesStep,
   inputs: [],

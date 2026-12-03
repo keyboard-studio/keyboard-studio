@@ -1,0 +1,55 @@
+// Public surface of the facet-transform area: exactly the names the engine root
+// (../index.ts) re-exports from it. Add a new public name here, not in
+// ../index.ts. This area's index.ts stays its internal barrel.
+
+// Facet-transform (spec 039): switch a base's source-construction facet value on
+// the working copy — propose-then-confirm, KeyboardIR copy-return, gated commit.
+export {
+  proposeFacetTransform,
+  applyFacetTransform,
+  TRANSITION_MATRIX,
+  GATE_FACETS,
+  FACET_IMPACT_CLASS,
+  findTransition,
+  isGateFacet,
+  DEFAULT_HOUSE_TARGET_POLICY,
+  resolveHouseTarget,
+  MIGRATION_RULES,
+  foldSplitModifiersToNamed,
+  renderSourceDiff,
+  composeOutputToNfc,
+  producedSetDelta,
+  opaqueInventory,
+} from "./index.js";
+export type {
+  TransformImpactClass,
+  LossProfile,
+  CauseTag,
+  ConfidenceClass,
+  PreviewKind,
+  DefaultDisposition,
+  UserDisposition,
+  ProposalStatus,
+  ExceptionSite,
+  SourceFacetMeasurement,
+  FacetTransition,
+  MigrationRule as FacetMigrationRule,
+  RewriteResult,
+  SiteLedgerEntry,
+  CompanionRewrite,
+  DerivedParameterReview,
+  HouseTargetPolicyRow,
+  HouseTargetResolution,
+  AffectedSite,
+  SourceDiffRow,
+  TransformPreview,
+  TransformProposal,
+  ProducedSetDelta,
+  TransformRefusal,
+  CommitFailure,
+  CommitResult,
+  TransformRequest,
+  ProposeOptions,
+  ApplyFacetTransformOptions,
+  InjectedSimulate,
+} from "./index.js";

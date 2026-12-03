@@ -50,8 +50,13 @@ Two things that will bite you:
   (langtags, SLDR, CLDR, Glottolog) and codegens several artifacts — regenerate them, never
   hand-edit. See [docs/tooling.md](docs/tooling.md#prebuild).
 
-`pnpm lint` chains ESLint, `depcruise`, and nine plain-node checkers (crew files, facet records,
-the facet index, adaptation catalogs, both i18n tiers, test antipatterns). Run `pnpm crew-lint`
+`pnpm lint` chains ESLint, `depcruise`, and plain-node checkers (crew files, facet records,
+the facet index, adaptation catalogs, both i18n tiers, test antipatterns, the standards index).
+[CODING_STANDARDS.md](CODING_STANDARDS.md) lists every standard with the check that enforces it
+— **a new lint rule lands with its line there**. `pnpm run standards-lint` fails on a cited
+check that doesn't exist and on an uncited dependency-cruiser rule or `pnpm lint` step; a new
+ESLint block is on the author to list.
+Run `pnpm crew-lint`
 after touching any `.claude/**/km-*` file — every drift class it catches has shipped before.
 Full list: [docs/tooling.md](docs/tooling.md#what-pnpm-lint-actually-runs).
 
@@ -80,6 +85,9 @@ validation lives in `engine/src/validator`.
   authority by the constitution's precedence table. Its still-load-bearing sections are cited
   from [docs/architecture.md](docs/architecture.md) and the specs that implement them; the hybrid
   workflow is composed in [docs/workflow-model.md](docs/workflow-model.md).
+- **[docs/adr/](docs/adr/README.md)** — rulings that bind more than one feature. A recorded
+  ruling beats spec text; one that binds beyond its own spec is recorded here in the same PR, and
+  every `/speckit-plan` checks itself against the index (Decisions & Vocabulary Check).
 - **[docs/spec-signoff.md](docs/spec-signoff.md)** — historical review-cycle log and decision
   summary (D1–D9); it governs nothing. Read it to see *why* a spec section reads the way it
   does before proposing changes.
@@ -300,7 +308,7 @@ the default branch — rulesets are the current mechanism, and the legacy
 which is misleading; query `repos/{o}/{r}/rulesets` instead:
 
 - **`main: PR + review`** — a pull request is required, so nothing lands on `main` by direct push.
-- **`main: CI + integrity`** — `build` and `km-triage/review` must pass, and `non_fast_forward`
+- **`main: CI + integrity`** — `build` and `muse-triage/review` must pass, and `non_fast_forward`
   plus `deletion` are blocked, so `main` can be neither force-pushed nor deleted.
 
 The branch-and-PR pair is therefore the failsafe: pushing a feature branch cannot endanger `main`.
@@ -398,3 +406,22 @@ Adopted from [keymanapp/keyman](https://github.com/keymanapp/keyman/issues). For
 
 Keep `bug` and `fix` separate — `bug(...)` issues link to `fix(...)` PRs via `closes #N`. Mixing
 the two blurs the issue/PR relationship.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on keyboard-studio/keyboard-studio via `gh`; external PRs are not a triage surface
+(`/km-triage` owns PR review). See [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Canonical role names, except needs-info is `question`. See
+[docs/agents/triage-labels.md](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Single-context, but no `CONTEXT.md`: the glossary is
+[docs/design-notes/keyboard-vocabulary-glossary.md](docs/design-notes/keyboard-vocabulary-glossary.md)
+and ADRs are read through the [docs/adr/README.md](docs/adr/README.md) index. See
+[docs/agents/domain.md](docs/agents/domain.md).

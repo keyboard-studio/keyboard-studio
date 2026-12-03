@@ -479,7 +479,7 @@ export function FlowMapView({
   // via the StepGraph → FlowGraph/GraphNode adapter, reusing FlowGraphView /
   // layoutFlowGraph unchanged. Each projected manifest editor-step carries
   // kind:"stub" (lighting the dead legend swatch below). This block is reached
-  // only when FlowMapView mounts, which is gated by SHOW_FLOWMAP (StudioShell.tsx:84) —
+  // only when FlowMapView mounts, which is gated by SHOW_FLOWMAP (lib/routes.ts) —
   // no new flag is introduced (DEC-002).
   const manifestSpine = useMemo(() => buildManifestProjection(), []);
   // Hang the derived modular graphs as registry-keyed drill-downs under their
