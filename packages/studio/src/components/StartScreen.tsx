@@ -18,7 +18,7 @@ import {
 } from "../lib/draftPersistence.ts";
 import { loadServerDraftMeta } from "../lib/serverDraftStore.ts";
 import { useGitHubAuth } from "../hooks/useGitHubAuth.ts";
-import { startFreshSession } from "../lib/freshSession.ts";
+import { resetSession } from "../lib/freshSession.ts";
 import { recordAuthoringTrack } from "../lib/recordAuthoringTrack.ts";
 import { BG_PAGE, BG_CARD, ACCENT, TEXT_DIM, TEXT_MAIN, FONT } from "../ui/theme.ts";
 import { Button } from "../ui/Button.tsx";
@@ -30,8 +30,8 @@ import {
 import { START_ROUTE_NAV_STEP_ID } from "../stores/stepNavStore.ts";
 
 /** Start a new keyboard: a clean session whose walk is the Copy track. */
-export function createNewKeyboard(): void {
-  startFreshSession();
+export function createNewKeyboard(accessToken: string | null): void {
+  resetSession({ accessToken });
   recordAuthoringTrack("copy", "start");
   markVisited();
   navigateTo("survey");
@@ -164,7 +164,7 @@ function StartScreenBody(): React.JSX.Element {
               <Button
                 variant="primary"
                 style={newButtonStyle}
-                onClick={createNewKeyboard}
+                onClick={() => createNewKeyboard(accessToken)}
               >
                 <Trans id="start.new.confirm.yes">Start a new keyboard</Trans>
               </Button>{" "}
@@ -178,7 +178,7 @@ function StartScreenBody(): React.JSX.Element {
               data-testid="start-new"
               style={newButtonStyle}
               onClick={() =>
-                resumable ? setConfirmingNew(true) : createNewKeyboard()
+                resumable ? setConfirmingNew(true) : createNewKeyboard(accessToken)
               }
             >
               <Trans id="start.new.button">Create a new keyboard</Trans>

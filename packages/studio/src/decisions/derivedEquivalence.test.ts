@@ -94,16 +94,16 @@ const ALLOWED_STATUSES: ReadonlySet<string> = new Set<DerivedSurfaceStatus>([
 
 // ---------------------------------------------------------------------------
 // Arm A helper: extract WorkingCopyState member names from the live
-// interface (galleryWriteAudit idiom: fs scan resolved from this file).
-// Members are the two-space-indented identifiers between
-// `export interface WorkingCopyState {` and its closing `}` at column 0.
+// interfaces (galleryWriteAudit idiom: fs scan resolved from this file).
+// WorkingCopyState is `WorkingCopyData & WorkingCopyActions`, so the members
+// are the two-space-indented identifiers between each of
+// `export interface WorkingCopyData {` / `export interface WorkingCopyActions {`
+// and its closing `}` at column 0.
 // ---------------------------------------------------------------------------
 
-function extractWorkingCopyMembers(): string[] {
-  const source = readFileSync(resolve(SRC_ROOT, "stores/workingCopyStore.ts"), "utf-8");
-  const lines = source.split("\n");
-  const start = lines.indexOf("export interface WorkingCopyState {");
-  if (start < 0) throw new Error("WorkingCopyState interface not found in workingCopyStore.ts");
+function extractInterfaceMembers(lines: string[], header: string): string[] {
+  const start = lines.indexOf(header);
+  if (start < 0) throw new Error(`${header} not found in workingCopyStore.ts`);
   const members: string[] = [];
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i]!;
@@ -112,6 +112,20 @@ function extractWorkingCopyMembers(): string[] {
     if (match) members.push(match[1]!);
   }
   return members;
+}
+
+function extractWorkingCopyMemberSets(): { data: string[]; actions: string[] } {
+  const source = readFileSync(resolve(SRC_ROOT, "stores/workingCopyStore.ts"), "utf-8");
+  const lines = source.split("\n");
+  return {
+    data: extractInterfaceMembers(lines, "export interface WorkingCopyData {"),
+    actions: extractInterfaceMembers(lines, "export interface WorkingCopyActions {"),
+  };
+}
+
+function extractWorkingCopyMembers(): string[] {
+  const { data, actions } = extractWorkingCopyMemberSets();
+  return [...data, ...actions];
 }
 
 // ---------------------------------------------------------------------------
@@ -264,6 +278,17 @@ describe("A. member census", () => {
       `WORKING_COPY_MEMBER_CLASSIFICATION names not in WorkingCopyState: ${classifiedNotInStore.join(", ")}`,
     ).toEqual([]);
     expect(new Set(extracted).size, "interface member names are unique").toBe(extracted.length);
+  });
+
+  it("classification kind field is exactly WorkingCopyData and action exactly WorkingCopyActions", () => {
+    const { data, actions } = extractWorkingCopyMemberSets();
+    const kindOf = (kind: "field" | "action") =>
+      Object.entries(WORKING_COPY_MEMBER_CLASSIFICATION)
+        .filter(([, info]) => info.kind === kind)
+        .map(([name]) => name)
+        .sort();
+    expect(kindOf("field")).toEqual([...data].sort());
+    expect(kindOf("action")).toEqual([...actions].sort());
   });
 
   it("every classification is a field/action of an allowed backbone class", () => {

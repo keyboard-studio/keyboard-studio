@@ -25,10 +25,11 @@ import { relativeTime, type RelativeTimeValue } from "../lib/relativeTime.ts";
 import { BG_CARD, BORDER, TEXT_MAIN, TEXT_DIM, BLUE_ACTION, FONT } from "../survey/surveyStyles.ts";
 
 // Friendly labels for the step the draft was left on, as lazy msg()
-// descriptors resolved per-render below. Partial: a draft saved on a
-// retired step (e.g. the removed track step) has no entry, and the
-// banner falls back to the raw step id (see below).
-const STEP_LABELS: Partial<Record<DraftMeta["activeStepId"], MessageDescriptor>> = {
+// descriptors resolved per-render below. Total over ActiveStepId, so a new
+// step id cannot ship without a label here; a persisted draft saved on a
+// retired step (e.g. the removed track step) still has no entry at runtime,
+// and the banner falls back to the raw step id (see below).
+const STEP_LABELS: Record<DraftMeta["activeStepId"], MessageDescriptor> = {
   identity: msg({ id: "resumeDraft.steps.identity", message: "language identity" }),
   layout: msg({ id: "resumeDraft.steps.layout", message: "community keyboard layout" }),
   choose_base: msg({ id: "resumeDraft.steps.chooseBase", message: "choosing a starting keyboard" }),
@@ -54,6 +55,8 @@ const STEP_LABELS: Partial<Record<DraftMeta["activeStepId"], MessageDescriptor>>
   help: msg({ id: "resumeDraft.steps.help", message: "help & docs" }),
   html: msg({ id: "editor.assignLoop.html.title", message: "Documentation" }),
   icon: msg({ id: "editor.assignLoop.icon.title", message: "Keyboard icon" }),
+  trial: msg({ id: "resumeDraft.steps.trial", message: "trial" }),
+  publish: msg({ id: "resumeDraft.steps.publish", message: "publish" }),
   done: msg({ id: "resumeDraft.steps.done", message: "the final step" }),
   unsupported: msg({ id: "resumeDraft.steps.unsupported", message: "an unsupported script" }),
 };
@@ -133,7 +136,7 @@ export function ResumeDraftBanner({ meta, onResume, onDiscard }: ResumeDraftBann
   const { t, i18n } = useLingui();
   // A draft saved on a retired step (e.g. the removed track step) has no
   // label entry; fall back to the raw step id rather than crashing the banner.
-  const stepDescriptor = STEP_LABELS[meta.activeStepId];
+  const stepDescriptor: MessageDescriptor | undefined = STEP_LABELS[meta.activeStepId];
   const stepLabel = stepDescriptor !== undefined ? t(stepDescriptor) : meta.activeStepId;
   const name =
     meta.label !== null

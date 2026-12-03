@@ -90,6 +90,16 @@ ESLint over `packages/*/src`, then in order:
   [utilities/spec-number-lint/index.js](../utilities/spec-number-lint/index.js), fails on two
   `specs/NNN-*` folders claiming the same number (#1505's root-cause fix — a feature number is
   claimed on a branch and nothing checked it was still free at merge time).
+- `pnpm run check:privacy-record` —
+  [utilities/privacy-record-check/index.js](../utilities/privacy-record-check/index.js), fails
+  when a server-side personal-data surface in the tree is not named in
+  `docs/privacy/processing-record.md` (spec 096).
+- `pnpm run standards-lint` —
+  [utilities/standards-lint/index.js](../utilities/standards-lint/index.js), keeps
+  [CODING_STANDARDS.md](../CODING_STANDARDS.md) and the checks it cites in step: every
+  `depcruise:`/`eslint:`/`pnpm:`/`check:` reference must resolve, and every dependency-cruiser
+  rule and every `pnpm lint` step must be cited. A new check lands with its line in the
+  standards file.
 
 ### Catalog sort order
 

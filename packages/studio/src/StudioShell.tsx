@@ -1,24 +1,17 @@
 // Studio root — hash-based router + nav bar.
 //
-// Routes:
-//   #survey  (default)  — full authoring wizard: identity → base → track →
-//                         [project_name (copy)] → characters (prefill/B) →
-//                         carve → mechanisms → sequences →
-//                         touch → help → done
-//   #preview            — CompareScreen: look at a keyboard you are NOT
-//                         authoring — run it, read its source. Read-only:
-//                         no path from this tab into the working copy
-//                         (spec 057 US2). The route token stays `preview`
-//                         while the tab is labelled "Compare".
-//   #output             — OutputRedirect (spec 113): the Output tab lands
-//                         in the Trial/Publish tail (Trial normally,
-//                         Publish when the walk is done, Start with no
-//                         project). The Output screen itself is retired.
-//   #criteria           — CriteriaScreen: the criteria compliance page
-//                         (spec 084) — every catalog criterion judged
-//                         against the keyboard Output would ship.
-//   #privacy            — PrivacyScreen: the privacy notice (spec 095),
-//                         reachable signed-out and on first visit.
+// Routes: the route set, its gates and the nav order live in ONE table,
+// lib/routes.ts; the screen each route renders is ROUTE_SCREENS below (a
+// Record<RouteId, ...>, so a route without a screen does not compile).
+// Notes that are easy to lose:
+//   #survey (the wizard) is the default landing for an author with a draft.
+//   #preview renders CompareScreen — read-only, no path from that tab into the
+//     working copy (spec 057 US2); the token stays `preview` while the tab is
+//     labelled "Compare".
+//   #output renders OutputRedirect (spec 113): it lands in the Trial/Publish
+//     tail. The Output screen itself is retired.
+//   #flowmap and #trail are hosted by components/FlowMapScreen.tsx and
+//     components/TrailScreen.tsx, which own the data those views need.
 
 import { devLog } from "@keyboard-studio/contracts/dev-log";
 import {
@@ -35,7 +28,6 @@ import { useResizablePanes } from "./hooks/useResizablePanes.ts";
 import { ResizeHandle } from "./components/ResizeHandle.tsx";
 import type {
   StartKeyboard,
-  DecisionEntry,
   Pattern,
   VirtualFS,
   KeyboardIR,
@@ -45,11 +37,10 @@ import {
   useWorkingCopyStore,
   bindManifest,
 } from "./stores/workingCopyStore.ts";
-import { useTestingStore } from "./stores/testingStore.ts";
 import { useSurveySessionStore } from "./stores/surveySessionStore.ts";
+import { resetSession } from "./lib/freshSession.ts";
 import {
   deriveProjectKeyFromWorkingCopy,
-  discardActiveDraft,
   installDraftAutosave,
   clearDraft,
   startCloudSync,
@@ -64,21 +55,16 @@ import {
 } from "./lib/draftPersistence.ts";
 import { useGitHubAuth } from "./hooks/useGitHubAuth.ts";
 import { navigateTo, type RouteId } from "./lib/navigate.ts";
-import { SHOW_FLOWMAP } from "./lib/navItems.ts";
 import { parseLocation } from "./lib/location.ts";
+import { VALID_ROUTES } from "./lib/routes.ts";
 import {
-  liveResolveContext,
   setPendingWelcomeLocation,
 } from "./lib/jumpToLocation.ts";
 import {
   readPaneSplitPct,
   useViewStateStore,
 } from "./stores/viewStateStore.ts";
-import { useStepWalkStore } from "./stores/stepWalkStore.ts";
-import { useStepNavStore } from "./stores/stepNavStore.ts";
-import { useSurveyAnswerStore } from "./stores/surveyAnswerStore.ts";
 import { useDecisionStore, getDecisionSnapshot, selectTrack } from "./stores/decisionStore.ts";
-import { useCriteriaRecordStore } from "./stores/criteriaRecordStore.ts";
 import { deriveScaffoldSpec, deriveSurveyContext } from "./decisions/identitySelectors.ts";
 import { useProjectSwitchStore } from "./stores/projectSwitchStore.ts";
 import {
@@ -105,12 +91,12 @@ import { useContextToleranceApply } from "./hooks/useContextToleranceApply.ts";
 import { getPatternLibraryService } from "./lib/services.ts";
 import { OUTPUT_FORM_SEAM_PATTERN_IDS } from "@keyboard-studio/engine";
 import { physicalAssignmentsOf } from "./lib/physicalAssignments.ts";
-import { FlowMapView } from "./dashboard/DashboardView.tsx";
-import { runCompleteness } from "./dashboard/completeness.ts";
 import { CompareScreen } from "./components/CompareScreen.tsx";
 import { StudioFooter } from "./components/StudioFooter.tsx";
 import { OutputRedirect } from "./components/OutputRedirect.tsx";
 import { CriteriaScreen } from "./components/CriteriaScreen.tsx";
+import { FlowMapScreen } from "./components/FlowMapScreen.tsx";
+import { TrailScreen } from "./components/TrailScreen.tsx";
 import { AfterApplySuggestions } from "./components/AfterApplySuggestions.tsx";
 import { useLingui } from "@lingui/react/macro";
 import "./lib/i18n.ts"; // side-effect: load + activate the default (en) catalog
@@ -122,7 +108,7 @@ import { PhaseStepper } from "./components/PhaseStepper.tsx";
 import { ProfileScreen } from "./components/ProfileScreen.tsx";
 import { PrivacyScreen } from "./components/PrivacyScreen.tsx";
 import { hasVisited } from "./lib/firstVisit.ts";
-import { manifest, screenTrails, validateManifestShape } from "./steps/manifest.ts";
+import { manifest, validateManifestShape } from "./steps/manifest.ts";
 import { resolveRightPane, shouldShowPreviewPane } from "./steps/types.ts";
 import { validatePhaseMap } from "./steps/phases.ts";
 import { applyStepCompletion, type ReducerDeps } from "./steps/reducer.ts";
@@ -134,10 +120,6 @@ import {
   createStudioReducerDeps,
   createStudioSnapshotter,
 } from "./lib/studioReducerDeps.ts";
-import { useDecisionLogStore } from "./decisions/decisionLogStore.ts";
-import { DecisionTrailView } from "./decisions/DecisionTrailView.tsx";
-import { resolveImpact, resolveImpactAsync } from "./decisions/impact.ts";
-import { buildPathOverlay } from "./dashboard/pathOverlay.ts";
 import { projectWorkingCopyForOutput } from "./lib/serializeWorkingCopy.ts";
 import { DocPreviewProjectionContext } from "./lib/docPreviewProjection.ts";
 import { StepHost } from "./components/StepHost.tsx";
@@ -171,30 +153,6 @@ import { useIsNarrow } from "./hooks/useViewport.ts";
 // Called once at module load; avoids a circular static import in the store
 // (stores/ → steps/manifest.ts → steps/registerEditorSteps.ts → editors/ → stores/).
 bindManifest(manifest);
-
-// The Flow Map is a developer aid — SHOW_FLOWMAP lives in lib/navItems.ts
-// (shared with the NAV_ITEMS table) so the kill switch lives in env config,
-// not code, in exactly one place.
-
-const VALID_ROUTES = new Set<RouteId>(
-  // "trail" is NOT filtered: the decision trail is a production surface (spec 053
-  // FR-017), unlike the flow map beside it. The filter below is only ever about
-  // `flowmap`.
-  (
-    [
-      "welcome",
-      "start",
-      "survey",
-      "preview",
-      "output",
-      "flowmap",
-      "trail",
-      "criteria",
-      "privacy",
-      "profile",
-    ] as const
-  ).filter((r) => r !== "flowmap" || SHOW_FLOWMAP),
-);
 
 function isRouteId(v: string): v is RouteId {
   return VALID_ROUTES.has(v as RouteId);
@@ -395,7 +353,6 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   const cloudSyncAccessToken = githubToken?.accessToken ?? null;
 
   // Store actions needed by SurveyView (not delegated to StepHost).
-  const sessionReset = useSurveySessionStore((s) => s.reset);
   const setLocalStart = useSurveySessionStore((s) => s.setLocalStart);
 
   // githubTokenRef lets the cloud-draft-sync loop (draftPersistence.ts's
@@ -457,8 +414,8 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // THE CONTRACT NOW: component lifetime is not a session boundary. A
   // traversal reset happens only where the author asked for one, and there are
   // exactly two such places — `handleStartOver()` below (the corner reset
-  // control and the terminal panels' "Start over") and WelcomeScreen's "I'm
-  // new". Both already call `reset()` explicitly; nothing was added to replace
+  // control and the terminal panels' "Start over") and the start screen's
+  // Create-new / welcome's "Continue as guest". Both reset via `resetSession`; nothing was added to replace
   // this deletion, because a second notion of session identity beside those
   // two is the framing that produced the bug.
   //
@@ -607,7 +564,6 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   }, [startKeyboard, setLocalStart]);
 
   // Working-copy store actions needed by SurveyView (not delegated to StepHost).
-  const resetSurvey = useWorkingCopyStore((s) => s.reset);
   const instantiateFromStart = useWorkingCopyStore((s) => s.instantiateFromStart);
   const startVfs = useWorkingCopyStore((s) => s.startVfs);
   const setValidatorFindings = useWorkingCopyStore(
@@ -934,8 +890,8 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
       // keyboard A silently gone from their list. The clear-on-switch is
       // removed, not merely relaxed: there is no longer any sense in which a
       // project switch implies discarding the project being switched away
-      // from. Abandonment stays explicit, via `discardActiveDraft` on the
-      // start-over paths (WelcomeScreen's "start over" and this shell's own
+      // from. Abandonment stays explicit, via `resetSession` on the
+      // start-over paths (the start/welcome screens and this shell's own
       // reset below) — the author's own instruction, not an inference from
       // navigation. See specs/072-my-keyboards/spec.md ("Superseded: spec
       // 034 VR-5").
@@ -1302,51 +1258,16 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // the guard is clear before any re-instantiation can fire (research D-R5).
   // ---------------------------------------------------------------------------
   function handleStartOver() {
-    // Captured BEFORE discardActiveDraft() clears the pointer below — needed
-    // for the server-side clear further down, once the active project's own
-    // local record is gone.
-    const startOverProjectKey = resolveActiveProjectKey();
-    // T024 (spec 034 US3, research D5, G-3): clear the durable draft (and the
-    // active-project pointer) BEFORE resetting the in-memory stores, so the
-    // NEXT boot does not immediately re-rehydrate the just-abandoned session.
-    discardActiveDraft();
+    // The durable draft is discarded BEFORE the stores reset so the NEXT boot
+    // does not re-rehydrate the just-abandoned session. Teardown first: the
+    // autosave only unsubscribes, so it cannot rewrite the draft being dropped.
     autosaveTeardownRef.current?.();
     autosaveTeardownRef.current = null;
 
-    sessionReset();
-    resetSurvey();
+    // Draft discard, every per-project store, and the server-side draft clear:
+    // one shared list (lib/freshSession.ts), so Start over and Create-new agree.
+    resetSession({ accessToken: currentAccessToken() });
     instantiatedForStartIdRef.current = null;
-    // Spec 053: start-over is an explicit "throw it away", and that includes the
-    // decision trail — carrying the abandoned keyboard's decisions into the next
-    // one would attribute them to a keyboard that never made them. The source
-    // baseline goes too, so the first boundary of the new session establishes a
-    // fresh one instead of diffing against the abandoned keyboard's text.
-    useDecisionLogStore.getState().reset();
-    // Spec 057 FR-052: view state clears with the session it belongs to. This
-    // is one of exactly TWO places a reset is legitimate (the other is
-    // WelcomeScreen's "Continue as guest") — the same two the survey-session store's own
-    // reset lives in. Leaving a prior project's collapsed stages, pane splits
-    // and Compare selection behind would make the next keyboard open in a
-    // layout the author never chose for it.
-    useViewStateStore.getState().reset();
-    // Within-step positions belong to the walk being abandoned. Left behind,
-    // the next keyboard's mechanism/touch galleries would open on a character
-    // from the previous project's inventory — a cursor is only meaningful
-    // against the walk that published it (stores/stepWalkStore.ts).
-    useStepWalkStore.getState().reset();
-    // Footer nav buttons belong to the abandoned project's steps (spec 081).
-    useStepNavStore.getState().reset();
-    // Saved answers and within-step positions belong to the abandoned project
-    // (spec 080 FR-033: one of the only two reset sites).
-    useSurveyAnswerStore.getState().reset();
-    // spec 094 FR-015: start-over discards the draft's test builds and reports.
-    useTestingStore.getState().reset();
-    // Spec 088 FR-007: the decision records belong to the abandoned project
-    // too — reset in the same start-over path as the answer store.
-    useDecisionStore.getState().reset();
-    // Spec 084 D5: the criteria attestations and confirmations belong to
-    // the abandoned project too — reset beside the decision records.
-    useCriteriaRecordStore.getState().reset();
     snapshotterRef.current.reset();
     pendingArtifactRef.current = null;
     // F6 fix: re-arm the pre-instantiation pending autosave for the NEXT
@@ -1358,18 +1279,8 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
     // synchronous initial save is a correct no-op (hasMeaningfulProgress() is
     // false immediately after reset).
     autosaveTeardownRef.current = installDraftAutosave(PENDING_PROJECT_KEY);
-    // sessionReset() calls reset() which already clears charactersSubStage to
-    // "prefill" (spec 027 Stage 4 — the store slot is the authoritative owner).
-    // sessionReset() also clears startConfirmed back to false via INITIAL_STATE.
-    // Discard any saved draft — start-over is an explicit "throw it away". The
-    // local record + index row were already removed by discardActiveDraft()
-    // above (captured `startOverProjectKey` before it cleared the pointer);
-    // this is the server-side counterpart.
-    if (startOverProjectKey !== null) {
-      const accessToken = currentAccessToken();
-      if (accessToken !== null)
-        void clearServerDraft(accessToken, startOverProjectKey);
-    }
+    // resetSession() also clears charactersSubStage back to "prefill" and
+    // startConfirmed back to false (the session store's INITIAL_STATE).
     setCloudResume(null);
   }
 
@@ -1757,6 +1668,41 @@ export function StudioShell() {
   return <StudioShellContent />;
 }
 
+interface ScreenProps {
+  projectSwitchGeneration: number;
+  selectedStartKeyboard: StartKeyboard | null;
+}
+
+// One screen per route. Keyed by RouteId, so the compiler rejects a route in
+// lib/routes.ts that has no screen here.
+const ROUTE_SCREENS: Record<RouteId, (props: ScreenProps) => ReactNode> = {
+  welcome: () => <WelcomeScreen />,
+  start: () => <StartScreen />,
+  // Keyed so a genuine project switch forces a real remount (see
+  // projectSwitchGeneration in StudioShellContent).
+  survey: ({ projectSwitchGeneration, selectedStartKeyboard }) => (
+    <SurveyView
+      key={projectSwitchGeneration}
+      startKeyboard={selectedStartKeyboard}
+    />
+  ),
+  // The route TOKEN stays `preview` while the tab is labelled "Compare"
+  // (spec 057 contract §1): renaming it would break every existing bookmark
+  // and every e2e hash assertion for no requirement's sake.
+  preview: () => <CompareScreen />,
+  output: () => <OutputRedirect />,
+  flowmap: () => <FlowMapScreen />,
+  trail: () => <TrailScreen />,
+  // Spec 084. The host assembles its own pipeline, findings, and record-store
+  // callbacks (see CriteriaScreen's header).
+  criteria: () => <CriteriaScreen />,
+  // Spec 095: the privacy notice — static, store-free, reachable signed-out
+  // (the welcome link marks the visit first so the first-visit gate does not
+  // rewrite the hash).
+  privacy: () => <PrivacyScreen />,
+  profile: () => <ProfileScreen />,
+};
+
 function StudioShellContent() {
   const route = useRoute();
   const isNarrow = useIsNarrow();
@@ -1778,59 +1724,13 @@ function StudioShellContent() {
 
   // Phase stepper (epic #533). Read from the SAME store field SurveyView and
   // StepHost already read (`surveySessionStore.activeStepId` — see this
-  // file's SurveyView, ~line 425, and StepHost.tsx) rather than inventing a
+  // file's SurveyView and StepHost.tsx) rather than inventing a
   // second selector; the stepper is presentational, so the store read lives
   // here (where every other cross-cutting NavBar/StudioShell signal is read)
   // and is passed down as a plain prop.
   const surveyActiveStepId = useSurveySessionStore((s) => s.activeStepId);
   // The stepper leaves out the phases this track's walk never visits.
   const stepperDecisions = useDecisionStore((s) => s.decisions);
-
-  // ---------------------------------------------------------------------------
-  // Completeness report — T042/US3.
-  // Computed here (where the store is reachable) and passed down to DashboardView
-  // as a prop. DashboardView has NO stores/ import (dashboard-layer boundary).
-  // ---------------------------------------------------------------------------
-  const desktopLocked = useWorkingCopyStore((s) => s.desktopLocked);
-  const touchLayoutJson = useWorkingCopyStore((s) => s.touchLayoutJson);
-  const staleSteps = useWorkingCopyStore((s) => s.staleSteps);
-  // spec-014 US5/T034: C4 spine-prefix shippability has GRADUATED at the
-  // function level — runCompleteness/checkSpinePrefixShippability now accept the
-  // REAL Layer-A validator findings and strand lock-reaching prefixes on a
-  // blocking finding (see dashboard/completeness.ts; V1/V2 proved in
-  // completeness.test.ts, V3 in tests/dashboard/articleIVProbe.test.ts).
-  //
-  // LIVE WIRING (T034): those findings now flow through. The single debounced
-  // `useValidator` cycle lives in the sibling `SurveyView` component (line ~545),
-  // which publishes its output into `useWorkingCopyStore.validatorFindings` via
-  // an effect. `StudioShell` reads that slice here and passes it into the single
-  // `runCompleteness` call, so a blocking Layer-A finding live-strands the
-  // lock-reaching spine prefixes. This honors V3 (Article IV — no SECOND
-  // debounce / parallel validation path): there is exactly ONE `useValidator`
-  // call site (in SurveyView) and exactly ONE `runCompleteness` call site (here),
-  // and the latter consumes the former's output via the store bridge — no second
-  // 300 ms timer. With the seam off (or before any validation cycle resolves),
-  // `validatorFindings` defaults to `[]` ⇒ the pure structural proxy, byte-
-  // identical to P4b / flag-off.
-  const validatorFindings = useWorkingCopyStore((s) => s.validatorFindings);
-  // #890 — default-fill provenance, published by MechanismGallery's
-  // pattern-loading effect. Passed down to FlowMapView -> StrategyTreeView as
-  // a prop for the same dashboard-layer boundary reason as completenessReport
-  // below (DashboardView/StrategyTreeView have NO stores/ import).
-  const axisFills = useWorkingCopyStore((s) => s.axisFills);
-  const completenessReport = useMemo(
-    () =>
-      runCompleteness(
-        manifest,
-        { desktopLocked, touchLayoutJson },
-        staleSteps,
-        validatorFindings,
-        // Spec 091 T014: the derived screen trails (completeness.ts
-        // cannot import steps/manifest.ts — the documented cycle).
-        screenTrails,
-      ),
-    [desktopLocked, touchLayoutJson, staleSteps, validatorFindings],
-  );
 
   // ---------------------------------------------------------------------------
   // Output nav-link UX signal (P0 fix) — NOT the authoritative enforcement
@@ -1878,211 +1778,10 @@ function StudioShellContent() {
     [sessionBackToUnfinishedGallery],
   );
 
-  // ---------------------------------------------------------------------------
-  // Per-tab view state (spec 057 US5, FR-050). Read HERE rather than in the
-  // views themselves: `dashboard/` and `decisions/` have no `stores/` import
-  // (the depcruise layer rules), so these follow the same prop route
-  // `completenessReport`, `axisFills` and `pathOverlay` already take.
-  // ---------------------------------------------------------------------------
-  const flowMapSection = useViewStateStore((s) => s.flowMapSection);
-  const setFlowMapSection = useViewStateStore((s) => s.setFlowMapSection);
-  const trailCollapsedSteps = useViewStateStore((s) => s.trailCollapsedSteps);
-  const toggleTrailStage = useViewStateStore((s) => s.toggleTrailStage);
-  const trailShowSuperseded = useViewStateStore((s) => s.trailShowSuperseded);
-  const setTrailShowSuperseded = useViewStateStore(
-    (s) => s.setTrailShowSuperseded,
-  );
-
-  // ---------------------------------------------------------------------------
-  // Decision trail (spec 053 US1). Same arrangement as completenessReport above:
-  // read the stores here, pass plain values down, so decisions/ needs no store
-  // import and the trail is renderable against a fixture record.
-  //
-  // `resolveEntryImpact` is passed as a FUNCTION, not as resolved impacts — that
-  // is what makes FR-010 structural: mounting the list resolves nothing, and
-  // expanding one row resolves exactly that row.
-  // ---------------------------------------------------------------------------
-  const decisionRecord = useDecisionLogStore((s) => s.record);
-  const decisionDroppedCount = useDecisionLogStore((s) => s.droppedCount);
-  // spec 080 FR-068 (T065): each step's current `StepStatus`, read here (the
-  // `decisions-layer` depcruise rule forbids `decisions/ -> stores/`) and
-  // passed down so a `not-asked` step's stage group can read "passed —
-  // {reason}" instead of either rendering nothing or a fabricated answer —
-  // same store-boundary pattern as `decisionRecord`/`resolveCtx` above.
-  const trailAnswerSteps = useSurveyAnswerStore((s) => s.steps);
-  const trailStepStatuses = useMemo(() => {
-    const out: Record<string, (typeof trailAnswerSteps)[string]["status"]> = {};
-    for (const [stepId, step] of Object.entries(trailAnswerSteps))
-      out[stepId] = step.status;
-    return out;
-  }, [trailAnswerSteps]);
-  const impactDeps = useMemo(
-    () => ({
-      getWorkingIR: () => useWorkingCopyStore.getState().ir,
-      isDesktopLocked: () => useWorkingCopyStore.getState().desktopLocked,
-      // The touch lock's observable is a built touch layout — the same signal
-      // runCompleteness reads above, rather than a second notion of "locked".
-      isTouchLocked: () =>
-        useWorkingCopyStore.getState().touchLayoutJson !== null,
-    }),
-    [],
-  );
-  const resolveEntryImpact = useCallback(
-    (entry: DecisionEntry) => resolveImpact(entry, impactDeps),
-    [impactDeps],
-  );
-
-  // spec 059 FR-009/FR-010: the async resolver, for a decision recorded before a
-  // working copy existed. It re-derives the effect by projecting the working copy
-  // twice through `projectWorkingCopyForOutput` — the SAME function the download zip
-  // and the pull-request path use, and the same one `readProjectedFiles` above
-  // delegates to. That is FR-010, not a convenience: both sides of the comparison
-  // must come from the function that produces the shipped keyboard, or the trail can
-  // disagree with the artifact (SC-005).
-  //
-  // Passed as a FUNCTION for the same reason `resolveEntryImpact` is: mounting the
-  // trail resolves nothing, and expanding one row resolves exactly that row.
-  const asyncImpactDeps = useMemo(
-    () => ({
-      ...impactDeps,
-      project: projectWorkingCopyForOutput,
-      hasWorkingCopy: () => useWorkingCopyStore.getState().startVfs !== null,
-      getRecord: () => useDecisionLogStore.getState().record,
-    }),
-    [impactDeps],
-  );
-  const resolveEntryImpactAsync = useCallback(
-    (entry: DecisionEntry) => resolveImpactAsync(entry, asyncImpactDeps),
-    [asyncImpactDeps],
-  );
-
-  // ---------------------------------------------------------------------------
-  // Flow-map walked path (spec 053 US3, FR-023/FR-026). Projected HERE, where the
-  // record is reachable, and passed into FlowMapView as a prop — `dashboard/` has
-  // no `stores/` import (the depcruise `dashboard-layer` rule), exactly as
-  // completenessReport and axisFills above.
-  //
-  // The overlay is passed only while a keyboard identity exists. With no keyboard
-  // selected the prop is `undefined` and the map renders as it always has, which is
-  // FR-024's identity rather than an empty-set decoration that renders the same.
-  // ---------------------------------------------------------------------------
-  const pathOverlay = useMemo(
-    () =>
-      decisionRecord.keyboardId === null
-        ? undefined
-        : buildPathOverlay(decisionRecord),
-    [decisionRecord],
-  );
-  // FR-026: the alternative at ONE inspected node. `resolveImpact` is reused with an
-  // explicit `requestedValue`, so "what would this other answer have produced?" runs
-  // the same derivation as "what did this decision do?" — a second code path could
-  // disagree with the trail about the same question. Returns `null` when this step
-  // recorded no survey decision to vary, which the map reports as a reason rather
-  // than a failure (FR-028).
-  const resolveStepAlternative = useCallback(
-    (stepId: string, alternativeValue: string) => {
-      const entries = useDecisionLogStore.getState().record.entries;
-      // The LIVE decision for the step: scan backwards, so a revisited step is asked
-      // about the answer that currently stands rather than one it superseded.
-      for (let i = entries.length - 1; i >= 0; i--) {
-        const entry = entries[i]!;
-        if (entry.stepId === stepId && entry.payload.kind === "survey-answer") {
-          return resolveImpact(entry, impactDeps, alternativeValue);
-        }
-      }
-      return null;
-    },
-    [impactDeps],
-  );
-
-  let content: ReactNode;
-  switch (route) {
-    case "welcome":
-      content = <WelcomeScreen />;
-      break;
-    case "start":
-      content = <StartScreen />;
-      break;
-    case "survey":
-      content = (
-        <SurveyView
-          key={projectSwitchGeneration}
-          startKeyboard={selectedStartKeyboard}
-        />
-      );
-      break;
-    case "preview":
-      // The route TOKEN stays `preview` while the tab is labelled "Compare"
-      // (spec 057 contract §1): renaming it would break every existing
-      // bookmark and every e2e hash assertion for no requirement's sake.
-      content = <CompareScreen />;
-      break;
-    case "output":
-      content = <OutputRedirect />;
-      break;
-    case "flowmap":
-      content = (
-        <FlowMapView
-          completeness={completenessReport}
-          axisFills={axisFills}
-          {...(pathOverlay !== undefined ? { pathOverlay } : {})}
-          resolveAlternative={resolveStepAlternative}
-          // Spec 057 US5 (FR-050): the selected section is view state. It
-          // arrives as a read-once initial value plus a change notification —
-          // the same shape `useResizablePanes` takes — because `dashboard/`
-          // may not import `stores/` (the depcruise dashboard-layer rule), so
-          // the store is read HERE and passed down exactly as
-          // `completeness`/`axisFills`/`pathOverlay` already are.
-          initialSection={flowMapSection}
-          onSectionChange={setFlowMapSection}
-        />
-      );
-      break;
-    case "trail":
-      // Spec 053 US1. The record and the impact resolver are both computed here,
-      // where the stores are reachable, and passed down — DecisionTrailView reads
-      // no store of its own, so it can be rendered against a fixture in tests.
-      content = (
-        <DecisionTrailView
-          record={decisionRecord}
-          droppedCount={decisionDroppedCount}
-          resolveImpact={resolveEntryImpact}
-          resolveImpactAsync={resolveEntryImpactAsync}
-          // Spec 057 US5 (FR-050): per-stage collapse and the replaced-
-          // decisions toggle are view state, read here for the same
-          // layer-boundary reason as the flow map's section above.
-          initialCollapsedSteps={trailCollapsedSteps}
-          onToggleStage={toggleTrailStage}
-          initialShowSuperseded={trailShowSuperseded}
-          onShowSupersededChange={setTrailShowSuperseded}
-          // Spec 057 FR-035: pre-resolve each row's jump target so an entry
-          // whose target is unreachable states the reason INSTEAD of offering
-          // a link that fails on activation. Composed from the exported
-          // `liveResolveContext()` rather than assembled here, so a row can
-          // never disagree with `jumpToLocation` about whether its own jump
-          // is possible. Read at render time — a pure, store-free computation
-          // that resolves no impact (FR-036 is about impact, not location).
-          resolveCtx={liveResolveContext()}
-          stepStatuses={trailStepStatuses}
-        />
-      );
-      break;
-    case "criteria":
-      // Spec 084. The host assembles its own pipeline, findings, and
-      // record-store callbacks (see CriteriaScreen's header) — the pure
-      // CriteriaPage it renders reads no store, per the D8 layer rule.
-      content = <CriteriaScreen />;
-      break;
-    case "privacy":
-      // Spec 095: the privacy notice — static, store-free, reachable
-      // signed-out (the welcome link marks the visit first so the
-      // first-visit gate does not rewrite the hash).
-      content = <PrivacyScreen />;
-      break;
-    case "profile":
-      content = <ProfileScreen />;
-      break;
-  }
+  const content = ROUTE_SCREENS[route]({
+    projectSwitchGeneration,
+    selectedStartKeyboard,
+  });
 
   // NOTE: the <I18nProvider> lives in AppRoot, ABOVE this component — never
   // here. StudioShellContent calls useLingui() itself (below, for the nav

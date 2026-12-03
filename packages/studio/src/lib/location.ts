@@ -23,44 +23,19 @@
 // `window.location.hash` (FR-006).
 
 import type { ActiveStepId } from "../stores/surveySessionStore.ts";
+import { ROUTES, type RouteId } from "./routes.ts";
 
 /**
- * The eight top-level routes.
+ * The top-level routes — derived from the one route table (lib/routes.ts).
  *
- * Defined HERE rather than in navigate.ts because the route token set is part
- * of the grammar this module owns — `parseLocation` has to know which tokens
- * are routes. `navigate.ts` re-exports it, so every existing
- * `import { RouteId } from "./navigate.ts"` keeps working and no call site
- * moves.
+ * Re-exported HERE because the route token set is part of the grammar this
+ * module owns. `navigate.ts` re-exports it in turn, so every existing
+ * `import { RouteId } from "./navigate.ts"` keeps working.
  *
  * `preview` is retained deliberately: FR-020 renames the tab the author sees
  * to "Compare", not the route token (contract §1).
  */
-export type RouteId =
-  | "welcome"
-  // The New-or-Open choice (spec 111): where "Continue as guest", the nav
-  // wordmark and a returning author without a draft land.
-  | "start"
-  | "survey"
-  | "preview"
-  | "output"
-  | "flowmap"
-  // The decision trail (specs/053-decision-audit). Unconditionally valid,
-  // unlike 'flowmap': FR-017 makes it a PRODUCTION surface — an author
-  // reviewing what their own decisions did to their keyboard is the feature,
-  // not a developer aid — so it must never sit behind the dev gate in
-  // StudioShell's VALID_ROUTES.
-  | "trail"
-  // The criteria compliance page (spec 084). Unconditionally valid, like
-  // 'trail': it judges the author's own keyboard and must be reachable
-  // before Output is unblocked, so it never sits behind a gate either.
-  | "criteria"
-  // The privacy notice (spec 095). Unconditionally valid: an author must
-  // be able to read it before signing in — including on first visit,
-  // where the welcome gate would otherwise rewrite the hash away; the
-  // welcome screen's privacy link marks the visit before navigating.
-  | "privacy"
-  | "profile";
+export type { RouteId };
 
 /**
  * Where the author is. Immutable — `jumpToLocation` produces a new one;
@@ -83,27 +58,12 @@ export interface Location {
 const SEGMENT = /^[a-z0-9_]+$/;
 
 /**
- * The route tokens the grammar accepts. This is the full `RouteId` union, NOT
- * `StudioShell`'s dev-gated `VALID_ROUTES`: whether `flowmap` is reachable in
- * this build is a routing decision, not a grammar one, and keeping the two
- * separate means a parse failure always means "malformed", never "gated off".
- *
- * Keyed by `RouteId` so the compiler rejects a union member left out here —
- * a missing token silently sends its hash to the landing route.
+ * The route tokens the grammar accepts: every route in the table, NOT the
+ * dev-gated `VALID_ROUTES`. Whether `flowmap` is reachable in this build is a
+ * routing decision, not a grammar one, and keeping the two separate means a
+ * parse failure always means "malformed", never "gated off".
  */
-const ROUTE_TOKENS: Record<RouteId, true> = {
-  welcome: true,
-  start: true,
-  survey: true,
-  preview: true,
-  output: true,
-  flowmap: true,
-  trail: true,
-  criteria: true,
-  privacy: true,
-  profile: true,
-};
-const ROUTES: ReadonlySet<RouteId> = new Set(Object.keys(ROUTE_TOKENS) as RouteId[]);
+const ROUTE_TOKENS: ReadonlySet<RouteId> = new Set(ROUTES);
 
 /**
  * Parse a raw hash, with or without the leading `#`.
@@ -123,7 +83,7 @@ export function parseLocation(hash: string): Location | null {
   if (segments.some((s) => s === "")) return null;
 
   const [route, step, question] = segments as [string, string?, string?];
-  if (!ROUTES.has(route as RouteId)) return null;
+  if (!ROUTE_TOKENS.has(route as RouteId)) return null;
   if (step !== undefined && !SEGMENT.test(step)) return null;
   if (question !== undefined && !SEGMENT.test(question)) return null;
 

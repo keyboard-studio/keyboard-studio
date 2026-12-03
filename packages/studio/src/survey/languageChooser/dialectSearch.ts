@@ -162,6 +162,22 @@ export function makeDialectSearcher(
   );
 }
 
+/**
+ * The dialect rows whose folded name exactly matches the query: one Fuse
+ * pass (~5 ms), the first phase of the searcher's five-phase search. An
+ * exact folded-name match is a word-prefix match, so the merge rule lists
+ * the row in the close tier — an exact hit here implies the full pipeline
+ * (`languageResultsFor`) lists the row, which the SC-011 end-to-end sample
+ * spot-checks. EthnoLib's per-phase methods are private in its types, so
+ * this reaches the exact-match phase through a narrow cast.
+ */
+export function searchDialectExact(searcher: LanguageSearcher, query: string): DialectRow[] {
+  const exact = searcher as unknown as {
+    searchCompleteMatches: (q: string) => { item: DialectRow }[];
+  };
+  return exact.searchCompleteMatches(fold(query)).map((h) => h.item);
+}
+
 // --- merge rule --------------------------------------------------------------
 
 const PLAIN = (s: string | undefined): string => fold(stripDemarcation(s) ?? "");

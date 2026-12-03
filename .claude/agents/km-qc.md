@@ -17,6 +17,8 @@ keyboard-studio has bug shapes that recur across the monorepo when a fix lands p
 - **Error handling** — missing validation at system boundaries, swallowed errors, over-broad catch blocks.
 - **Test coverage** — happy path, error paths, and edge cases; whether tests exercise behaviour or implementation details.
 - **CLAUDE.md rules** — flag `any` / `@ts-ignore` without reason, comments describing what rather than why, backwards-compat hacks, and features added beyond task scope.
+- **[CODING_STANDARDS.md](../../CODING_STANDARDS.md)** — review against its *Judgement* lines and cite the line you apply. Skip its mechanical lines (those naming a `depcruise:`/`eslint:`/`pnpm:`/`check:` check): the check already ran. A mistake a check could have caught is a finding that proposes the check.
+- **ADRs** — a change that contradicts an accepted ADR in [docs/adr/](../../docs/adr/README.md) without a superseding ADR in the same PR is a blocking finding.
 
 Route architectural changes through `/km-lead`; do not propose them here.
 

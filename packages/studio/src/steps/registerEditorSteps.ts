@@ -173,6 +173,7 @@ export const projectNameStep: EditorStep = step({
 export const carveStep: EditorStep = step({
   id: "carve",
   title: "Carve Keys",
+  // Full-screen chrome: a gallery editor that takes the full working area.
   layout: "full",
   component: CarveAdapter,
   writes: [...CARVE_WRITES],
@@ -194,6 +195,7 @@ export const carveStep: EditorStep = step({
 export const deadkeysStep: EditorStep = step({
   id: "deadkeys",
   title: "Deadkeys",
+  // Full-screen chrome: three-tab editor (inventory / define / detail) with its own Back/Continue nav.
   layout: "full",
   component: DeadkeyAdapter,
   writes: [...DEADKEY_WRITES],
@@ -205,7 +207,7 @@ export const deadkeysStep: EditorStep = step({
  * Mechanisms step: MechanismGallery (physical key assignment — Phase C).
  * On completion AddPhysicalAdapter records the physical-layout decision
  * and fires the lock + re-propagation effects (lib/assignLoopCompletion
- * .ts; the reducer's R1 hook retired at spec 090 T041 — D-090-38).
+ * .ts; the reducer's former hook for this retired at spec 090 T041 — D-090-38).
  * Self-read: assigns onto groups[]/stores[] without upstream producer.
  * inputs stays [] to avoid C2 data cycle (FR-002).
  * ADD_GALLERY_WRITES: groups[] / stores[] (editorMutate.ts).
@@ -217,6 +219,8 @@ export const deadkeysStep: EditorStep = step({
 export const mechanismsStep: EditorStep = step({
   id: "mechanisms",
   title: "Assign Mechanisms",
+  lock: "physical",
+  // Full-screen chrome: a gallery editor that takes the full working area.
   layout: "full",
   component: AddPhysicalAdapter,
   surface: "physical",
@@ -233,6 +237,7 @@ export const mechanismsStep: EditorStep = step({
 export const fallbackPolicyStep: EditorStep = step({
   id: "fallback_policy",
   title: "Fallback policy",
+  // Full-screen chrome: a full-width editor surface.
   layout: "full",
   component: FallbackPolicyAdapter,
   specRef: ["specs/076-rule-behaviours", "specs/109-base-keyboard-fallback"],
@@ -251,6 +256,7 @@ export const fallbackPolicyStep: EditorStep = step({
 export const oskStep: EditorStep = step({
   id: "osk",
   title: "OnScreen Keyboard Label Editors",
+  // Full-screen chrome: a full-width editor surface.
   layout: "full",
   component: OskEditorAdapter,
   specRef: ["specs/osk-editor"],
@@ -318,6 +324,7 @@ export const upgradesStep: EditorStep = step({
 export const touchSeedSourceStep: EditorStep = step({
   id: "touch_seed_source",
   title: "Touch Seed Source",
+  // Full-screen chrome: the panel has its own inline live OSK; a persistent right-pane OSKFrame would mount a second, wrong (desktop) preview.
   layout: "full",
   component: TouchSeedSourceHost,
   specRef: "specs/035-mobile-touch-derivation",
@@ -328,13 +335,15 @@ export const touchSeedSourceStep: EditorStep = step({
  * Touch step: TouchGallery (touch key assignment — Phase E).
  * On completion AddTouchAdapter records the touch-layout decision and
  * fires the build effects (lib/assignLoopCompletion.ts; the reducer's
- * R2 hook retired at spec 090 T042 — D-090-38).
+ * former hook for this retired at spec 090 T042 — D-090-38).
  * Seeds from locked physical layout; inputs stays [] to avoid C2 cycle (FR-002).
  * TOUCH_WRITES: touchLayout...keys[] + touchLayout.nodeIds[] (editorMutate.ts).
  */
 export const touchStep: EditorStep = step({
   id: "touch",
   title: "Touch Layout",
+  lock: "touch",
+  // Full-screen chrome: a gallery editor that takes the full working area.
   layout: "full",
   component: AddTouchAdapter,
   surface: "touch",
@@ -357,6 +366,7 @@ export const touchStep: EditorStep = step({
 export const cssStep: EditorStep = step({
   id: "css",
   title: "Custom CSS",
+  // Full-screen chrome: the editor carries its own live touch + OSK preview.
   layout: "full",
   component: CssEditor,
   specRef: ["specs/css-editor"],
@@ -403,6 +413,7 @@ export const helpStep: EditorStep = step({
 export const htmlStep: EditorStep = step({
   id: "html",
   title: "Documentation",
+  // Full-screen chrome: a full-width editor surface.
   layout: "full",
   component: HtmlEditor,
   specRef: ["specs/html-editor"],
@@ -423,6 +434,7 @@ export const htmlStep: EditorStep = step({
 export const iconStep: EditorStep = step({
   id: "icon",
   title: "Keyboard icon",
+  // Full-screen chrome: a full-width editor surface.
   layout: "full",
   component: IconEditor,
   specRef: ["specs/icon-editor"],
@@ -441,6 +453,7 @@ export const iconStep: EditorStep = step({
 export const trialStep: EditorStep = step({
   id: "trial",
   title: "Trial",
+  // Full-screen chrome: hosts the Output screen's test-build panels, which need its full width.
   layout: "full",
   component: TrialStep,
   specRef: ["specs/113-trial-and-publish-steps"],
@@ -457,6 +470,7 @@ export const trialStep: EditorStep = step({
 export const publishStep: EditorStep = step({
   id: "publish",
   title: "Publish",
+  // Full-screen chrome: hosts the Output screen's download + submit panels, which need its full width.
   layout: "full",
   component: PublishStep,
   specRef: ["specs/113-trial-and-publish-steps"],

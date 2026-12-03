@@ -29,11 +29,12 @@ import type { ReducerDeps } from "../steps/reducer.ts";
 // ---------------------------------------------------------------------------
 
 const { trivialStep } = vi.hoisted(() => {
-  function trivialStep(id: string) {
+  function trivialStep(id: string, lock?: "physical" | "touch") {
     return {
       kind: "editor-step" as const,
       id,
       title: id,
+      ...(lock !== undefined ? { lock } : {}),
       inputs: [],
       writes: [],
       component: () => <div data-testid="step-marker">{id}</div>,
@@ -54,11 +55,11 @@ vi.mock("../steps/registerEditorSteps.ts", () => ({
   carveStep: trivialStep("carve"),
   deadkeysStep: trivialStep("deadkeys"),
   rulesStep: trivialStep("rules"),
-  mechanismsStep: trivialStep("mechanisms"),
+  mechanismsStep: trivialStep("mechanisms", "physical"),
   fallbackPolicyStep: trivialStep("fallback_policy"),
   oskStep: trivialStep("osk"),
   touchSeedSourceStep: trivialStep("touch_seed_source"),
-  touchStep: trivialStep("touch"),
+  touchStep: trivialStep("touch", "touch"),
   cssStep: trivialStep("css"),
   helpStep: trivialStep("help"),
   htmlStep: trivialStep("html"),

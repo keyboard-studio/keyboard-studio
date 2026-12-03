@@ -36,7 +36,7 @@ import { useGitHubAuth } from "../hooks/useGitHubAuth.ts";
 import { useGoogleAuth } from "../hooks/useGoogleAuth.ts";
 import { navigateTo } from "../lib/navigate.ts";
 import { markVisited } from "../lib/firstVisit.ts";
-import { startFreshSession } from "../lib/freshSession.ts";
+import { resetSession } from "../lib/freshSession.ts";
 import { consumePendingWelcomeLocation, jumpToLocation } from "../lib/jumpToLocation.ts";
 import {
   BG_PAGE,
@@ -314,7 +314,7 @@ export function WelcomeScreen() {
                 //
                 // A fresh start: see lib/freshSession.ts. The author then
                 // chooses New or Open on the start screen.
-                startFreshSession();
+                resetSession();
                 leaveWelcome(() => navigateTo("start"));
               }}
               style={{
