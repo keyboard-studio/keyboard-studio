@@ -2,7 +2,7 @@
  * touch-ids — Keyman touch-layout key-id helpers.
  *
  * Shared between the scaffolder (scaffoldTouchLayout) and the pattern-apply
- * layer (applyTouchAssignments); extracted here so neither module duplicates
+ * layer (applyTouchAssignmentsToRawJson); extracted here so neither module duplicates
  * the logic and no cross-layer dependency is introduced between them.
  *
  * @see https://help.keyman.com/developer/current-version/reference/file-types/keyman-touch-layout
@@ -68,7 +68,7 @@ export function charToUnicodeKeyId(char: string): string {
  *
  * Returns `undefined` when `id` does not match the `U_<HEX>[_<HEX>]*` form —
  * e.g. a `K_`-form virtual key id, or the reserved `T_removed_<n>` placeholder
- * id used by `applyDesktopModifications` — since such ids do not, by
+ * id used by `applyDesktopModificationsToRawJson` — since such ids do not, by
  * construction, decode to a character.
  *
  * @example

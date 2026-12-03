@@ -2,10 +2,8 @@
  * touch-mechanism-shared — predicates shared by the IR and raw-JSON touch
  * appliers so their deduplication logic cannot drift.
  *
- * @see applyTouchAssignments.ts       — IR-based applier (Case A)
- * @see applyTouchAssignmentsToRawJson.ts — raw-JSON applier (Case B)
- * @see applyDesktopModifications.ts       — IR-based desktop-modification replay
- * @see applyDesktopModificationsToRawJson.ts — raw-JSON desktop-modification replay
+ * @see applyTouchAssignmentsToRawJson.ts — Phase E touch-assignment applier
+ * @see applyDesktopModificationsToRawJson.ts — desktop-modification replay
  */
 
 import type {
@@ -108,8 +106,9 @@ export function isTouchKeyPrimaryProduction(
 
 /**
  * Build the canonical (NFC) removal-membership set from a Phase D carve
- * `removals` list, shared by both `applyDesktopModifications` variants so
- * neither builds its own normalization pass (spec 035 contracts/seed-derivation.md
+ * `removals` list, shared by the desktop-modification replay
+ * (`applyDesktopModificationsToRawJson`) so it
+ * does not build its own normalization pass (spec 035 contracts/seed-derivation.md
  * clause 2 — "matching is canonical").
  */
 export function buildRemovalSet(removals: readonly string[]): Set<string> {
@@ -454,8 +453,8 @@ export function findSlotOccupant(
 
 /**
  * Resolve the index of the mobile platform ("phone" or "tablet") that Phase C
- * placement replay ({@link applyDesktopModifications.ts}'s `applyPlacements`)
- * and Phase E touch-assignment application (`applyTouchAssignments.ts`)
+ * placement replay (`applyDesktopModificationsToRawJson.ts`)
+ * and Phase E touch-assignment application (`applyTouchAssignmentsToRawJson.ts`)
  * target. "phone" wins when both are present — unchanged legacy behavior for
  * every existing phone-only seed/shipped layout. "tablet" is the fallback so
  * a tablet-style seed (`buildCaseASeed`'s `platformStyle:"tablet"` reseed

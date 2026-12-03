@@ -249,6 +249,16 @@ exactly five byte-compared entries, all downstream of that one change:
   absent one already behaves as "dot" in KeymanWeb, so the baseline has none.)
 - `build/test.js`: the compiled JS embeds the touch layout, so it gains
   exactly those same subkey arrays.
+
+**2026-12-03: the baseline zip was hand-patched, not re-captured.** The raw touch
+applier stopped writing `tablet.defaultHint: "dot"` (owner ruling; an absent hint
+already behaves as "dot" in KeymanWeb), so `basic-kbdfr-copy.zip` was edited to
+match rather than re-recorded from a walk: `source/test.keyman-touch-layout` and
+`build/test.js` each lost that one `defaultHint` member, and
+`.studio/decision-record.json` lost the matching last hunk of its touch-layout diff
+(and the two line counts that sum it). Nothing else in the archive changed. The
+e2e walk was not run at the time; the next capture of this baseline should replace
+the hand-patched entries.
 - `README.md`: the "How to type" sample swaps its touch example from
   `long-press " (touch) | “` to `long-press q (touch) | æ`, and the
   Letters/Marks design-note lines gain "touch long-press or flick".
