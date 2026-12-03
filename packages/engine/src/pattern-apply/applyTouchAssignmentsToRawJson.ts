@@ -47,10 +47,9 @@
  *     Warn ONLY when the host key is found in NO platform's target layer — an
  *     unknown layer id lands on that same path, so it warns and skips rather
  *     than throwing or silently falling back to `"default"`.
- *   - For each platform that GAINS at least one new sk[] entry, add
- *     `defaultHint: "dot"` if the platform object has no `defaultHint` field
- *     already.  This keeps newly-added longpress menus discoverable on
- *     Keyman 17+.
+ *   - `defaultHint` is never written: an absent `defaultHint` already behaves
+ *     as "dot" in KeymanWeb (the hint switch falls through to the dot case), and
+ *     an existing value is never overwritten.
  *   - `touch_key_replace` → sets the host key's `id` to the U_-form Unicode
  *     key id and `text` to the character, and deletes any stale `output`
  *     field (mirrors Case A's `applyTouchAssignments` semantics).
@@ -183,8 +182,6 @@ export function applyTouchAssignmentsToRawJson(
     if (layerRows.size > 0) platformLayerRows.set(pName, layerRows);
   }
 
-  // Track which platforms gained at least one new sk[] entry (for defaultHint).
-  const platformsGainingSk = new Set<string>();
 
   // Track keys promoted from a blank placeholder (positional fallback below),
   // by object identity, so the post-mechanism base-text borrow (FIX 3) only
@@ -260,7 +257,7 @@ export function applyTouchAssignmentsToRawJson(
           const key = platformLayerKeyMaps.get(pName)!.get(layerId)!.get(baseKey)!;
 
           if (patternId === "longpress_alternates") {
-            applyLongpress(key, char, pName, platformsGainingSk);
+            applyLongpress(key, char);
           } else if (patternId === "flick_gestures") {
             const direction = slotValues?.["direction"] ?? "";
             applyFlick(key, direction, char);
@@ -286,18 +283,6 @@ export function applyTouchAssignmentsToRawJson(
       warnings.push(
         `[touch-apply-raw] unknown patternId "${patternId}" — mechanism skipped`,
       );
-    }
-  }
-
-  // Add defaultHint:"dot" to each platform that gained new sk[] entries and
-  // does not already have a defaultHint set.
-  for (const pName of platformsGainingSk) {
-    const platform = layout[pName];
-    if (platform && typeof platform === "object") {
-      const p = platform as RawPlatform;
-      if (p.defaultHint === undefined) {
-        p.defaultHint = "dot";
-      }
     }
   }
 
@@ -429,19 +414,13 @@ function borrowBaseTextIfEmpty(
 // Helpers — mutate key objects in place
 // ---------------------------------------------------------------------------
 
-function applyLongpress(
-  key: RawKey,
-  char: string,
-  platformName: string,
-  platformsGainingSk: Set<string>,
-): void {
+function applyLongpress(key: RawKey, char: string): void {
   if (!key.sk) key.sk = [];
 
   // Dedupe: skip if already present by text/output OR by U_ id (shared predicate).
   if (key.sk.some((s) => isTouchSubKeyDuplicate(s, char))) return;
 
   key.sk.push({ id: charToUnicodeKeyId(char), text: char });
-  platformsGainingSk.add(platformName);
 }
 
 function applyFlick(key: RawKey, direction: string, char: string): void {

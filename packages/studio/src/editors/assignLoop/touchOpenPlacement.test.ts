@@ -237,10 +237,10 @@ describe("a deletion and a restore on Open", () => {
     expect(applyOpenChange(item!.build()!)).toMatchObject({ status: "failed", refused: true, code: "touch-key-changed" });
   });
 
-  it("a placement sets the platform's defaultHint, as the Copy path does", () => {
+  it("a placement leaves the platform's defaultHint alone (absent already means dot)", () => {
     openTiny(TOUCH);
     commitTouchEditOnOpen({ assignments: [placement("ɛ", "K_B")] }, LABEL);
-    expect(JSON.parse(touchText()).phone.defaultHint).toBe("dot");
+    expect(JSON.parse(touchText()).phone.defaultHint).toBeUndefined();
   });
 
   it("delete is a removeIds change with one undo record; restore puts the saved key back; both undo byte-identically", async () => {
