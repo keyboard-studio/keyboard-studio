@@ -27,6 +27,8 @@ export interface ResolvedFragment {
    * store in such a fragment is reported, never hoisted.
    */
   patternId?: string;
+  /** Resolution warnings raised before this fragment was pushed (keeps warning order). */
+  warningsSoFar: number;
 }
 
 export interface ResolvedAssignmentFragments {
@@ -295,6 +297,7 @@ export function resolveAssignmentFragments(
   for (const unit of applyOutputFormSeam([...seen.values()], options)) {
     if (unit.kind === "raw") {
       fragments.push({
+        warningsSoFar: warnings.length,
         text: unit.escapeSlots !== undefined ? applyDeadkeyEscapes(unit.text, unit.escapeSlots) : unit.text,
       });
       continue;
@@ -348,6 +351,7 @@ export function resolveAssignmentFragments(
     }
 
     fragments.push({
+      warningsSoFar: warnings.length,
       patternId: ref.patternId,
       text: DEADKEY_PATTERNS.has(ref.patternId)
         ? applyDeadkeyEscapes(text, slotValues)

@@ -32,6 +32,18 @@ describe("spliceKmn before-begin anchor", () => {
     expect(r).toEqual({ ok: true, text: "store(&NAME) 'x'\r\nstore(s) 'ab'\r\nbegin Unicode > use(main)\r\ngroup(main) using keys\r\n" });
   });
 
+  it("group-body-end lands after the group's trailing blank lines, above the next header", () => {
+    const kmn = "begin Unicode > use(a)\ngroup(a) using keys\n+ [K_A] > 'a'\n\ngroup(b) using keys\n+ [K_B] > 'b'\n";
+    const ir = parse(kmn, "k").ir;
+    const r = spliceKmn(kmn, ir, [
+      { kind: "insert", anchor: { after: "group-body-end", groupNodeId: ir.groups[0]!.nodeId }, text: "match > use(b)" },
+    ]);
+    expect(r).toEqual({
+      ok: true,
+      text: "begin Unicode > use(a)\ngroup(a) using keys\n+ [K_A] > 'a'\n\nmatch > use(b)\ngroup(b) using keys\n+ [K_B] > 'b'\n",
+    });
+  });
+
   it("falls back to above the first group when the text has no begin line", () => {
     const kmn = "store(&NAME) 'x'\ngroup(main) using keys\n+ [K_A] > 'a'\n";
     const r = spliceKmn(kmn, parse(kmn, "k").ir, [{ kind: "insert", anchor: before, text: "store(s) 'ab'" }]);

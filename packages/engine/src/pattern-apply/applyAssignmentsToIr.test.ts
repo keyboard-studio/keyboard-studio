@@ -140,6 +140,40 @@ describe("applyAssignmentsToIr", () => {
     expect(out.ok && out.text.includes("+ [K_B] > 'b'")).toBe(true);
   });
 
+  it("keeps a CRLF file CRLF throughout, new lines included", () => {
+    const crlf = BASE.replace(/\n/g, "\r\n");
+    const startIr = parse(crlf, "k").ir;
+    const { edits } = applyAssignmentsToIr(startIr, [deadkey], resolver);
+    const out = projectAssignedKmn(crlf, startIr, edits);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.text).toContain("store(dk_bases)");
+    expect(out.text.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
+  });
+
+  it("stores land directly above the begin line", () => {
+    const text = "store(&VERSION) '10.0'\n\nbegin Unicode > use(main)\ngroup(main) using keys\n";
+    const startIr = parse(text, "k").ir;
+    const { edits } = applyAssignmentsToIr(startIr, [deadkey], resolver);
+    const out = projectAssignedKmn(text, startIr, edits);
+    expect(out.ok && out.text.indexOf("store(dk_output)") < out.text.indexOf("begin Unicode")).toBe(true);
+    expect(out.ok && out.text.startsWith("store(&VERSION) '10.0'\n\nstore(dk_bases)")).toBe(true);
+  });
+
+  it("reports fragment warnings in the order the fragments were processed", () => {
+    const sys = (id: string): Pattern => inline(id, `store(&NAME) 'x'\ngroup(main) using keys\n+ [K_B] > '${id}'\n`);
+    const resolve = resolverOf(sys("first"), sys("third"));
+    const { warnings } = applyAssignmentsToIr(
+      parse(BASE, "k").ir,
+      [assignment("first", {}), assignment("second", {}), assignment("third", {})],
+      resolve,
+    );
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toContain('"first"');
+    expect(warnings[1]).toContain('unknown patternId "second"');
+    expect(warnings[2]).toContain('"third"');
+  });
+
   it("ignores touch assignments and returns the start IR untouched", () => {
     const startIr = parse(BASE, "k").ir;
     const touch: MechanismAssignment = { ...deadkey, modality: "touch" };

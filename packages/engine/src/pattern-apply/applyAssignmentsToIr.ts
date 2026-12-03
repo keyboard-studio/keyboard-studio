@@ -247,8 +247,10 @@ export function applyAssignmentsToIr(
 ): AssignmentsOnIr {
   const resolved = resolveAssignmentFragments(assignments, getPattern, options);
   const warnings = [...resolved.warnings];
-  const unchanged: AssignmentsOnIr = { ir: startIr, edits: [], warnings, conflicts: resolved.conflicts };
-  if (resolved.fragments.length === 0) return unchanged;
+  if (resolved.fragments.length === 0) return { ir: startIr, edits: [], warnings, conflicts: resolved.conflicts };
+  // Fragment-level warnings slot in where the fragment was resolved, so the
+  // list reads in the order the fragments were processed.
+  const late: { at: number; text: string }[] = [];
 
   const taken = new Set<string>();
   for (const g of startIr.groups) {
@@ -286,16 +288,14 @@ export function applyAssignmentsToIr(
   for (const fragment of resolved.fragments) {
     const lowered = lowerFragment(fragment.text, mint);
     if (fragment.patternId !== undefined && lowered.systemStores.length > 0) {
-      warnings.push(
+      late.push({ at: fragment.warningsSoFar, text:
         `[pattern-apply] pattern "${fragment.patternId}" contains system store(s) (& prefix): ` +
           lowered.systemStores.join(", ") +
-          " — system stores are not hoisted; they must live in the .kmn header",
-      );
+          " — system stores are not hoisted; they must live in the .kmn header" });
     }
     if (lowered.opaque !== undefined) {
-      warnings.push(
-        `[pattern-apply] fragment${fragment.patternId !== undefined ? ` of pattern "${fragment.patternId}"` : ""} could not be read by the codec — applied verbatim as an opaque fragment`,
-      );
+      late.push({ at: fragment.warningsSoFar, text:
+        `[pattern-apply] fragment${fragment.patternId !== undefined ? ` of pattern "${fragment.patternId}"` : ""} could not be read by the codec — applied verbatim as an opaque fragment` });
     }
 
     // Stores: a same-name store is replaced in place; others are added.
@@ -370,7 +370,7 @@ export function applyAssignmentsToIr(
   const edits: KmnEdit[] = [];
   for (const [nodeId, text] of replaced) edits.push({ kind: "replace", nodeId, text });
   for (const { node, text } of addedStores) {
-    if (!startStoreIds.has(node.nodeId)) edits.push({ kind: "insert", anchor: { after: "last-store" }, text });
+    if (!startStoreIds.has(node.nodeId)) edits.push({ kind: "insert", anchor: { before: "begin" }, text });
   }
   const block = (items: Item[]): string => items.map((i) => i.text).join("\n") + "\n";
   for (const w of work) {
@@ -400,10 +400,16 @@ export function applyAssignmentsToIr(
     }
     for (const nodeId of w.removed) edits.push({ kind: "delete", nodeId });
     if (added.length > 0) {
-      edits.push({ kind: "insert", anchor: { after: "group-end", groupNodeId: w.group.nodeId }, text: block(added) });
+      edits.push({ kind: "insert", anchor: { after: "group-body-end", groupNodeId: w.group.nodeId }, text: block(added) });
     }
   }
-  return { ir, edits, warnings, conflicts: resolved.conflicts };
+  const ordered: string[] = [];
+  resolved.warnings.forEach((w, i) => {
+    for (const l of late) if (l.at === i) ordered.push(l.text);
+    ordered.push(w);
+  });
+  for (const l of late) if (l.at >= resolved.warnings.length) ordered.push(l.text);
+  return { ir, edits, warnings: ordered, conflicts: resolved.conflicts };
 }
 
 function lastIndex<T>(arr: readonly T[], pred: (t: T) => boolean): number {
@@ -456,5 +462,20 @@ export function projectAssignedKmn(
   startIr: KeyboardIR,
   edits: readonly KmnEdit[],
 ): SpliceKmnResult {
-  return spliceKmn(startText, startIr, edits);
+  // INHERITED from the line-split text injector: an appended group came out
+  // one blank line further from a file that ends with a newline. Kept so the
+  // projected bytes are unchanged; dropping it is a deliberate later change.
+  const tail = startText.split("\n");
+  let blank = 0;
+  while (blank < tail.length && tail[tail.length - 1 - blank]!.trim() === "") blank++;
+  const endsWithNewline = startText.endsWith("\n");
+  const realBlank = blank - (endsWithNewline ? 1 : 0);
+  const extra = realBlank > 0 && endsWithNewline ? 1 : 0;
+  let first = true;
+  const shaped = edits.map((e) => {
+    if (e.kind !== "insert-group" || !first) return e;
+    first = false;
+    return extra > 0 ? { ...e, text: "\n" + e.text } : e;
+  });
+  return spliceKmn(startText, startIr, shaped);
 }

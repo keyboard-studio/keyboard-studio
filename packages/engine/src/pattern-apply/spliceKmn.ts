@@ -18,6 +18,9 @@ export type InsertAnchor =
   // no earlier rule is shared.
   | { after: "rule"; nodeId: string }
   | { after: "group-start"; groupNodeId: string }
+  // After everything the group owns: its trailing blank and comment lines too,
+  // up to the next group's header (or the end of the file).
+  | { after: "group-body-end"; groupNodeId: string }
   // New stores belong in the header: right before the first `begin` line (or,
   // when the text has none, before its first group, else at the end).
   | { before: "begin" };
@@ -550,6 +553,19 @@ export function spliceKmn(
         const hs = spanOf(g.sourceLine);
         if (hs === undefined) return { ok: false, reason: `group "${groupNodeId}" has no resolvable source span`, nodeId: groupNodeId };
         after = hs.end;
+      } else if (anchor.after === "group-body-end") {
+        const groupNodeId = anchor.groupNodeId;
+        const g: IRGroup | undefined = startIr.groups.find((x) => x.nodeId === groupNodeId);
+        const hs = g === undefined ? undefined : spanOf(g.sourceLine);
+        if (g === undefined || hs === undefined) {
+          return { ok: false, reason: `group "${groupNodeId}" has no resolvable source span`, nodeId: groupNodeId };
+        }
+        // The last line before the next group's header, or the end of the file.
+        const nextStart = startIr.groups
+          .map((x) => spanOf(x.sourceLine)?.start)
+          .filter((n): n is number => n !== undefined && n > hs.start)
+          .sort((a, b) => a - b)[0];
+        after = (nextStart ?? lines.length) - 1;
       } else {
         const groupNodeId = anchor.groupNodeId;
         const g: IRGroup | undefined = startIr.groups.find((x) => x.nodeId === groupNodeId);
