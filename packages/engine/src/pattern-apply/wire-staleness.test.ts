@@ -12,10 +12,8 @@
 
 import { describe, it, expect } from "vitest";
 import type { TouchKeyIR, TouchLayoutIR } from "@keyboard-studio/contracts";
-import { touchKey } from "@keyboard-studio/contracts/fixtures";
 import { parseTouchLayout } from "../codec/parse-touch.js";
 import { applyKeyEditsToLayout } from "./applyKeyEditsToLayout.js";
-import { BLANK_KEY_ID, BLANK_KEY_SP } from "./touch-mechanism-shared.js";
 import type { KeyEditOperation } from "./keyEditOps.js";
 import { touchKeyAddress } from "./touchKeyAddress.js";
 
