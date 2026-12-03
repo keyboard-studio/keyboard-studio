@@ -36,6 +36,7 @@ import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import { usePublishStepNav } from "../../hooks/usePublishStepNav.ts";
 import { useEditPort } from "../../hooks/useEditPort.ts";
 import { isHeld } from "../../lib/editPort/outcome.ts";
+import { afterOutcome } from "../../lib/editPort/editPort.ts";
 import { buildIconChange } from "../../lib/openApply/icon.ts";
 import type { IconValue } from "../../survey/questions/gallery/icon.ts";
 import type { EditorStepProps } from "../../steps/types.ts";
@@ -497,7 +498,7 @@ export function IconEditor({ onComplete, onBack }: EditorStepProps) {
     };
   };
 
-  const handleContinue = async () => {
+  const handleContinue = (): void | Promise<void> => {
     const value = buildValue();
     // Update (spec 111 FR-041): the icon goes into its file through the apply
     // seam now, with an undo record. A refused apply, or no edited icon to write,
@@ -505,15 +506,17 @@ export function IconEditor({ onComplete, onBack }: EditorStepProps) {
     // its notice, so nothing is completed here.
     // Copy: the value is held in the store field; the projection's step 4c
     // writes it into the working copy, so the preview, the download and the
-    // PR carry the edited icon (#2927).
-    const outcome = await port.apply({
+    // PR carry the edited icon. Copy completes in the same tick as the click.
+    const answer = port.apply({
       update: () => buildIconChange(value.iconIcoBase64)?.change ?? null,
       copy: () => {
         setIconIco(value.iconIcoBase64 ?? null);
         return "applied";
       },
     });
-    if (isHeld(outcome)) onComplete(value);
+    return afterOutcome(answer, (outcome) => {
+      if (isHeld(outcome)) onComplete(value);
+    });
   };
 
   // Footer nav (spec 081, #2527): Back / Continue publish to the footer

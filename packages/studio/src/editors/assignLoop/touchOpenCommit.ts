@@ -18,14 +18,12 @@
 // so in the dev log; it is never turned into a partial write. No timers.
 
 import type { KeyboardIR } from "@keyboard-studio/contracts";
-import { devLog } from "@keyboard-studio/contracts/dev-log";
 import type { KeyEditOperation, RenameKeyOp } from "@keyboard-studio/engine";
 import { useWorkingCopyStore, type PendingKeyEditOperation } from "../../stores/workingCopyStore.ts";
 import { LAYOUT_WRITES } from "../../steps/editorMutate.ts";
 import type { OpenChange } from "../../lib/openApply/types.ts";
 import type { EditOutcome } from "../../lib/editPort/outcome.ts";
-import { applyEditNow } from "../../lib/editPort/updateAdapter.ts";
-import { applyThroughOpenSeam, handOverToOpenApplyHost } from "../../lib/openApplyNotifier.ts";
+import { updateOnlyNow } from "../../lib/editPort/updateAdapter.ts";
 
 /**
  * The write port's one vocabulary (lib/editPort/outcome.ts): "applied" (in the file now),
@@ -73,44 +71,31 @@ function recordOps(ops: readonly KeyEditOperation[]): void {
 function commitNow(subs: readonly TouchOpenSubmission[], label: string): TouchOpenOutcome {
   if (subs.length === 0) return "unchanged";
   const first = build(subs, label);
-  const done = (ops: readonly KeyEditOperation[]): void => {
-    recordOps(ops);
+  // The ops the record is made from: rebuilt when the host's turn comes (seqs continue the overlay then).
+  let latest = first.ops;
+  return updateOnlyNow({
+    update: () => first.change,
+    rebuild: () => {
+      const again = build(subs, label);
+      latest = again.ops;
+      return again.change;
+    },
+    // A key-grid op the file already holds records nothing and runs no follow-up.
+    skipFollowUpWhenUnchanged: true,
+  }, () => {
+    recordOps(latest);
     for (const s of subs) s.onApplied?.();
-  };
-  const result = applyThroughOpenSeam(first.change);
-  if (result.status === "applied") {
-    done(first.ops);
-    return "applied";
-  }
-  if (result.status === "unchanged") {
-    devLog.warn("[touch-open] a touch edit left the file as it is (already there, or no key to place it on)");
-    return "unchanged";
-  }
-  if (result.status === "needs-consent" || result.status === "failed") {
-    let latest = first.ops;
-    const handed = handOverToOpenApplyHost({
-      build: () => {
-        const again = build(subs, label);
-        latest = again.ops;
-        return again.change;
-      },
-      onNotApplied: () => {},
-      onApplied: () => done(latest),
-    });
-    if (handed) return result.status === "needs-consent" ? "pending" : "failed";
-    devLog.warn("[touch-open] a touch edit was not written: it needs the author's agreement or could not be applied");
-  }
-  return "failed";
+  });
 }
 
 /**
  * Write a rules-only change (a mint-and-rule repair) into the `.kmn` on Open. The
- * working IR is not set here: the seam is its only writer. Returns the outcome.
+ * working IR is not set here: the seam is its only writer. Returns the outcome. A
+ * repair the file already holds still runs `onApplied` (its record is wanted either way).
  */
 export function installRulesOnOpen(nextIr: KeyboardIR, label: string, onApplied?: () => void): TouchOpenOutcome {
   const change: OpenChange = { kind: "model", nextIr, writes: LAYOUT_WRITES, label };
-  // Rules-only edits exist only on update; the sync transport is the one write path.
-  return applyEditNow({ update: () => change, copy: () => "failed" }, onApplied);
+  return updateOnlyNow({ update: () => change }, onApplied);
 }
 
 let scope: TouchOpenSubmission[] | null = null;

@@ -197,6 +197,7 @@ export function OskEditor({ onComplete, onBack }: EditorStepProps) {
   // state. An edit is applied through the apply host (one undo record, the one Undo in the
   // shell); what the editor shows is read back from the file, not held here.
   const liveFiles = useWorkingCopyStore((s) => isLiveOpen(s)) && openKvksText !== undefined;
+  // Narrower than "open for update": the edit goes to the file only when the .kvks is in the working copy; otherwise the copy adapter keeps the edit.
   const port = useEditPort(() => liveFiles && openKvksPath !== null);
 
   // Current (edited) KvksIR + undo history.
