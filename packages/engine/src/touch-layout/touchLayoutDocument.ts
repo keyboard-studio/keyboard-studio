@@ -189,3 +189,12 @@ export function forEachTouchKey(
     }
   }
 }
+
+/**
+ * Write a numeric `sp` (key class) keeping the spelling already on the key: a
+ * string stays a string (`"10"`), a number stays a number, and a key with no `sp`
+ * gets a number. The wire carries both, and a reader coerces either.
+ */
+export function setRawSp(key: { sp?: string | number }, value: number): void {
+  key.sp = typeof key.sp === "string" ? String(value) : value;
+}

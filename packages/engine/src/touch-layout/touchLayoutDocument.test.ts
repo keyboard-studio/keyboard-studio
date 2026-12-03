@@ -3,6 +3,7 @@ import { createVirtualFS } from "@keyboard-studio/contracts";
 import {
   forEachTouchKey,
   serializeTouchLayoutDocument,
+  setRawSp,
   spliceTouchLayoutText,
   touchLayerKeys,
   touchPlatforms,
@@ -99,5 +100,17 @@ describe("touch layout document", () => {
       expect(thrown.warnings).toEqual(["bad source/kb.keyman-touch-layout"]);
       expect(thrown.vfs.get("source/kb.keyman-touch-layout")?.content).toBe(TEXT);
     });
+  });
+
+  it("setRawSp keeps the spelling already on the key and writes a number otherwise", () => {
+    const k: { sp?: string | number } = { sp: "0" };
+    setRawSp(k, 10);
+    expect(k.sp).toBe("10");
+    const n: { sp?: string | number } = { sp: 0 };
+    setRawSp(n, 10);
+    expect(n.sp).toBe(10);
+    const none: { sp?: string | number } = {};
+    setRawSp(none, 10);
+    expect(none.sp).toBe(10);
   });
 });
