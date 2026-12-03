@@ -5585,9 +5585,9 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // layoutForLintAndGate, not detectionSeedLayout. detectionSeedLayout is
   // deliberately the pre-Phase-E seed (see its own doc comment above); the
   // suggestion gate needs the layout that reflects everything the reseed
-  // itself already placed via applyDesktopModifications's mods-replay (a
+  // itself already placed via the desktop-modification replay (a
   // Phase C letter whose host key is occupied lands as a longpress sk[]
-  // alternate — see engine/src/pattern-apply/applyDesktopModifications.ts)
+  // alternate — see engine/src/pattern-apply/applyDesktopModificationsToRawJson.ts)
   // PLUS any Phase E edit the author has already recorded in charTouch —
   // layoutForLintAndGate is exactly that union (touchLayoutJson, parsed, when
   // the R11 emission matrix says emit — which "reseed-from-desktop" always

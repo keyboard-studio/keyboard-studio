@@ -13,8 +13,8 @@
  * blanks (or drops) a specific key/sub-entry by ADDRESS, since deletion here
  * is a user's per-method choice, not a character-wide carve.
  *
- * Two pure appliers, mirroring the existing `applyDesktopModifications` /
- * `applyDesktopModificationsToRawJson` twin shape so this feature's future
+ * Two pure appliers, an IR one and a raw-JSON one (the raw shape of
+ * `applyDesktopModificationsToRawJson`), so this feature's future
  * callers (e.g. an in-memory TouchGallery preview built on `TouchLayoutIR`)
  * have the same IR-based option available that the desktop-modification
  * replay already offers, without forcing every caller through a VFS:
@@ -65,7 +65,7 @@
  * drift.
  *
  * Never deletes a key/row/layer/platform object outright — row geometry
- * stays stable, the same invariant `applyDesktopModifications` and
+ * stays stable, the same invariant `applyDesktopModificationsToRawJson` and
  * `applyCarveKeycapRemovalsToVfs` uphold.
  */
 
@@ -223,7 +223,7 @@ function stripDeletedFromKey(
   }
 
   // Never delete the key object — row geometry stays stable (mirrors
-  // applyDesktopModifications / applyCarveKeycapRemovalsToVfs). Neutralize
+  // applyDesktopModificationsToRawJson / applyCarveKeycapRemovalsToVfs). Neutralize
   // the id UNCONDITIONALLY: a plain `K_<letter>` id, left as-is, would still
   // emit through the underlying .kmn rule via its vkey binding even with
   // text/output blanked here — the same reasoning that already applied to a

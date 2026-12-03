@@ -1,8 +1,8 @@
 // Tests for buildTouchLayoutJson — ROUTER coverage only.
 //
-// applyTouchAssignmentsToRawJson / applyTouchAssignments are already
-// well-tested in packages/engine/src/pattern-apply/. applyDesktopModifications
-// / applyDesktopModificationsToRawJson are covered in their own engine test
+// applyTouchAssignmentsToRawJson is already
+// well-tested in packages/engine/src/pattern-apply/. applyDesktopModificationsToRawJson
+// is covered in its own engine test
 // files. These tests focus on whether the ROUTER (spec 035 R4/R9/R10) chooses
 // the correct branch and threads `opts.mods` through for each combination of
 // inputs:
@@ -13,11 +13,11 @@
 //     preserves non-IR fields (e.g. displayUnderlying), never synthesizes
 //     phone; NEVER round-trips through the IR (R9).
 //
-//   Case A (IR path)    — seedSource "reseed-from-desktop", OR baseTouchJson
+//   Case A (reseed)     — seedSource "reseed-from-desktop", OR baseTouchJson
 //     is undefined/"" (the import-adapt fallback) → runs scaffoldTouchLayout
-//     (with any ir.touchLayout STRIPPED first — R10) → applyDesktopModifications
-//     → applyTouchAssignments → emitTouchLayout, always produces a phone
-//     platform and never carries the base's own shipped platforms.
+//     (with any ir.touchLayout STRIPPED first — R10) → emitTouchLayout, then the
+//     same applyDesktopModificationsToRawJson → applyTouchAssignmentsToRawJson
+//     as Case B; never carries the base's own shipped platforms.
 //
 //   malformed JSON      — non-JSON string as baseTouchJson
 //     → the inner try/catch returns { json: null, warnings: [...] }.
@@ -213,7 +213,7 @@ describe("buildTouchLayoutJson — Case B (router → raw path)", () => {
   // ---------------------------------------------------------------------------
   // T018 — multi-platform fixture exercising every producer kind (text/output/
   // sk/flick/multitap) across TWO platforms in ONE build, plus the verbatim-
-  // sensitive fields emitTouchLayout would drop on the IR path (per-key
+  // sensitive fields emitTouchLayout would drop on a round trip through the IR (per-key
   // `layer`, platform `displayUnderlying`/`font`/`fontsize`, string-form
   // `sp`/`width`/`pad`) — spec 035 R9.
   // ---------------------------------------------------------------------------
@@ -523,9 +523,9 @@ describe("buildTouchLayoutJson — Case A (router → IR path, undefined)", () =
 
 // ---------------------------------------------------------------------------
 // T020 — reseed replay reaches Case A: `mods.placements` must land on the
-// projected tablet default layer (proves `applyDesktopModifications` is
+// projected tablet default layer (proves the desktop-modification replay is
 // actually invoked on the reseed path, not just a passthrough scaffold).
-// `applyDesktopModifications`'s placement pass resolves the mobile platform
+// the replay's placement pass resolves the mobile platform
 // via `resolveMobilePlatformIndex` ("phone" if present, else "tablet"), so
 // this still lands correctly now that buildCaseASeed's seed is tablet-only.
 // ---------------------------------------------------------------------------
@@ -534,7 +534,7 @@ describe("buildTouchLayoutJson — Case A reseed replay (mods.placements land on
   it("a Phase C placement (mods.placements) appears as a longpress alternate on its host key in the reseed projection", () => {
     // K_A's default-layer text is "a" via the scaffolder's US_KEYCAPS fallback
     // (no stores/groups on makeMinimalIR), so a placement on K_A is the
-    // host-present branch of applyDesktopModifications: it lands in sk[].
+    // host-present branch of the placement replay: it lands in sk[].
     const result = buildTouchLayoutJson(makeMinimalIR(), [], {
       mods: { removals: [], placements: [{ char: "á", baseKey: "K_A" }] },
       seedSource: "reseed-from-desktop",
