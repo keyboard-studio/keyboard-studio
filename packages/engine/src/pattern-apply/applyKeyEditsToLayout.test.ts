@@ -191,7 +191,7 @@ describe("applyKeyEditsToLayout", () => {
     expect(key.sk!.map((c) => c.nodeId)).toEqual(original.sk!.map((c) => c.nodeId));
   });
 
-  it("an edit to a text-less key that has `output` writes `text` and `sp` onto it (pinned: the owner decides)", () => {
+  it("an edit to a text-less key that has `output` gives it a text from the output, and no `sp`", () => {
     const only = parseTouchLayout(
       JSON.stringify({ phone: { layer: [{ id: "default", row: [{ id: 1, key: [{ id: "K_O", output: "o" }] }] }] } }),
     );
@@ -200,8 +200,8 @@ describe("applyKeyEditsToLayout", () => {
     ]);
     const key = (JSON.parse(rename.json) as { phone: { layer: Array<{ row: Array<{ key: Array<Record<string, unknown>> }> }> } }).phone.layer[0]!.row[0]!.key[0]!;
     expect(key["output"]).toBe("o");
-    expect(key["text"]).toBe("");
-    expect(key["sp"]).toBe(0);
+    expect(key["text"]).toBe("o");
+    expect(key).not.toHaveProperty("sp");
     expect(key["width"]).toBe(120);
   });
 });

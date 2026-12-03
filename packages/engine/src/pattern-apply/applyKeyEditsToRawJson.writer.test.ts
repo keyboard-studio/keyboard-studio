@@ -1,6 +1,11 @@
 /**
- * What a key edit writes onto an edited key: width/pad only when not the default. Keys the
- * edit does not touch stay verbatim (R9).
+ * What a key edit writes onto an edited key: width/pad only when not the default, no
+ * `text: ""` and no `sp: 0` onto a key that had neither, and a `text` from `output` for a
+ * key that has an output and no text. Keys the edit does not touch stay verbatim (R9).
+ *
+ * `output` is not a member of the touch layout file format and no corpus layout has it
+ * (0 keys in 962 files); the studio's scaffolder writes it beside `text`, so a key with an
+ * output and no text is one the studio made.
  *
  * Defaults, from KeymanWeb's ActiveKey (web/src/engine/src/keyboard/keyboards/activeLayout.ts):
  * DEFAULT_PAD = 15 (line 96), DEFAULT_KEY_WIDTH = 100 (line 98), applied at lines 300 and 305.
@@ -45,5 +50,23 @@ describe("key edit writer", () => {
       { id: "K_A", kind: "set", fields: { text: "A" } },
     );
     expect(keys[1]).toEqual({ id: "K_B", text: "b", width: "100", pad: "15", sp: "0" });
+  });
+
+  it("does not write `text: \"\"` or `sp: 0` onto an edited key that had neither", () => {
+    const [k] = edit([{ id: "K_X", width: "120" }], { id: "K_X", kind: "set", fields: { width: 130 } });
+    expect(k).not.toHaveProperty("text");
+    expect(k).not.toHaveProperty("sp");
+    expect(k!["width"]).toBe(130);
+  });
+
+  it("keeps an `sp` the key already had, in its spelling", () => {
+    const [k] = edit([{ id: "K_X", text: "x", sp: "0" }], { id: "K_X", kind: "set", fields: { text: "y" } });
+    expect(k!["sp"]).toBe("0");
+  });
+
+  it("gives a key that has `output` and no `text` a text from its output", () => {
+    const [k] = edit([{ id: "K_O", output: "o" }], { id: "K_O", kind: "set", fields: { width: 120 } });
+    expect(k!["text"]).toBe("o");
+    expect(k!["output"]).toBe("o");
   });
 });

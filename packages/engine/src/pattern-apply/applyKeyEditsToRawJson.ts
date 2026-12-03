@@ -327,9 +327,17 @@ function readEditableFields(target: EditableRawTarget): EditableKeyFields {
 }
 
 function writeEditableFields(target: EditableRawTarget, fields: EditableKeyFields): void {
+  const hadText = typeof target.text === "string";
+  const hadSp = target["sp"] !== undefined;
   target.id = fields.id;
-  target.text = fields.text;
-  setRawSp(target as { sp?: string | number }, fields.sp);
+  // A key with no text is not given `text: ""`; one that has an `output` and no text (a key the
+  // studio made: `output` is not in the file format) gets its text from the output.
+  if (fields.text !== "") target.text = fields.text;
+  else if (fields.output !== undefined && fields.output !== "") target.text = fields.output;
+  else if (hadText) target.text = "";
+  else delete target.text;
+  // `sp` 0 is the default: not written onto a key that had none.
+  if (hadSp || fields.sp !== 0) setRawSp(target as { sp?: string | number }, fields.sp);
   if (fields.output !== undefined) target.output = fields.output;
   else delete target.output;
   if (fields.nextlayer !== undefined) target.nextlayer = fields.nextlayer;
