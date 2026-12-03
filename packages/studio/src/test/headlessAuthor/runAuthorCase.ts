@@ -59,6 +59,8 @@ import { useSurveySessionStore } from "../../stores/surveySessionStore.ts";
 import { getDecisionSnapshot } from "../../stores/decisionStore.ts";
 import { recordAuthoringTrack } from "../../lib/recordAuthoringTrack.ts";
 import { completeStep } from "../../lib/completeStep.ts";
+import { OutputBundleError } from "../../lib/buildOutputBundle.ts";
+import type { CompilerDiagnostic } from "@keyboard-studio/contracts";
 import { deriveInventoryCoverageGate } from "../../lib/inventoryDiff.ts";
 import {
   clearTouchSeedChoice,
@@ -145,6 +147,33 @@ const MAX_STEP_VISITS = 64;
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+/** Cap on diagnostics appended to a failure detail: enough to name the cause, short enough for an issue body. */
+const MAX_DIAGNOSTICS_IN_DETAIL = 10;
+
+/** One compiler diagnostic as a single line: `[severity] CODE: message (file:line)`. */
+function formatDiagnostic(d: CompilerDiagnostic): string {
+  const loc = d.location === undefined ? "" : ` (${d.location.file}:${d.location.line})`;
+  return `[${d.severity}] ${d.code}: ${d.message}${loc}`;
+}
+
+/**
+ * Detail for a driver throw: the error's message, plus any compile diagnostics
+ * the error carries. `OutputBundleError` exists precisely to carry *why* a
+ * bundle could not be assembled; dropping its diagnostics here is what made
+ * the filed sweep issues carry a bare one-liner with no cause (headless-sweep
+ * proposal-threw, Nov 2026 flood). The detail flows verbatim into the JSON
+ * shard report and the filed issue body, so the diagnostics land there too.
+ */
+function detailFor(e: unknown): string {
+  const base = message(e);
+  if (!(e instanceof OutputBundleError) || e.diagnostics.length === 0) return base;
+  const lines = e.diagnostics.slice(0, MAX_DIAGNOSTICS_IN_DETAIL).map(formatDiagnostic);
+  if (e.diagnostics.length > MAX_DIAGNOSTICS_IN_DETAIL) {
+    lines.push(`... +${e.diagnostics.length - MAX_DIAGNOSTICS_IN_DETAIL} more`);
+  }
+  return `${base}\n${lines.join("\n")}`;
+}
+
 async function walk(base: DriverContext, point: StartingPoint, onStep?: (step: string) => void): Promise<void> {
   // One recorder, as StudioShell holds one: the reducer deps record each
   // completion through it and drivers record each non-final Next (per-screen
@@ -185,7 +214,7 @@ async function walk(base: DriverContext, point: StartingPoint, onStep?: (step: s
       result = await driver(ctx);
     } catch (e) {
       if (e instanceof StepFailure) throw e;
-      throw new StepFailure({ step, kind: "proposal-threw", detail: message(e) });
+      throw new StepFailure({ step, kind: "proposal-threw", detail: detailFor(e) });
     }
     if (TRACE) trace(base.case.id, step, "end", performance.now() - t0);
 
@@ -279,7 +308,7 @@ export async function runAuthorCase(c: Case, opts: AuthorRunOptions = {}): Promi
         outcome: "failed",
         record,
         decisions,
-        failure: { step: "output", kind: "compile-failed", detail: message(e) },
+        failure: { step: "output", kind: "compile-failed", detail: detailFor(e) },
       };
     }
     const end = performance.now();
