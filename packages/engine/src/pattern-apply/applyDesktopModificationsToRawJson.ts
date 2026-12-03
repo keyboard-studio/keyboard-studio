@@ -41,12 +41,11 @@
  *      (`parseTouchLayout` in contracts, `codec/parse-touch.ts`) are the
  *      authority for that list.
  * Converting this applier is therefore a judgement call — accept those
- * losses on a shipped base author's file and supply an IR at the call
- * site, proven by a Case A/B twin-equivalence test — not a
- * codec-fidelity fix.
+ * losses on a shipped base author's file — not a codec-fidelity fix. A
+ * reseed replays on the codec's emission of the scaffolded seed, through this
+ * same applier.
  *
- * The contract (mirrors {@link applyDesktopModifications}, the Case A/IR
- * sibling). Placements are spliced BEFORE removals — the same chronological
+ * The contract: placements are spliced BEFORE removals — the same chronological
  * order as the desktop decisions being replayed (Phase C precedes Phase D):
  *   - Placements — phone platform layer selected by the placement char's case
  *     (see `touchLayerForChar` in touchLayer.ts: an uppercase char targets
@@ -73,7 +72,6 @@
  * on parseable-but-odd JSON. It may still throw `SyntaxError` when `rawJson`
  * is not valid JSON; that is the documented caller contract.
  *
- * @see applyDesktopModifications.ts — IR-based sibling (Case A).
  * @see applyTouchAssignmentsToRawJson.ts — Phase E raw-JSON applier (splice-in-place precedent).
  * @see touch-mechanism-shared.ts — shared removal-matching + dedup predicates.
  * @see touch-layout-wire-format.ts — shared raw-JSON wire-format types.
@@ -140,9 +138,8 @@ export interface ApplyDesktopModificationsToRawJsonResult {
  * @param mods    Desktop modifications to replay (see {@link DesktopModifications}).
  * @param resolverCtx Spec 104 FR-021 (T017) production-resolver inputs —
  *                    when supplied, placement host lookup is
- *                    resolver-addressed exactly as in the IR twin
- *                    ({@link applyDesktopModifications}); when absent, the
- *                    legacy exact-id behaviour is unchanged.
+ *                    resolver-addressed; when absent, the legacy exact-id
+ *                    behaviour is unchanged.
  */
 export function applyDesktopModificationsToRawJson(
   rawJson: string,
@@ -162,7 +159,7 @@ export function applyDesktopModificationsToRawJson(
   // placements — indexed by the seed's original key id — could no longer find.
   applyPlacementsToRawLayout(layout, mods.placements, warnings, resolverCtx);
   const removalSet = buildRemovalSet(mods.removals);
-  // Spec 104 T009 follow-through (mirrors the IR twin): the removal replay
+  // Spec 104 T009 follow-through: the removal replay
   // must agree with the preview's step-1.5 carve projection, which matches
   // ruled T_ keys by resolver production.
   removeAcrossRawLayout(layout, removalSet, resolverCtx);
@@ -276,8 +273,8 @@ function stripRemovedFromRawKey(
 
   if (isRemoved(key)) {
     // Never delete the key object — row geometry/widths stay stable (R9).
-    // The emptied-key spelling is shared with the IR twin (BLANK_KEY_ID /
-    // BLANK_KEY_SP in touch-mechanism-shared.ts), which carries the full
+    // The emptied-key spelling (BLANK_KEY_ID /
+    // BLANK_KEY_SP in touch-mechanism-shared.ts) carries the full
     // rationale and the corpus measurement behind it. `sp` keeps the spelling
     // already on the key (a string stays a string); a key with none gets a number.
     key.id = BLANK_KEY_ID;
@@ -327,7 +324,7 @@ function applyPlacementsToRawLayout(
   if (placements.length === 0) return;
 
   // `phone` wins when present; `tablet` is the fallback so a tablet-styled seed is
-  // still a valid target (the IR twin's resolveMobilePlatformIndex rule).
+  // still a valid target (resolveMobilePlatformIndex's rule).
   const phone = isRawPlatform(layout["phone"]) ? layout["phone"] : layout["tablet"];
   if (!isRawPlatform(phone)) {
     warnings.push(
@@ -406,7 +403,7 @@ function applyPlacementsToRawLayout(
     state.keyMap.set(fallbackKey.id, fallbackKey);
   }
 
-  /** Land `char` on `host` as a longpress alternate, in place (raw twin of
+  /** Land `char` on `host` as a longpress alternate, in place (the
    *  the IR applier's T_/U_ landing — the host's id is never rewritten). */
   function landAsLongpress(host: RawKey, char: string): void {
     if (!Array.isArray(host.sk)) host.sk = [];
@@ -456,7 +453,7 @@ function applyPlacementsToRawLayout(
       // Spec 104 FR-021 (T017): an exact-id miss is not yet a miss — the
       // slot may be occupied by a T_/U_ key. Resolve the occupant through
       // the production resolver and land on IT rather than appending a
-      // duplicate key to the last row (the IR twin's rule, same order).
+      // duplicate key to the last row.
       const occupant = findOccupant(state, baseKey, layerId);
       if (occupant) {
         if (

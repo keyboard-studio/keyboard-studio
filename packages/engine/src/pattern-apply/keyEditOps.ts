@@ -748,9 +748,9 @@ function regularKeyWidth(
  * follow-up to #2360): how wide a trailing spacer a `remove` + `"reflow"`
  * must leave when the row's last remaining key is a modifier key, so that
  * key's RENDERED width stays strictly below 3x a regular key's width.
- * Both appliers call THIS function rather than each re-deriving the cap —
- * the same "shared, exactly once" rule that keeps `suppress` from drifting
- * between them (contract §5) — and the T047 twin test holds them to it.
+ * The raw applier (and the IR form, which is its result parsed) calls THIS
+ * function rather than re-deriving the cap — the same "shared, exactly once"
+ * rule that keeps `suppress` from drifting (contract §5).
  *
  * Returns `undefined` when the row's last remaining key is NOT a modifier:
  * the caller keeps the existing behaviour (the freed width goes entirely

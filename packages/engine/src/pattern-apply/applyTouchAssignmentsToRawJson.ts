@@ -34,8 +34,7 @@
  *      parser and emitter (`parseTouchLayout` in contracts,
  *      `codec/parse-touch.ts`) are the authority for that list.
  * Converting this applier is a judgement call — accept those losses on a
- * shipped base author's file and supply an IR at the call site, proven by
- * a Case A/B twin-equivalence test — not a codec-fidelity fix.
+ * shipped base author's file — not a codec-fidelity fix.
  *
  * The contract:
  *   - parse the raw JSON to a plain object (fresh tree — JSON.parse guarantees
@@ -52,7 +51,7 @@
  *     an existing value is never overwritten.
  *   - `touch_key_replace` → sets the host key's `id` to the U_-form Unicode
  *     key id and `text` to the character, and deletes any stale `output`
- *     field (mirrors Case A's `applyTouchAssignments` semantics).
+ *     field.
  *   - `touch_inherited` → no-op, no warning.
  *   - Unknown patternId → one warning, no mutation.
  *   - Do NOT auto-seed sk[] from deadkey patterns (that is Case A behaviour,
@@ -91,11 +90,10 @@
  * on parseable-but-odd JSON.  It may still throw `SyntaxError` when `rawJson`
  * is not valid JSON; that is the documented caller contract.
  *
- * Output formatting matches `emitTouchLayout` (Case A): two-space-indented
+ * Output formatting matches `emitTouchLayout`: two-space-indented
  * `JSON.stringify`, so both Phase-E output paths produce the same tabulated
  * JSON Keyman Developer writes.
  *
- * @see applyTouchAssignments.ts — IR-based applier for the generate-from-scratch path.
  * @see scaffoldTouchLayout.ts  — generates a phone layout when no touch layout exists.
  * @see touch-mechanism-shared.ts — shared deduplication predicate.
  * @see touch-layout-wire-format.ts — shared raw-JSON wire-format types (with propagateDesktopLayersToTouch.ts).
@@ -286,7 +284,7 @@ export function applyTouchAssignmentsToRawJson(
     }
   }
 
-  // Tabulated JSON: matches emitTouchLayout (Case A) — see
+  // Tabulated JSON: matches emitTouchLayout — see
   // TOUCH_LAYOUT_JSON_INDENT for why two spaces.
   return { json: serializeTouchLayoutDocument(layout), warnings };
 }
