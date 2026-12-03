@@ -84,15 +84,15 @@ describe("#2216 key edits: no stale wire hint after a field changes", () => {
     ]);
 
   // The key edit is the raw-document operation, parsed (one implementation). Its writer
-  // re-encodes a touched key's geometry as numbers, so these assert the VALUES and that no
-  // hint disagrees with them, not that an unedited field keeps its source spelling.
+  // writes a touched key's geometry as numbers and omits a default (width 100, pad 15), so these
+  // assert the VALUES (an absent one is the default) and that no hint disagrees with them.
   it("set {sp} changes sp and leaves no stale hint", () => {
     const { layout } = applyKeyEditsToLayout(base(), [
       { seq: 1, kind: "set", address: addr("K_A"), fields: { sp: 2 } },
     ]);
     const key = keyById(layout, "K_A");
     expect(key.sp).toBe(2);
-    expect(key.width).toBe(100);
+    expect(key.width).toBeUndefined();
     expect(key.pad).toBe(50);
     expectWireConsistent(key);
   });
@@ -109,7 +109,7 @@ describe("#2216 key edits: no stale wire hint after a field changes", () => {
       { seq: 1, kind: "set", address: addr("K_A"), fields: { pad: 20 } },
     ]);
     const p = keyById(byPad, "K_A");
-    expect([p.sp, p.width, p.pad]).toEqual([1, 100, 20]);
+    expect([p.sp, p.width, p.pad]).toEqual([1, undefined, 20]);
     expectWireConsistent(p);
   });
 
@@ -119,7 +119,7 @@ describe("#2216 key edits: no stale wire hint after a field changes", () => {
     ]);
     const key = keyById(layout, "K_A");
     expect(key.text).toBe("A");
-    expect([key.sp, key.width, key.pad]).toEqual([1, 100, 50]);
+    expect([key.sp, key.width, key.pad]).toEqual([1, undefined, 50]);
     expectWireConsistent(key);
   });
 
