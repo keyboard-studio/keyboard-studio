@@ -26,7 +26,7 @@
  * canvas at 16 / 32 / 48. Where the bytes land (#2927): on Copy the value
  * is held in the working-copy store (`setIconIco`) and the projection's
  * step 4c writes the `.ico` into the working copy; on Open the value is
- * written to its file through the apply seam (`lib/iconOpenCommit`) when
+ * written to its file through the apply seam (`lib/editPort`) when
  * applied, with an undo record.
  */
 
@@ -34,9 +34,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import { usePublishStepNav } from "../../hooks/usePublishStepNav.ts";
-import { useApplyOnOpen } from "../../components/OpenApplyHost.tsx";
-import { isLiveOpen } from "../../lib/openMode.ts";
-import { commitIconOnOpen } from "../../lib/iconOpenCommit.ts";
+import { useEditPort } from "../../hooks/useEditPort.ts";
+import { isHeld } from "../../lib/editPort/outcome.ts";
+import { buildIconChange } from "../../lib/openApply/icon.ts";
 import type { IconValue } from "../../survey/questions/gallery/icon.ts";
 import type { EditorStepProps } from "../../steps/types.ts";
 import {
@@ -197,8 +197,7 @@ function SizePreview({
 export function IconEditor({ onComplete, onBack }: EditorStepProps) {
   const { t } = useLingui();
   const startVfs = useWorkingCopyStore((s) => s.startVfs);
-  const liveOpen = useWorkingCopyStore((s) => isLiveOpen(s));
-  const applyOnOpen = useApplyOnOpen();
+  const port = useEditPort();
   const setIconIco = useWorkingCopyStore((s) => s.setIconIco);
 
   // The three options — Keep is the default when the template has an icon.
@@ -500,20 +499,21 @@ export function IconEditor({ onComplete, onBack }: EditorStepProps) {
 
   const handleContinue = async () => {
     const value = buildValue();
-    if (liveOpen) {
-      // Open (spec 111 FR-041): the icon goes into its file through the
-      // apply seam now, with an undo record. A refused apply keeps the
-      // author on this step, like the docs step — the host already showed
-      // its notice, so nothing is completed here.
-      const outcome = await commitIconOnOpen(value, applyOnOpen);
-      if (outcome === "written") onComplete(value);
-      return;
-    }
+    // Update (spec 111 FR-041): the icon goes into its file through the apply
+    // seam now, with an undo record. A refused apply, or no edited icon to write,
+    // keeps the author on this step, like the docs step: the host already showed
+    // its notice, so nothing is completed here.
     // Copy: the value is held in the store field; the projection's step 4c
     // writes it into the working copy, so the preview, the download and the
     // PR carry the edited icon (#2927).
-    setIconIco(value.iconIcoBase64 ?? null);
-    onComplete(value);
+    const outcome = await port.apply({
+      update: () => buildIconChange(value.iconIcoBase64)?.change ?? null,
+      copy: () => {
+        setIconIco(value.iconIcoBase64 ?? null);
+        return "applied";
+      },
+    });
+    if (isHeld(outcome)) onComplete(value);
   };
 
   // Footer nav (spec 081, #2527): Back / Continue publish to the footer

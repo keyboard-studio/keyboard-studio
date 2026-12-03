@@ -10,7 +10,8 @@ import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { useWorkingCopyTransform } from "../hooks/useWorkingCopyTransform.ts";
 import { projectWorkingCopyForOutput } from "./serializeWorkingCopy.ts";
 import { applyOpenChange, undoLastOpenApply } from "./openApply.ts";
-import { commitImageWidthFixOnOpen, commitStylesheetOnOpen } from "./cssOpenCommit.ts";
+import { createEditPort } from "./editPort/createEditPort.ts";
+import { buildImageWidthChange, buildStylesheetChange } from "./openApply/stylesheet.ts";
 import { clearOpenSession, useOpenUndoStore } from "../stores/openUndoStore.ts";
 import { readVfsText } from "./vfsText.ts";
 
@@ -53,8 +54,16 @@ function open(kmn: string, files: Record<string, string> = {}): void {
 }
 
 const apply = (c: Parameters<typeof applyOpenChange>[0]) => Promise.resolve(applyOpenChange(c));
-const css = (t: string) => commitStylesheetOnOpen(t, apply);
-const fix = () => commitImageWidthFixOnOpen(apply);
+const updatePort = (host: typeof apply = apply) => createEditPort({ applyOnOpen: host, isUpdate: () => true });
+const css = (t: string, host: typeof apply = apply) =>
+  updatePort(host).apply({
+    update: () => {
+      const built = buildStylesheetChange(t);
+      return built === null || built.warnings.length > 0 ? null : built.change;
+    },
+    copy: () => "applied",
+  });
+const fix = (host: typeof apply = apply) => updatePort(host).apply({ update: buildImageWidthChange, copy: () => "applied" });
 
 const text = (path: string): string | undefined => {
   const vfs = useWorkingCopyStore.getState().startVfs!;
@@ -65,7 +74,7 @@ describe("stylesheet on Open", () => {
   it("a keyboard with no stylesheet gets one; the .kmn changes by exactly the store line (BOM and CRLF kept)", async () => {
     const kmn = BOM + body("\r\n", "");
     open(kmn);
-    expect(await css(".kmw-key { color: red; }")).toBe("written");
+    expect(await css(".kmw-key { color: red; }")).toBe("applied");
     expect(text(CSS_PATH)).toBe(".kmw-key { color: red; }");
     expect(text(KMN_PATH)).toBe(kmn.replace("begin Unicode", "store(&KMW_EMBEDCSS) 'tiny.css'\r\n\r\nbegin Unicode"));
     expect(useOpenUndoStore.getState().records).toHaveLength(1);
@@ -76,7 +85,7 @@ describe("stylesheet on Open", () => {
   it("clearing deletes the file and the store line, byte-identical otherwise; undo restores both exactly", async () => {
     const kmn = BOM + body("\r\n", "store(&KMW_EMBEDCSS) 'tiny.css'");
     open(kmn, { [CSS_PATH]: ".a { top: 0; }" });
-    expect(await css("")).toBe("written");
+    expect(await css("")).toBe("applied");
     expect(text(CSS_PATH)).toBeUndefined();
     expect(text(KMN_PATH)).toBe(kmn.replace("store(&KMW_EMBEDCSS) 'tiny.css'\r\n", ""));
     expect(undoLastOpenApply().ok).toBe(true);
@@ -88,7 +97,7 @@ describe("stylesheet on Open", () => {
     const kmn = body("\n", "store(&KMW_EMBEDCSS) 'tiny.css'");
     open(kmn, { [CSS_PATH]: ".a { top: 0; }" });
     expect(await css(".a { top: 0; }")).toBe("unchanged");
-    expect(await css(".a { top: 1px; }")).toBe("written");
+    expect(await css(".a { top: 1px; }")).toBe("applied");
     expect(text(KMN_PATH)).toBe(kmn);
     expect(text(CSS_PATH)).toBe(".a { top: 1px; }");
   });
@@ -115,7 +124,7 @@ describe("stylesheet on Open", () => {
   it("an accepted image-width fix is written into kb.css on Open, once, and undoes", async () => {
     const kmn = body("\n", "");
     open(kmn, { "source/help/kb.css": "body { margin: 0; }" });
-    expect(await fix()).toBe("written");
+    expect(await fix()).toBe("applied");
     expect(text("source/help/kb.css")).toBe("body { margin: 0; }\nimg { max-width: 100%; }\n");
     expect(await fix()).toBe("unchanged");
     expect(useOpenUndoStore.getState().records[0]!.labelKey).toBe("doc-image-width");
@@ -126,20 +135,24 @@ describe("stylesheet on Open", () => {
   it("a fetched-only kb.css (the loader's slice) is created in the files with the rule", async () => {
     open(body("\n", ""));
     useWorkingCopyStore.getState().setStartDocCssTexts([{ path: "source/welcome/kb.css", text: "h1 { x: y; }" }]);
-    expect(await fix()).toBe("written");
+    expect(await fix()).toBe("applied");
     expect(text("source/welcome/kb.css")).toBe("h1 { x: y; }\nimg { max-width: 100%; }\n");
   });
 
-  it("Copy is unchanged: the commit is refused off Open", async () => {
+  it("Copy is unchanged: off Open the copy adapter runs and no file is written", async () => {
     const wc = useWorkingCopyStore.getState();
     wc.reset();
-    expect(await css("a{}")).toBe("off-open");
+    const copied = vi.fn(() => "applied" as const);
+    const copyPort = createEditPort({ applyOnOpen: apply, isUpdate: () => false });
+    expect(await copyPort.apply({ update: () => buildStylesheetChange("a{}")?.change ?? null, copy: copied })).toBe("applied");
+    expect(copied).toHaveBeenCalledOnce();
   });
 
   it("a .kmn with no begin statement refuses: no .css is written without its store line", async () => {
     const kmn = "store(&NAME) 'Tiny'\nc no begin here\n";
     open(kmn);
-    expect(await css(".a { top: 0; }")).toBe("no-store-line");
+    expect(buildStylesheetChange(".a { top: 0; }")?.warnings.length).toBeGreaterThan(0);
+    expect(await css(".a { top: 0; }")).toBe("failed");
     expect(text(CSS_PATH)).toBeUndefined();
     expect(text(KMN_PATH)).toBe(kmn);
     expect(useOpenUndoStore.getState().records).toHaveLength(0);
@@ -148,16 +161,16 @@ describe("stylesheet on Open", () => {
   it("a stylesheet the store line names under another file name is edited in place", async () => {
     const kmn = body("\n", "store(&KMW_EMBEDCSS) 'osk.css'");
     open(kmn, { "source/osk.css": ".a { top: 0; }" });
-    expect(await css(".a { top: 2px; }")).toBe("written");
+    expect(await css(".a { top: 2px; }")).toBe("applied");
     expect(text("source/osk.css")).toBe(".a { top: 2px; }");
     expect(text(CSS_PATH)).toBeUndefined();
     expect(text(KMN_PATH)).toBe(kmn);
   });
 
-  it("a declined or busy apply is not-applied and writes nothing", async () => {
+  it("a declined or busy apply is failed and writes nothing", async () => {
     open(body("\n", ""), { "source/help/kb.css": "p { x: y; }" });
-    expect(await commitImageWidthFixOnOpen(async () => ({ status: "declined" }))).toBe("not-applied");
-    expect(await css(".a{}")).toBe("written");
+    expect(await fix(async () => ({ status: "declined" }))).toBe("failed");
+    expect(await css(".a{}")).toBe("applied");
     expect(text("source/help/kb.css")).toBe("p { x: y; }");
   });
 

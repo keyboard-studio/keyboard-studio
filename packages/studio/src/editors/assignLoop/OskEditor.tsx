@@ -34,8 +34,8 @@ import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import { usePublishStepNav } from "../../hooks/usePublishStepNav.ts";
 import type { EditorStepProps } from "../../steps/types.ts";
 import { isLiveOpen, isOpenMode } from "../../lib/openMode.ts";
-import { useApplyOnOpen } from "../../components/OpenApplyHost.tsx";
-import { buildOskVisualChange, commitKvksOnOpen } from "../../lib/kvksOpenCommit.ts";
+import { useEditPort } from "../../hooks/useEditPort.ts";
+import { buildOskVisualChange } from "../../lib/openApply/kvks.ts";
 import { readVfsText } from "../../lib/vfsText.ts";
 
 /**
@@ -159,7 +159,6 @@ export function OskEditor({ onComplete, onBack }: EditorStepProps) {
   const { t, i18n } = useLingui();
   const ir = useWorkingCopyStore((s) => s.ir);
   const kbdname = useWorkingCopyStore((s) => s.ir?.header.name ?? "keyboard");
-  const applyOnOpen = useApplyOnOpen();
 
   const mode = useWorkingCopyStore((s) => s.instantiationMode);
   const startVfs = useWorkingCopyStore((s) => s.startVfs);
@@ -198,6 +197,7 @@ export function OskEditor({ onComplete, onBack }: EditorStepProps) {
   // state. An edit is applied through the apply host (one undo record, the one Undo in the
   // shell); what the editor shows is read back from the file, not held here.
   const liveFiles = useWorkingCopyStore((s) => isLiveOpen(s)) && openKvksText !== undefined;
+  const port = useEditPort(() => liveFiles && openKvksPath !== null);
 
   // Current (edited) KvksIR + undo history.
   const [kvks, setKvks] = useState<KvksIR | null>(baseKvks);
@@ -316,20 +316,22 @@ export function OskEditor({ onComplete, onBack }: EditorStepProps) {
 
   // Commit helper: push prior state to history, apply update.
   const commit = (next: KvksIR) => {
-    if (liveFiles && openKvksPath !== null && openKvksText !== undefined) {
-      // Applied through the seam: a refused, declined or failed apply leaves the file
-      // as it was and the host says so. The view follows the file.
-      void commitKvksOnOpen(() => buildOskVisualChange(openKvksPath, openKvksText, next), applyOnOpen);
-      setError(null);
-      return;
-    }
-    setHistory((h) => [...h, effectiveKvks]);
-    setKvks(next);
+    // Update: applied through the seam; a refused, declined or failed apply leaves the file
+    // as it was and the host says so. The view follows the file.
+    // Copy: the edit is held here, and an older Open draft's file is re-pointed (a missing file is not created).
+    void port.apply({
+      update: () =>
+        openKvksPath !== null && openKvksText !== undefined ? buildOskVisualChange(openKvksPath, openKvksText, next) : null,
+      copy: () => {
+        setHistory((h) => [...h, effectiveKvks]);
+        setKvks(next);
+        if (openKvksPath !== null && openKvksText !== undefined) {
+          useWorkingCopyStore.getState().replaceStartingPointFromText(openKvksPath, emitKvks(next));
+        }
+        return "applied";
+      },
+    });
     setError(null);
-    // Open: an edit lands in the existing file (a missing file is not created).
-    if (openKvksPath !== null && openKvksText !== undefined) {
-      useWorkingCopyStore.getState().replaceStartingPointFromText(openKvksPath, emitKvks(next));
-    }
   };
 
   const handleSelectKey = (vkey: string) => {

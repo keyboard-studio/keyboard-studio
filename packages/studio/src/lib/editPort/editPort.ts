@@ -31,6 +31,14 @@ export interface Edit {
   update: () => OpenChange | null;
   /** Copy realization: record the edit in the working copy (or the draft held for it). */
   copy: () => EditOutcome;
+  /**
+   * Update only: runs when the async transport WROTE the files (outcome "applied",
+   * not "unchanged"), so the editor can follow what the file now holds. The copy
+   * adapter never calls it: its caller did that work in `copy`.
+   */
+  afterWrite?: () => void;
+  /** Update only: the host's failure reason when the write failed (English, for the editor's own error line). */
+  onFailed?: (reason: string) => void;
 }
 
 export type ApplyOnOpenFn = (change: OpenChange) => Promise<OpenApplyResult>;
