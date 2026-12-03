@@ -189,3 +189,57 @@ export function forEachTouchKey(
     }
   }
 }
+
+/** The wire property carrying per-key provenance (see the codec's PROVENANCE_WIRE_KEY). */
+const PROVENANCE_TAG = "p";
+
+/** Whether any key of the document carries a provenance tag, i.e. it was emitted by the codec. */
+export function documentTagsProvenance(doc: RawTouchLayout): boolean {
+  let tagged = false;
+  forEachTouchKey(doc, (key) => {
+    if (PROVENANCE_TAG in key) tagged = true;
+  });
+  return tagged;
+}
+
+/** Tag a raw key as a suggestion the physical layout placed (re-propagation may refresh it). */
+export function tagPhysicalSuggested(entry: Record<string, unknown>): void {
+  entry["p"] = "physical-suggested";
+}
+
+/** A new sub-key `{ id, p, text }`, tagged when the document tags provenance. */
+export function newRawSubKey(id: string, text: string, tagged: boolean): RawSubKey {
+  return tagged ? { id, p: "physical-suggested", text } : { id, text };
+}
+
+// The codec's key-property order. A key with no `sp` is written one in its canonical slot
+// when the key already carries a provenance tag (an emitted layout), so the result matches
+// what the codec would write; any other key gets it appended, as the shipped order was free.
+const AFTER_SP = ["width", "pad", "nextlayer", "layer", "default", "font", "fontsize", "dk", "sk", "flick", "multitap"];
+
+/**
+ * Write a numeric `sp` (key class) keeping the spelling already on the key: a
+ * string stays a string (`"10"`), a number stays a number, and a key with no `sp`
+ * gets a number.
+ */
+export function setRawSp(key: { sp?: string | number; p?: unknown }, value: number): void {
+  if (key.sp !== undefined) {
+    key.sp = typeof key.sp === "string" ? String(value) : value;
+    return;
+  }
+  if (!(PROVENANCE_TAG in key)) {
+    key.sp = value;
+    return;
+  }
+  const entries = Object.entries(key);
+  for (const [k] of entries) delete (key as Record<string, unknown>)[k];
+  let placed = false;
+  for (const [k, v] of entries) {
+    if (!placed && AFTER_SP.includes(k)) {
+      key.sp = value;
+      placed = true;
+    }
+    (key as Record<string, unknown>)[k] = v;
+  }
+  if (!placed) key.sp = value;
+}

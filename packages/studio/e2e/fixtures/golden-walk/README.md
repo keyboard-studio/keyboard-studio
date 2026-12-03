@@ -244,9 +244,11 @@ exactly five byte-compared entries, all downstream of that one change:
 
 - `source/test.keyman-touch-layout`: K_A gains long-press subkeys — 12
   on the default layer (‐ ‑ – — … † ‡ æ œ ◌̀ ◌̂ ◌̈) and 4 on shift
-  (Æ Ç É Œ) — plus a `tablet.defaultHint: "dot"` field.
+  (Æ Ç É Œ). (It briefly also gained a `tablet.defaultHint: "dot"`
+  field; the raw touch applier no longer writes `defaultHint`, since an
+  absent one already behaves as "dot" in KeymanWeb, so the baseline has none.)
 - `build/test.js`: the compiled JS embeds the touch layout, so it gains
-  exactly those same subkey arrays (plus `defaultHint`).
+  exactly those same subkey arrays.
 - `README.md`: the "How to type" sample swaps its touch example from
   `long-press " (touch) | “` to `long-press q (touch) | æ`, and the
   Letters/Marks design-note lines gain "touch long-press or flick".

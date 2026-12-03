@@ -123,9 +123,9 @@ describe("a character placement on Open", () => {
     expect(applied).toBe(1);
     const after = touchText();
     expect(count(after, "ɛ")).toBe(1);
-    // The key's own line, and the platform's default hint the placement sets (its closing line).
+    // The key's own line only: the placement no longer sets the platform's default hint.
     const lost = missingLines(before, after);
-    expect(lost).toHaveLength(2);
+    expect(lost).toHaveLength(1);
     expect(lost[0]).toBe('{"id":"K_B","text":"b"},\r\n');
     expect(lost.join("")).not.toMatch(/K_A|K_C/);
     expect(records()).toHaveLength(1);
@@ -251,10 +251,10 @@ describe("a deletion and a restore on Open", () => {
     expect(applyOpenChange(item!.build()!)).toMatchObject({ status: "failed", refused: true, code: "touch-key-changed" });
   });
 
-  it("a placement sets the platform's defaultHint, as the Copy path does", () => {
+  it("a placement leaves the platform's defaultHint alone (absent already means dot)", () => {
     openTiny(TOUCH);
     commitTouch({ assignments: [placement("ɛ", "K_B")] }, LABEL);
-    expect(JSON.parse(touchText()).phone.defaultHint).toBe("dot");
+    expect(JSON.parse(touchText()).phone.defaultHint).toBeUndefined();
   });
 
   it("delete is a removeIds change with one undo record; restore puts the saved key back; both undo byte-identically", async () => {

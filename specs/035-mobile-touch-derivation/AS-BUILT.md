@@ -39,3 +39,12 @@
 ## Follow-ups and open issues
 - Code `@see` citations into archived contract files: `contracts/src/touch-coverage.ts:22`, `engine/.../applyDesktopModifications.ts:32`, `touchCoverage.ts:41`, `applyTouchAssignments.ts:22`, `keyboard-lint/.../check-18-6-touch-coverage.ts:5`, `studio/src/lib/deriveDesktopModifications.ts:7`, and E2E headers citing `quickstart.md` (`touch-derivation-us1/us2.spec.ts`). Retarget or leave; the folder stub does not hold those files.
 - `docs/spec-trace.json` unit `specs/035-mobile-touch-derivation` is cited as a `specRef` by `registerEditorSteps.ts` and `manifest.specref.json`; retiring orphans it.
+
+## OWNER RULING 2026-12-03 (Matthew Lee): one implementation of the seed replay
+The seed replay had a twin per operation (an IR applier for the reseed seed, a raw-document applier for the shipped layout) that wrote different bytes. The raw-document operations are now the one implementation (R9: the shipped JSON stays verbatim outside the edited keys); a reseed emits the scaffolded skeleton and replays on it. Three rulings fix where the twins disagreed:
+- **`defaultHint`:** left out when absent, never overwritten when present. An absent `defaultHint` behaves as "dot" in KeymanWeb (the hint switch falls through to the dot case), so no device renders differently.
+- **`sp`:** the spelling already on the key is kept (string or number); a key with none gets a number.
+- **Placed longpress:** a placement replay lands on `phone`, else `tablet`. The raw twin only looked for `phone`, so a placed longpress on a tablet-styled seed was dropped; that was a missing platform fallback, not de-duplication.
+
+Outcome: `applyDesktopModifications` and `applyTouchAssignments` (the IR twins) are deleted; `buildTouchLayoutJson` and `deriveSeedLayout` share one seed JSON. Over 1200 corpus cases the output equals the old reseed output byte for byte except for the ruled changes. The key-edit pair (`applyKeyEditsToLayout` / `applyKeyEditsToRawJson`) is still two implementations; `applyKeyEdits.twin.test.ts` guards it until it is collapsed.
+

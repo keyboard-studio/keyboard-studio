@@ -96,8 +96,13 @@ import {
   type RemovalProductionContext,
 } from "./touch-mechanism-shared.js";
 import {
+  documentTagsProvenance,
+  isRawPlatform,
+  newRawSubKey,
   parseTouchLayoutDocument,
   serializeTouchLayoutDocument,
+  setRawSp,
+  tagPhysicalSuggested,
   type RawKey,
   type RawLayer,
   type RawPlatform,
@@ -105,12 +110,19 @@ import {
   type RawSubKey,
   type RawTouchLayout,
 } from "../touch-layout/touchLayoutDocument.js";
-import type { DesktopModifications } from "./applyDesktopModifications.js";
 import { DEFAULT_TOUCH_LAYER, touchLayerForChar } from "./touchLayer.js";
 
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
+
+/** The desktop work a touch seed replays (spec 035 R3). */
+export interface DesktopModifications {
+  /** Phase D carve removals — characters no key may produce after replay. */
+  removals: readonly string[];
+  /** Phase C individual letter placements. */
+  placements: readonly { char: string; baseKey: string }[];
+}
 
 export interface ApplyDesktopModificationsToRawJsonResult {
   /** Updated .keyman-touch-layout JSON string, ready to inject into VFS. */
@@ -167,6 +179,7 @@ function removeAcrossRawLayout(
   removalSet: ReadonlySet<string>,
   resolverCtx?: PlacementResolverContext,
 ): void {
+  const tagged = documentTagsProvenance(layout);
   // T_/U_ ids carved as identities — every occurrence goes, not only the
   // ones whose layer state has a producing rule (see carvedTouchIdentityIds).
   const identityIds =
@@ -196,6 +209,7 @@ function removeAcrossRawLayout(
         for (const key of row.key) {
           stripRemovedFromRawKey(
             key,
+            tagged,
             (c) =>
               (typeof c.id === "string" && identityIds.has(c.id)) ||
               keyMatchesRemovalSetWithProduction(c, removalSet, productionCtx),
@@ -237,13 +251,18 @@ function* rawLayoutOccurrences(
 /** Mutate `key` in place, dropping carved gesture entries / primary production. */
 function stripRemovedFromRawKey(
   key: RawKey,
+  tagged: boolean,
   isRemoved: (candidate: RawKey | RawSubKey) => boolean,
 ): void {
+  // The codec never writes an empty `sk`/`multitap`; a layout it emitted loses the
+  // array when the carve empties it. A shipped layout keeps the (now empty) array.
   if (Array.isArray(key.sk)) {
     key.sk = key.sk.filter((s) => !isRemoved(s));
+    if (tagged && key.sk.length === 0) delete key.sk;
   }
   if (Array.isArray(key.multitap)) {
     key.multitap = key.multitap.filter((m) => !isRemoved(m));
+    if (tagged && key.multitap.length === 0) delete key.multitap;
   }
   if (key.flick && typeof key.flick === "object") {
     for (const direction of Object.keys(key.flick)) {
@@ -258,14 +277,12 @@ function stripRemovedFromRawKey(
     // Never delete the key object — row geometry/widths stay stable (R9).
     // The emptied-key spelling is shared with the IR twin (BLANK_KEY_ID /
     // BLANK_KEY_SP in touch-mechanism-shared.ts), which carries the full
-    // rationale and the corpus measurement behind it. `sp` is written as a
-    // NUMBER, matching how every other raw writer in this package sets it
-    // (`applyKeyEditsToRawJson.ts`'s writeFieldsToRawKey / newRawKeyFromSpec);
-    // the wire-format reader coerces either spelling.
+    // rationale and the corpus measurement behind it. `sp` keeps the spelling
+    // already on the key (a string stays a string); a key with none gets a number.
     key.id = BLANK_KEY_ID;
     delete key.text;
     delete key.output;
-    key.sp = BLANK_KEY_SP;
+    setRawSp(key, BLANK_KEY_SP);
   }
 }
 
@@ -308,14 +325,19 @@ function applyPlacementsToRawLayout(
 ): void {
   if (placements.length === 0) return;
 
-  const phone = layout["phone"];
-  if (!phone || typeof phone !== "object" || !Array.isArray((phone as RawPlatform).layer)) {
+  // `phone` wins when present; `tablet` is the fallback so a tablet-styled seed is
+  // still a valid target (the IR twin's resolveMobilePlatformIndex rule).
+  const phone = isRawPlatform(layout["phone"]) ? layout["phone"] : layout["tablet"];
+  if (!isRawPlatform(phone)) {
     warnings.push(
-      "[desktop-modifications-raw] no phone platform found in layout — all placements skipped",
+      "[desktop-modifications-raw] no phone or tablet platform found in layout — all placements skipped",
     );
     return;
   }
-  const phonePlatform = phone as RawPlatform;
+  const phonePlatform: RawPlatform = phone;
+  // A document emitted by the codec tags provenance; placements then mark what they
+  // add as suggestions, as the IR replay did. Shipped layouts carry no tags and get none.
+  const tagged = documentTagsProvenance(layout);
 
   const layerStates = new Map<string, LayerWorkState>();
 
@@ -388,7 +410,8 @@ function applyPlacementsToRawLayout(
   function landAsLongpress(host: RawKey, char: string): void {
     if (!Array.isArray(host.sk)) host.sk = [];
     if (host.sk.some((s) => isTouchSubKeyDuplicate(s, char))) return;
-    host.sk.push({ id: charToUnicodeKeyId(char), text: char });
+    host.sk.push(newRawSubKey(charToUnicodeKeyId(char), char, tagged));
+    if (tagged && "p" in host) tagPhysicalSuggested(host);
   }
 
   /**
@@ -495,6 +518,7 @@ function applyPlacementsToRawLayout(
     // Host already produces another char — add as a longpress alternate.
     if (!Array.isArray(key.sk)) key.sk = [];
     if (key.sk.some((s) => isTouchSubKeyDuplicate(s, char))) continue;
-    key.sk.push({ id: charToUnicodeKeyId(char), text: char });
+    key.sk.push(newRawSubKey(charToUnicodeKeyId(char), char, tagged));
+    if (tagged && "p" in key) tagPhysicalSuggested(key);
   }
 }

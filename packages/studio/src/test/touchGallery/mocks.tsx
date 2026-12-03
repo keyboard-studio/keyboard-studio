@@ -120,9 +120,9 @@ export function withMockedBuildTouchLayoutJson<T extends object>(original: T) {
 // @keyboard-studio/engine — mock helpers so no WASM is loaded.
 // ---------------------------------------------------------------------------
 
-export function withMockedEngine<T extends { enumerateTouchMethodsForChar: unknown }>(
-  original: T,
-): T & { emitTouchLayout: Mock<() => string>; enumerateTouchMethodsForChar: Mock } {
+export function withMockedEngine<
+  T extends { enumerateTouchMethodsForChar: unknown; emitTouchLayout: (...args: never[]) => string },
+>(original: T): T & { emitTouchLayout: Mock<(...args: never[]) => string>; enumerateTouchMethodsForChar: Mock } {
   originalEnumerateTouchMethodsForCharRef.current = original.enumerateTouchMethodsForChar as (
     ...args: unknown[]
   ) => unknown;
@@ -131,8 +131,9 @@ export function withMockedEngine<T extends { enumerateTouchMethodsForChar: unkno
   );
   return {
     ...original,
-    // emitTouchLayout is used for minimalTouchJson; return a stable string.
-    emitTouchLayout: vi.fn(() => '{"_minimal":true}'),
+    // The real emitter: the seed derivation emits the scaffolded layout before the raw
+    // operations replay desktop work onto it, so a stub would blank every seed.
+    emitTouchLayout: vi.fn(original.emitTouchLayout),
     enumerateTouchMethodsForChar: enumerateTouchMethodsForCharSpy,
   };
 }
