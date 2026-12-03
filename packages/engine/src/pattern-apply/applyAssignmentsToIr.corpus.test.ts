@@ -85,13 +85,21 @@ interface Case {
 
 function cases(): Case[] {
   const out: Case[] = [];
-  for (const id of [...BEGIN_AFTER_GROUP, ...ORDINARY]) {
+  // Deliberately differs from the pre-IR path (owner ruling 2026-12-03): `begin` stays where the author put it.
+  for (const id of BEGIN_AFTER_GROUP) {
+    const file = findKmn(id);
+    if (file !== undefined) out.push({ name: id, file, variant: "lf" });
+  }
+  for (const id of ORDINARY) {
     const file = findKmn(id);
     if (file !== undefined) out.push({ name: id, file, variant: "lf" });
   }
   const akha = findKmn("akha_lahu");
   if (akha !== undefined) {
+    // Deliberately differs from the pre-IR path (owner ruling 2026-12-03): CRLF stays CRLF throughout, no mixed endings.
     out.push({ name: "akha_lahu", file: akha, variant: "crlf" });
+    // Input with no final newline; the matchTail set's outputs below deliberately keep the final newline
+    // the pre-IR path dropped (owner ruling 2026-12-03).
     out.push({ name: "akha_lahu", file: akha, variant: "nonl" });
   }
   return out;
