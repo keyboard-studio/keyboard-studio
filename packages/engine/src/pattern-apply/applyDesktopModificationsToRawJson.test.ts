@@ -844,3 +844,35 @@ describe("applyDesktopModificationsToRawJson \u2014 removals match ruled T_ keys
     expect(keys.some((k) => k.id === "T_0300")).toBe(true);
   });
 });
+
+// A tablet-only layout (the reseed seed is tablet-styled) is a valid placement
+// target: the IR twin falls back to `tablet` when there is no `phone`, so the raw
+// twin must too, or the placed longpress is silently dropped.
+describe("applyDesktopModificationsToRawJson — placement on a tablet-only layout", () => {
+  const tabletOnly = JSON.stringify({
+    tablet: {
+      layer: [{ id: "default", row: [{ id: 1, key: [{ id: "K_S", text: "s", output: "s" }] }] }],
+    },
+  });
+
+  it("lands the placed char as a longpress on the tablet host key", () => {
+    const { json, warnings } = applyDesktopModificationsToRawJson(tabletOnly, {
+      removals: [],
+      placements: [{ char: "ś", baseKey: "K_S" }],
+    });
+    const parsed = JSON.parse(json) as { tablet: { layer: Array<{ row: Array<{ key: Array<{ sk?: Array<{ text: string }> }> }> }> } };
+    expect(parsed.tablet.layer[0]!.row[0]!.key[0]!.sk?.map((s) => s.text)).toEqual(["ś"]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("still prefers phone when both platforms exist", () => {
+    const both = JSON.stringify({
+      phone: { layer: [{ id: "default", row: [{ id: 1, key: [{ id: "K_S", text: "s" }] }] }] },
+      tablet: { layer: [{ id: "default", row: [{ id: 1, key: [{ id: "K_S", text: "s" }] }] }] },
+    });
+    const { json } = applyDesktopModificationsToRawJson(both, { removals: [], placements: [{ char: "ś", baseKey: "K_S" }] });
+    const parsed = JSON.parse(json) as { phone: { layer: Array<{ row: Array<{ key: Array<{ sk?: unknown[] }> }> }> }; tablet: { layer: Array<{ row: Array<{ key: Array<{ sk?: unknown[] }> }> }> } };
+    expect(parsed.phone.layer[0]!.row[0]!.key[0]!.sk).toHaveLength(1);
+    expect(parsed.tablet.layer[0]!.row[0]!.key[0]!.sk).toBeUndefined();
+  });
+});
