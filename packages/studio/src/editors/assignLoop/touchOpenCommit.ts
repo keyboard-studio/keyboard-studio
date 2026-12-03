@@ -24,6 +24,7 @@ import { useWorkingCopyStore, type PendingKeyEditOperation } from "../../stores/
 import { LAYOUT_WRITES } from "../../steps/editorMutate.ts";
 import type { OpenChange } from "../../lib/openApply/types.ts";
 import type { EditOutcome } from "../../lib/editPort/outcome.ts";
+import { applyEditNow } from "../../lib/editPort/updateAdapter.ts";
 import { applyThroughOpenSeam, handOverToOpenApplyHost } from "../../lib/openApplyNotifier.ts";
 
 /**
@@ -108,15 +109,8 @@ function commitNow(subs: readonly TouchOpenSubmission[], label: string): TouchOp
  */
 export function installRulesOnOpen(nextIr: KeyboardIR, label: string, onApplied?: () => void): TouchOpenOutcome {
   const change: OpenChange = { kind: "model", nextIr, writes: LAYOUT_WRITES, label };
-  const result = applyThroughOpenSeam(change);
-  if (result.status === "applied" || result.status === "unchanged") {
-    onApplied?.();
-    return result.status;
-  }
-  const handed = handOverToOpenApplyHost({ build: () => change, onNotApplied: () => {}, ...(onApplied !== undefined ? { onApplied } : {}) });
-  if (handed && result.status === "needs-consent") return "pending";
-  if (!handed) devLog.warn("[touch-open] a rules change was not written: it needs the author's agreement or could not be applied");
-  return "failed";
+  // Rules-only edits exist only on update; the sync transport is the one write path.
+  return applyEditNow({ update: () => change, copy: () => "failed" }, onApplied);
 }
 
 let scope: TouchOpenSubmission[] | null = null;

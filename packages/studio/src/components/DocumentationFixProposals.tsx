@@ -101,17 +101,20 @@ export function DocumentationFixProposals(): React.ReactElement | null {
   // Accept the width fix. On Open it is written into the stylesheet first (one undo step) and
   // the answer is recorded only when the file holds the rule.
   const acceptImageWidth = (): void => {
-    // Copy records the answer at once (nothing to write); update records it below, once the file holds the rule.
-    const copy = (): "applied" => {
-      record({ imageWidth: "accepted" });
-      return "applied";
-    };
-    void port.apply({ update: buildImageWidthChange, copy }).then((outcome) => {
-      const held = useWorkingCopyStore.getState().startVfs;
-      if (outcome === "applied" || (outcome === "unchanged" && held !== null && imageWidthRuleInFiles(held))) {
+    void port.apply({
+      update: buildImageWidthChange,
+      // Update records the answer only once the files hold the rule (written now, or already there).
+      onUpdateHeld: () => {
+        const held = useWorkingCopyStore.getState().startVfs;
+        if (held === null || !imageWidthRuleInFiles(held)) return;
         const now = useWorkingCopyStore.getState().docFixProposals;
         setProposals({ ...(now ?? {}), imageWidth: "accepted" });
-      }
+      },
+      // Copy records the answer at once; there is nothing to write.
+      copy: () => {
+        record({ imageWidth: "accepted" });
+        return "applied";
+      },
     });
   };
   // Undo of an applied width fix on Open is the footer Undo's step: it is taken only while it is
