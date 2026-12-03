@@ -353,7 +353,7 @@ export interface ProjectWorkingCopyVfsInput {
    * after step 4b, the last `.kmn` writer, so the `&BITMAP` line it ensures
    * cannot be dropped by a later re-emit. Omit or pass `null` to leave the
    * start keyboard's own icon file as-is. Copy only: on Open the icon is
-   * written to its file when applied (lib/iconOpenCommit), never replayed
+   * written to its file when applied (lib/openApply/icon via the write port), never replayed
    * here — the step is in no Open row (lib/projectionSteps).
    */
   iconIcoBase64?: string | null;
@@ -1725,7 +1725,7 @@ export function projectWorkingCopyVfs(
   // Keep passes the source bytes through, so a keyboard whose icon the
   // author kept writes the same bytes over the file they came from.
   // An apply run leaves it out with step 0b: on Open the icon is written
-  // to its file when applied (lib/iconOpenCommit), never replayed here.
+  // to its file when applied (lib/openApply/icon via the write port), never replayed here.
   if (runs("icon") && iconIcoBase64 !== null && iconIcoBase64 !== "") {
     const written = applyIconToVfs(vfs, effectiveKeyboardId ?? keyboardId, iconIcoBase64);
     if (written === null) {

@@ -1,7 +1,7 @@
 // openApply kvks -- the on-screen keyboard's writes to an opened keyboard's
 // `.kvks` (spec 111 FR-041/FR-045), as precomputed `files` changes (one undo
 // record each). This module only BUILDS the change; the editors apply it through
-// the apply host (`lib/kvksOpenCommit.ts`).
+// the apply host (the write port, `lib/editPort`).
 //
 // A Visual edit is written into the file's own text: only the changed keys'
 // elements are touched and the rest of the file stays byte-identical. When an

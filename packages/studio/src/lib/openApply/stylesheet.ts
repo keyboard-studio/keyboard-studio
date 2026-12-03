@@ -1,6 +1,6 @@
 // Stylesheet writes on an opened keyboard (spec 111 FR-041): the OSK stylesheet
 // and the pages' image-width fix, as precomputed `files` changes (one undo record
-// each). This module only BUILDS the change; applying it is `lib/cssOpenCommit.ts`.
+// each). This module only BUILDS the change; applying it is the write port (`lib/editPort`).
 
 import { createVirtualFS } from "@keyboard-studio/contracts";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";

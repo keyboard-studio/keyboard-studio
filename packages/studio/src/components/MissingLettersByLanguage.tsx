@@ -17,8 +17,9 @@ import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { decideGalleryValue } from "../steps/galleryHost.tsx";
 import { buildGalleryHostDeps } from "../lib/galleryHostDeps.ts";
 import languageListModule from "../survey/questions/gallery/languageList.ts";
-import { commitDescriptorOnOpen } from "../lib/descriptorOpenCommit.ts";
-import { useApplyOnOpen } from "./OpenApplyHost.tsx";
+import { useEditPort } from "../hooks/useEditPort.ts";
+import { isHeld } from "../lib/editPort/outcome.ts";
+import { buildDescriptorChange } from "../lib/openApply/descriptor.ts";
 
 export interface LanguageGroup {
   tag: string;
@@ -79,7 +80,7 @@ export function MissingLettersByLanguage({
   const { t } = useLingui();
   const identity = useWorkingCopyStore((s) => s.identity);
   const setIdentity = useWorkingCopyStore((s) => s.setIdentity);
-  const applyOnOpen = useApplyOnOpen();
+  const port = useEditPort();
   const [blocked, setBlocked] = useState(false);
   const languages = identity?.languages ?? [];
   const groups = groupMissingByLanguage(
@@ -93,12 +94,24 @@ export function MissingLettersByLanguage({
     const next = languages.filter((l) => l.tag.toLowerCase() !== tag.toLowerCase());
     // On Open the removal is written into the `.kps` now and identity follows the file;
     // a write that did not happen records nothing.
-    void commitDescriptorOnOpen({ languages: next }, applyOnOpen).then((outcome) => {
-      setBlocked(outcome === "no-descriptor");
-      if (outcome === "no-descriptor" || outcome === "not-applied") return;
-      decideGalleryValue(languageListModule, next, { provenance: "asked" }, "open_languages", buildGalleryHostDeps());
-      if (outcome === "off-open") setIdentity({ ...(useWorkingCopyStore.getState().identity ?? {}), languages: next });
-    });
+    let noDescriptor = false;
+    void port
+      .apply({
+        update: () => {
+          const change = buildDescriptorChange({ languages: next });
+          noDescriptor = change === null;
+          return change;
+        },
+        copy: () => {
+          setIdentity({ ...(useWorkingCopyStore.getState().identity ?? {}), languages: next });
+          return "applied";
+        },
+      })
+      .then((outcome) => {
+        setBlocked(noDescriptor);
+        if (!isHeld(outcome)) return;
+        decideGalleryValue(languageListModule, next, { provenance: "asked" }, "open_languages", buildGalleryHostDeps());
+      });
   };
 
   return (

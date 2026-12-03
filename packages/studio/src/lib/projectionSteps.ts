@@ -94,7 +94,7 @@ export const PROJECTION_STEPS: Readonly<Record<ProjectionKind, ReadonlySet<Proje
   // is answered (lib/openCapsCommit, the `caps` apply row), so nothing decision-driven is left.
   //   identity             version bump (FR-048)
   // `descriptor` is in no Open output row: the language list, the project link and the copyright
-  // are written into the .kps when answered (lib/descriptorOpenCommit, lib/openIdentityCommit), and the
+  // are written into the .kps when answered (lib/openApply/descriptor via the write port, lib/openIdentityCommit), and the
   // display name cannot be edited on Open (the identity and project-name screens are not walked).
   // `carve`, `carveKeycaps`, `assignments` and `rename` are in no Open output row: a carve and an
   // assignment are written when applied (nothing is held to replay), and the id cannot change.
@@ -103,6 +103,6 @@ export const PROJECTION_STEPS: Readonly<Record<ProjectionKind, ReadonlySet<Proje
   // `authoredDocs` is in no Open row either: a documentation page is written into its file when the
   // author moves on (lib/docsOpenCommit), so the output carries the start files' pages.
   // `css` is in no Open row: the stylesheet editor writes the file (and its store line) when
-  // Apply is pressed (lib/cssOpenCommit), so the output carries the start files' stylesheet.
+  // Apply is pressed (lib/openApply/stylesheet via the write port), so the output carries the start files' stylesheet.
   output: set("identity"),
 };

@@ -11,7 +11,11 @@ export function createUpdateAdapter(applyOnOpen: ApplyOnOpenFn): EditPort {
     async apply(edit: Edit): Promise<EditOutcome> {
       const change = edit.update();
       if (change === null) return "failed";
-      return outcomeOfApply(await applyOnOpen(change));
+      const result = await applyOnOpen(change);
+      const outcome = outcomeOfApply(result);
+      if (outcome === "applied") edit.afterWrite?.();
+      else if (result.status === "failed") edit.onFailed?.(result.reason);
+      return outcome;
     },
 
     applyNow(edit: Edit, onHeld?: () => void): EditOutcome {

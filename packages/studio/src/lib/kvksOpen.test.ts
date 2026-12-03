@@ -11,8 +11,9 @@ import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { useWorkingCopyTransform } from "../hooks/useWorkingCopyTransform.ts";
 import { projectWorkingCopyForOutput } from "./serializeWorkingCopy.ts";
 import { applyOpenChange, undoLastOpenApply } from "./openApply.ts";
-import { buildOskCodeChange, buildOskVisualChange, commitKvksOnOpen } from "./kvksOpenCommit.ts";
-import { patchKvksLabels } from "./openApply/kvks.ts";
+import { createEditPort } from "./editPort/createEditPort.ts";
+import type { OpenChange } from "./openApply/types.ts";
+import { buildOskCodeChange, buildOskVisualChange, patchKvksLabels } from "./openApply/kvks.ts";
 import { clearOpenSession, useOpenUndoStore } from "../stores/openUndoStore.ts";
 import { readVfsText } from "./vfsText.ts";
 
@@ -47,6 +48,9 @@ function open(kvks: string = KVKS): void {
   wc.setFallbackPolicy("pass-through");
 }
 const apply = (c: Parameters<typeof applyOpenChange>[0]) => Promise.resolve(applyOpenChange(c));
+const commitUpdate = async (build: () => OpenChange, host: typeof apply) => ({
+  outcome: await createEditPort({ applyOnOpen: host, isUpdate: () => true }).apply({ update: build, copy: () => "applied" }),
+});
 const text = (path: string): string | undefined => readVfsText(useWorkingCopyStore.getState().startVfs!, path);
 
 function relabelled(vkey: string, shift: string, label: string) {
@@ -60,8 +64,8 @@ function relabelled(vkey: string, shift: string, label: string) {
 describe("on-screen keyboard on Open", () => {
   it("a Visual edit changes only that key's element; undo is byte-identical", async () => {
     open();
-    const r = await commitKvksOnOpen(() => buildOskVisualChange(KVKS_PATH, KVKS, relabelled("K_B", "", "β")), apply);
-    expect(r.outcome).toBe("written");
+    const r = await commitUpdate(() => buildOskVisualChange(KVKS_PATH, KVKS, relabelled("K_B", "", "β")), apply);
+    expect(r.outcome).toBe("applied");
     expect(text(KVKS_PATH)).toBe(KVKS.replace(">b</key>", ">β</key>"));
     const rec = useOpenUndoStore.getState().records.at(-1)!;
     expect(rec.labelKey).toBe("osk");
@@ -71,7 +75,7 @@ describe("on-screen keyboard on Open", () => {
 
   it("an edit to the shifted layer leaves the unshifted key of the same name alone", async () => {
     open();
-    await commitKvksOnOpen(() => buildOskVisualChange(KVKS_PATH, KVKS, relabelled("K_A", "S", "Æ")), apply);
+    await commitUpdate(() => buildOskVisualChange(KVKS_PATH, KVKS, relabelled("K_A", "S", "Æ")), apply);
     expect(text(KVKS_PATH)).toBe(KVKS.replace(">A</key>", ">Æ</key>"));
   });
 
@@ -89,8 +93,8 @@ describe("on-screen keyboard on Open", () => {
     expect(text(KVKS_PATH)).toBe(dupKey);
     expect(useOpenUndoStore.getState().records).toHaveLength(0);
     // Declined by the host: nothing written, text unchanged.
-    const declined = await commitKvksOnOpen(() => change, async () => ({ status: "declined" }));
-    expect(declined.outcome).toBe("not-applied");
+    const declined = await commitUpdate(() => change, async () => ({ status: "declined" }));
+    expect(declined.outcome).toBe("failed");
     expect(text(KVKS_PATH)).toBe(dupKey);
     expect(applyOpenChange(change, { consentedReemit: true }).status).toBe("applied");
     expect(parseKvks(text(KVKS_PATH)!).layers[0]!.keys.find((k) => k.vkey === "K_B")!.label).toBe("x");
@@ -99,8 +103,8 @@ describe("on-screen keyboard on Open", () => {
   it("Code Apply writes the author's text as typed; undo restores the file", async () => {
     open();
     const typed = KVKS.replace("<!-- keep me -->", "<!-- changed -->  ");
-    const r = await commitKvksOnOpen(() => buildOskCodeChange(KVKS_PATH, typed), apply);
-    expect(r.outcome).toBe("written");
+    const r = await commitUpdate(() => buildOskCodeChange(KVKS_PATH, typed), apply);
+    expect(r.outcome).toBe("applied");
     expect(text(KVKS_PATH)).toBe(typed);
     expect(useOpenUndoStore.getState().records.at(-1)!.labelKey).toBe("osk");
     expect(undoLastOpenApply().ok).toBe(true);
@@ -111,11 +115,11 @@ describe("on-screen keyboard on Open", () => {
     open();
     const typed = KVKS.replace("keep me", "x");
     for (const status of ["declined", "failed"] as const) {
-      const r = await commitKvksOnOpen(
+      const r = await commitUpdate(
         () => buildOskCodeChange(KVKS_PATH, typed),
         async () => (status === "declined" ? { status } : { status, reason: "no" }),
       );
-      expect(r.outcome).toBe("not-applied");
+      expect(r.outcome).toBe("failed");
     }
     expect(text(KVKS_PATH)).toBe(KVKS);
     expect(useOpenUndoStore.getState().records).toHaveLength(0);
@@ -123,7 +127,7 @@ describe("on-screen keyboard on Open", () => {
 
   it("the code view, the preview and the download hold the same .kvks (SC-010)", async () => {
     open();
-    await commitKvksOnOpen(() => buildOskVisualChange(KVKS_PATH, KVKS, relabelled("K_B", "", "β")), apply);
+    await commitUpdate(() => buildOskVisualChange(KVKS_PATH, KVKS, relabelled("K_B", "", "β")), apply);
     const { result } = renderHook(() => useWorkingCopyTransform({ previewedStartId: ID }));
     const fetched = createVirtualFS([
       { path: KMN_PATH, content: KMN, isBinary: false },
@@ -138,7 +142,7 @@ describe("on-screen keyboard on Open", () => {
 
   it("XML-special labels are escaped in place and read back", async () => {
     open();
-    await commitKvksOnOpen(() => buildOskVisualChange(KVKS_PATH, KVKS, relabelled("K_B", "", "<&>")), apply);
+    await commitUpdate(() => buildOskVisualChange(KVKS_PATH, KVKS, relabelled("K_B", "", "<&>")), apply);
     expect(text(KVKS_PATH)).toBe(KVKS.replace(">b</key>", ">&lt;&amp;&gt;</key>"));
     expect(parseKvks(text(KVKS_PATH)!).layers[0]!.keys[1]!.label).toBe("<&>");
   });
@@ -146,7 +150,7 @@ describe("on-screen keyboard on Open", () => {
   it("a BOM is kept; blanking a key empties only its element", async () => {
     open("\uFEFF" + KVKS);
     const before = text(KVKS_PATH)!;
-    await commitKvksOnOpen(() => buildOskVisualChange(KVKS_PATH, before, relabelled("K_B", "", "")), apply);
+    await commitUpdate(() => buildOskVisualChange(KVKS_PATH, before, relabelled("K_B", "", "")), apply);
     expect(text(KVKS_PATH)).toBe(before.replace(">b</key>", "></key>"));
     expect(text(KVKS_PATH)!.startsWith("\uFEFF")).toBe(true);
   });
@@ -156,7 +160,7 @@ describe("on-screen keyboard on Open", () => {
     open(three);
     const ir = parseKvks(three);
     const next = { ...ir, layers: ir.layers.map((l) => (l.shift !== "C" ? l : { ...l, keys: l.keys.map((k) => ({ ...k, label: "Z" })) })) };
-    await commitKvksOnOpen(() => buildOskVisualChange(KVKS_PATH, three, next), apply);
+    await commitUpdate(() => buildOskVisualChange(KVKS_PATH, three, next), apply);
     expect(text(KVKS_PATH)).toBe(three.replace(">c</key>", ">Z</key>"));
   });
 
@@ -177,8 +181,8 @@ describe("on-screen keyboard on Open", () => {
   it("a header flag on, off and with no flags element: placed in place, read back", async () => {
     open();
     const ir = parseKvks(KVKS);
-    const on = await commitKvksOnOpen(() => buildOskVisualChange(KVKS_PATH, KVKS, { ...ir, key102: true, displayUnderlying: true }), apply);
-    expect(on.outcome).toBe("written");
+    const on = await commitUpdate(() => buildOskVisualChange(KVKS_PATH, KVKS, { ...ir, key102: true, displayUnderlying: true }), apply);
+    expect(on.outcome).toBe("applied");
     const withFlags = KVKS.replace("</header>", "<flags><key102/><displayunderlying/></flags>\r\n</header>");
     expect(text(KVKS_PATH)).toBe(withFlags);
     const off = patchKvksLabels(withFlags, ir);
@@ -202,9 +206,16 @@ describe("on-screen keyboard on Open", () => {
     expect(change.kind === "files" && change.askReformat).toBe(true);
   });
 
-  it("Copy is unchanged: the commit is refused off Open", async () => {
+  it("Copy is unchanged: off Open the copy adapter runs and the apply host is never reached", async () => {
     useWorkingCopyStore.getState().reset();
-    const r = await commitKvksOnOpen(() => buildOskCodeChange(KVKS_PATH, "x"), apply);
-    expect(r.outcome).toBe("off-open");
+    const host = vi.fn(apply);
+    const copied = vi.fn(() => "applied" as const);
+    const outcome = await createEditPort({ applyOnOpen: host }).apply({
+      update: () => buildOskCodeChange(KVKS_PATH, "x"),
+      copy: copied,
+    });
+    expect(outcome).toBe("applied");
+    expect(copied).toHaveBeenCalledOnce();
+    expect(host).not.toHaveBeenCalled();
   });
 });
