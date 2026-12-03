@@ -926,11 +926,7 @@ describe("applyDesktopModificationsToRawJson — a provenance-tagged layout: key
     ).toEqual([]);
   });
 
-  // KNOWN GAP, reported to the owner rather than fixed here: the emptied-array drop is gated on
-  // the layout carrying provenance tags, but it runs on EVERY key, so an unwritten key that
-  // already had `sk: []` / `multitap: []` loses the array. Remove `.fails` once the drop only
-  // touches a key whose own array the carve emptied.
-  it.fails("an unwritten key with an empty sk / multitap array keeps it", () => {
+  it("an unwritten key with an empty sk / multitap array keeps it", () => {
     expect(
       changedUnwritten(
         doc([
