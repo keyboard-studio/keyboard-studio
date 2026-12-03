@@ -18,6 +18,7 @@ import { devLog } from "@keyboard-studio/contracts/dev-log";
 import type { VirtualFS, WelcomeConvention } from "@keyboard-studio/contracts";
 import { EDITABLE_DOC_MEMBERS, type EditableDocMember } from "./authoredDocs.ts";
 import { applyThroughOpenSeam } from "./openApplyNotifier.ts";
+import { outcomeOfApply } from "./editPort/outcome.ts";
 import type { OpenApplyResult, OpenChange } from "./openApply/types.ts";
 import { readVfsText } from "./vfsText.ts";
 import { openDocPath } from "./openDocPath.ts";
@@ -78,8 +79,9 @@ function pageChanges(args: DocsCommitArgs): Array<{ member: EditableDocMember; p
 }
 
 function settle(member: EditableDocMember, path: string, result: OpenApplyResult, into: DocsCommitResult): void {
-  if (result.status === "applied") into.written.push(member);
-  else if (result.status !== "unchanged") {
+  const outcome = outcomeOfApply(result);
+  if (outcome === "applied") into.written.push(member);
+  else if (outcome !== "unchanged") {
     devLog.warn(`[docs-open] ${path} was not written: ${result.status}`);
     into.refused.push(member);
   }
