@@ -327,9 +327,17 @@ function readEditableFields(target: EditableRawTarget): EditableKeyFields {
 }
 
 function writeEditableFields(target: EditableRawTarget, fields: EditableKeyFields): void {
+  const hadText = typeof target.text === "string";
+  const hadSp = target["sp"] !== undefined;
   target.id = fields.id;
-  target.text = fields.text;
-  setRawSp(target as { sp?: string | number }, fields.sp);
+  // A key with no text is not given `text: ""`; one that has an `output` and no text (a key the
+  // studio made: `output` is not in the file format) gets its text from the output.
+  if (fields.text !== "") target.text = fields.text;
+  else if (fields.output !== undefined && fields.output !== "") target.text = fields.output;
+  else if (hadText) target.text = "";
+  else delete target.text;
+  // `sp` 0 is the default: not written onto a key that had none.
+  if (hadSp || fields.sp !== 0) setRawSp(target as { sp?: string | number }, fields.sp);
   if (fields.output !== undefined) target.output = fields.output;
   else delete target.output;
   if (fields.nextlayer !== undefined) target.nextlayer = fields.nextlayer;
@@ -338,9 +346,12 @@ function writeEditableFields(target: EditableRawTarget, fields: EditableKeyField
   // field the merged set omits leaves no stale wire property behind.
   if (fields.hint !== undefined) target["hint"] = fields.hint;
   else delete target["hint"];
-  if (fields.width !== undefined) target["width"] = fields.width;
+  // Written as numbers, and only when not the default: KeymanWeb applies width 100 and pad 15
+  // to a key without them (activeLayout.ts, DEFAULT_KEY_WIDTH line 98, DEFAULT_PAD line 96,
+  // applied at lines 300 and 305), so a default value is omitted.
+  if (fields.width !== undefined && fields.width !== DEFAULT_KEY_WIDTH_PCT) target["width"] = fields.width;
   else delete target["width"];
-  if (fields.pad !== undefined) target["pad"] = fields.pad;
+  if (fields.pad !== undefined && fields.pad !== DEFAULT_KEY_PAD_PCT) target["pad"] = fields.pad;
   else delete target["pad"];
   if (fields.layer !== undefined) target["layer"] = fields.layer;
   else delete target["layer"];
