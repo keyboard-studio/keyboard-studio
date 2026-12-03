@@ -876,3 +876,68 @@ describe("applyDesktopModificationsToRawJson — placement on a tablet-only layo
     expect(parsed.tablet.layer[0]!.row[0]!.key[0]!.sk).toBeUndefined();
   });
 });
+
+// Spec 035 R9 for a layout that carries provenance tags (any layout the studio exported and
+// the author reopens does): the replay should change only the keys it writes.
+describe("applyDesktopModificationsToRawJson — a provenance-tagged layout: keys the replay does not write", () => {
+  const doc = (untouched: unknown[]) =>
+    JSON.stringify({
+      phone: {
+        layer: [
+          {
+            id: "default",
+            row: [
+              {
+                id: 1,
+                key: [
+                  { id: "K_A", p: "base-derived", text: "a", output: "a", sp: 0 },
+                  { id: "K_B", p: "base-derived", text: "b", output: "b", sk: [{ id: "U_00E8", p: "base-derived", text: "è" }] },
+                  ...untouched,
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+  type Doc = { phone: { layer: Array<{ row: Array<{ key: unknown[] }> }> } };
+  const keysOf = (json: string): unknown[] => (JSON.parse(json) as Doc).phone.layer[0]!.row[0]!.key;
+  /** The ids of the unwritten keys (index 2 on) whose bytes changed. */
+  const changedUnwritten = (input: string): string[] => {
+    const { json } = applyDesktopModificationsToRawJson(input, { removals: ["a", "è"], placements: [{ char: "ś", baseKey: "K_B" }] });
+    const before = keysOf(input);
+    const after = keysOf(json);
+    const changed: string[] = [];
+    for (let i = 2; i < before.length; i++) {
+      if (JSON.stringify(after[i]) !== JSON.stringify(before[i])) changed.push((before[i] as { id: string }).id);
+    }
+    return changed;
+  };
+
+  it("a carve and a placement leave odd-shaped unwritten keys byte-identical (order, spellings, unknown members)", () => {
+    expect(
+      changedUnwritten(
+        doc([
+          { pad: "15", id: "K_C", p: "base-derived", text: "c", width: "100" },
+          { id: "K_E", p: "physical-suggested", output: "e", futureField: { nested: [1, 2] } },
+          { id: "K_G", p: "hand-set", text: "g", flick: { n: { id: "U_00E9", text: "é" } } },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  // KNOWN GAP, reported to the owner rather than fixed here: the emptied-array drop is gated on
+  // the layout carrying provenance tags, but it runs on EVERY key, so an unwritten key that
+  // already had `sk: []` / `multitap: []` loses the array. Remove `.fails` once the drop only
+  // touches a key whose own array the carve emptied.
+  it.fails("an unwritten key with an empty sk / multitap array keeps it", () => {
+    expect(
+      changedUnwritten(
+        doc([
+          { id: "K_D", p: "hand-set", text: "d", sk: [], sp: "0", pad: "5" },
+          { id: "K_F", p: "base-derived", text: "f", multitap: [] },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+});

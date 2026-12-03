@@ -254,8 +254,9 @@ function stripRemovedFromRawKey(
   tagged: boolean,
   isRemoved: (candidate: RawKey | RawSubKey) => boolean,
 ): void {
-  // The codec never writes an empty `sk`/`multitap`; a layout it emitted loses the
-  // array when the carve empties it. A shipped layout keeps the (now empty) array.
+  // The codec never writes an empty `sk`/`multitap`, so in a layout that carries provenance
+  // tags the array goes when the carve empties it. An untagged layout keeps the empty array.
+  // (Known gap: this also drops an array that was already empty on a key the carve did not touch.)
   if (Array.isArray(key.sk)) {
     key.sk = key.sk.filter((s) => !isRemoved(s));
     if (tagged && key.sk.length === 0) delete key.sk;
@@ -335,7 +336,7 @@ function applyPlacementsToRawLayout(
     return;
   }
   const phonePlatform: RawPlatform = phone;
-  // A document emitted by the codec tags provenance; placements then mark what they
+  // A layout that carries provenance tags: placements then mark what they
   // add as suggestions, as the IR replay did. Shipped layouts carry no tags and get none.
   const tagged = documentTagsProvenance(layout);
 
