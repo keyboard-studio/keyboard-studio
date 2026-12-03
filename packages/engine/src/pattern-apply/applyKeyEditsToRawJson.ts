@@ -172,6 +172,19 @@ export interface ApplyKeyEditsToRawJsonResult {
   json: string;
   /** Diagnostic messages for operations that could not be resolved/applied. */
   warnings: string[];
+  /**
+   * Operations that did not apply because their address (or a sub-entry or target
+   * layer it names) did not resolve: a first-class outcome, never an exception.
+   * A boundary ("no room to move", "already on its own layer") is a warning only.
+   */
+  orphaned: KeyEditOperation[];
+}
+
+/** The warnings array, carrying the orphaned operations alongside it through the helpers. */
+type WarningLog = string[] & { orphaned: KeyEditOperation[] };
+
+function newWarningLog(): WarningLog {
+  return Object.assign([] as string[], { orphaned: [] as KeyEditOperation[] });
 }
 
 // ---------------------------------------------------------------------------
@@ -569,7 +582,7 @@ function applyMoveToLayer(
     return;
   }
   if (resolved.layerRows === targetLayer.rows) {
-    warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`);
+    warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`, "no-change");
     return;
   }
   const collides = targetLayer.rows.some((r) =>
@@ -652,7 +665,7 @@ function applyCopyToLayer(
     return;
   }
   if (resolved.layerRows === targetLayer.rows) {
-    warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`);
+    warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`, "no-change");
     return;
   }
   const collides = targetLayer.rows.some((r) =>
@@ -744,10 +757,16 @@ function removeResolvedSubKey(
   }
 }
 
-function warnUnresolved(warnings: string[], op: KeyEditOperation, reason: string): void {
+function warnUnresolved(
+  warnings: string[],
+  op: KeyEditOperation,
+  reason: string,
+  outcome: "orphaned" | "no-change" = "orphaned",
+): void {
   warnings.push(
     `[key-edit-apply-raw] op #${op.seq} (${op.kind}) at "${op.address}": ${reason} — skipped`,
   );
+  if (outcome === "orphaned") (warnings as Partial<WarningLog>).orphaned?.push(op);
 }
 
 // ---------------------------------------------------------------------------
@@ -767,8 +786,8 @@ export function applyKeyEditsToRawJson(
   rawJson: string,
   ops: readonly KeyEditOperation[],
 ): ApplyKeyEditsToRawJsonResult {
-  const warnings: string[] = [];
-  if (ops.length === 0) return { json: rawJson, warnings };
+  const warnings = newWarningLog();
+  if (ops.length === 0) return { json: rawJson, warnings: [], orphaned: [] };
 
   const layout = parseTouchLayoutDocument(rawJson);
   const view = buildLayoutView(layout);
@@ -801,6 +820,7 @@ export function applyKeyEditsToRawJson(
             warnings,
             op,
             `sentinelId "${op.sentinelId}" is not a reserved ruleless sentinel`,
+            "no-change",
           );
           break;
         }
@@ -826,7 +846,7 @@ export function applyKeyEditsToRawJson(
         }
         if (!applyMove(resolved, op.direction)) {
           // A boundary, not a failure — see the IR twin's own comment.
-          warnUnresolved(warnings, op, `no room to move "${op.direction}"`);
+          warnUnresolved(warnings, op, `no room to move "${op.direction}"`, "no-change");
         }
         break;
       }
@@ -868,5 +888,5 @@ export function applyKeyEditsToRawJson(
     }
   }
 
-  return { json: serializeTouchLayoutDocument(layout), warnings };
+  return { json: serializeTouchLayoutDocument(layout), warnings: [...warnings], orphaned: warnings.orphaned };
 }
