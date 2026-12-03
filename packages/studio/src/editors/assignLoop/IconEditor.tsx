@@ -23,7 +23,7 @@
  *
  * On Continue: passes { iconIcoBase64, iconPngDataUrl } via onComplete.
  * Keep passes the source bytes through; Edit/Create encode the working
- * canvas at 16 / 32 / 48. Where the bytes land (#2927): on Copy the value
+ * canvas at 16 / 32 / 48. Where the bytes land (spec 111 FR-041): on Copy the value
  * is held in the working-copy store (`setIconIco`) and the projection's
  * step 4c writes the `.ico` into the working copy; on Open the value is
  * written to its file through the apply seam (`lib/editPort`) when
