@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { MechanismRef, TouchAssignment } from "@keyboard-studio/contracts";
-import { createFakeEditPort } from "../../lib/editPort/fakeEditPort.ts";
+import { createFakeEditPort } from "../../test/fakeEditPort.ts";
 import type { TouchKeyRestoreEntry } from "../../stores/openUndoStore.ts";
 import type { TouchCasePair } from "./touchAssignmentDraft.ts";
 import { casePairEdit, deleteMethodEdit, placeEdit, restoreMethodEdit, type TouchPlacementDeps } from "./touchPlacementEdits.ts";

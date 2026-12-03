@@ -77,7 +77,7 @@ export function OskCodePane({
 
   // The canonical text for the current KvksIR (Open: the file's text).
   const canonical = kvks === null ? null : (openText ?? emitKvks(kvks));
-  // Update (live files) needs the file's own text; a descriptor-less older Open draft stays on the copy adapter.
+  // Narrower than "open for update": the Apply goes to the file only when this keyboard has a .kvks to write; an older, descriptor-less draft stays on the copy adapter.
   const port = useEditPort(
     () => openText !== undefined && openPath !== null && isLiveOpen({ instantiationMode: mode, startVfs, startKeyboard }),
   );

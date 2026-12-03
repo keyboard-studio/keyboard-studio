@@ -18,7 +18,7 @@ import { decideGalleryValue } from "../steps/galleryHost.tsx";
 import { buildGalleryHostDeps } from "../lib/galleryHostDeps.ts";
 import languageListModule from "../survey/questions/gallery/languageList.ts";
 import { useEditPort } from "../hooks/useEditPort.ts";
-import { isHeld } from "../lib/editPort/outcome.ts";
+import { afterOutcome } from "../lib/editPort/editPort.ts";
 import { buildDescriptorChange } from "../lib/openApply/descriptor.ts";
 
 export interface LanguageGroup {
@@ -95,23 +95,25 @@ export function MissingLettersByLanguage({
     // On Open the removal is written into the `.kps` now and identity follows the file;
     // a write that did not happen records nothing.
     let noDescriptor = false;
-    void port
-      .apply({
-        update: () => {
-          const change = buildDescriptorChange({ languages: next });
-          noDescriptor = change === null;
-          return change;
-        },
-        copy: () => {
-          setIdentity({ ...(useWorkingCopyStore.getState().identity ?? {}), languages: next });
-          return "applied";
-        },
-      })
-      .then((outcome) => {
-        setBlocked(noDescriptor);
-        if (!isHeld(outcome)) return;
-        decideGalleryValue(languageListModule, next, { provenance: "asked" }, "open_languages", buildGalleryHostDeps());
-      });
+    const decide = (): void => {
+      decideGalleryValue(languageListModule, next, { provenance: "asked" }, "open_languages", buildGalleryHostDeps());
+    };
+    // Copy: the decision, then identity, at once (same order and tick as the click). Update: the
+    // decision once the file holds the list; identity follows the file.
+    const outcome = port.apply({
+      update: () => {
+        const change = buildDescriptorChange({ languages: next });
+        noDescriptor = change === null;
+        return change;
+      },
+      onUpdateHeld: decide,
+      copy: () => {
+        decide();
+        setIdentity({ ...(useWorkingCopyStore.getState().identity ?? {}), languages: next });
+        return "applied";
+      },
+    });
+    void afterOutcome(outcome, () => setBlocked(noDescriptor));
   };
 
   return (

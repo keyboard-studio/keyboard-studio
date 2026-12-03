@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setOpenApplyNotifier, setOpenChangeApplier } from "../openApplyNotifier.ts";
 import type { OpenApplyResult, OpenChange } from "../openApply/types.ts";
 import { createEditPort } from "./createEditPort.ts";
-import { createFakeEditPort } from "./fakeEditPort.ts";
+import { createFakeEditPort } from "../../test/fakeEditPort.ts";
 import { isHeld, outcomeOfApply } from "./outcome.ts";
-import type { Edit } from "./editPort.ts";
+import { afterOutcome, type Edit } from "./editPort.ts";
 
 const change: OpenChange = { kind: "files", files: { "a.txt": "x" }, label: "test" };
 
@@ -145,6 +145,39 @@ describe("createEditPort", () => {
     expect(port.applyNow(edit(() => "failed"), notHeld)).toBe("failed");
     expect(held).toHaveBeenCalledOnce();
     expect(notHeld).not.toHaveBeenCalled();
+  });
+});
+
+describe("failure shape and timing", () => {
+  it("copy answers synchronously, and afterOutcome follows it in the same tick", () => {
+    const port = createEditPort({ applyOnOpen: vi.fn(), isUpdate: () => false });
+    const answer = port.apply(edit());
+    expect(answer).toBe("applied");
+    const follow = vi.fn();
+    afterOutcome(answer, follow);
+    expect(follow).toHaveBeenCalledWith("applied");
+  });
+
+  it("update answers with a promise that afterOutcome follows", async () => {
+    const port = createEditPort({ applyOnOpen: async () => ({ status: "unchanged" }), isUpdate: () => true });
+    const follow = vi.fn((o: string) => o);
+    expect(await afterOutcome(port.apply(edit()), follow)).toBe("unchanged");
+  });
+
+  it("a throwing realization is a failed outcome on every adapter and transport, never an exception", async () => {
+    const boom = (): never => {
+      throw new Error("boom");
+    };
+    const bad: Edit = { update: boom, copy: boom };
+    const onHeld = vi.fn();
+    const copy = createEditPort({ applyOnOpen: vi.fn(), isUpdate: () => false });
+    const update = createEditPort({ applyOnOpen: vi.fn(), isUpdate: () => true });
+    expect(copy.apply(bad)).toBe("failed");
+    expect(copy.applyNow(bad, onHeld)).toBe("failed");
+    expect(await update.apply(bad)).toBe("failed");
+    expect(update.applyNow(bad, onHeld)).toBe("failed");
+    expect(await createEditPort({ applyOnOpen: () => Promise.reject(new Error("host")), isUpdate: () => true }).apply(edit())).toBe("failed");
+    expect(onHeld).not.toHaveBeenCalled();
   });
 });
 

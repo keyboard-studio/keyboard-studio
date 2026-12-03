@@ -2,9 +2,9 @@
 // write and answers with scripted outcomes, so a rule can be tested without
 // rendering a component, mounting an apply host or touching a store.
 
-import type { OpenChange } from "../openApply/types.ts";
-import type { Edit, EditPort } from "./editPort.ts";
-import { isHeld, type EditOutcome } from "./outcome.ts";
+import type { OpenChange } from "../lib/openApply/types.ts";
+import type { Edit, EditPort } from "../lib/editPort/editPort.ts";
+import { isHeld, type EditOutcome } from "../lib/editPort/outcome.ts";
 
 export interface FakeEditPort extends EditPort {
   /** Every edit run so far, in order. `change` is what the update realization built (null in copy mode). */
@@ -51,7 +51,7 @@ export function createFakeEditPort(opts: { mode: "copy" | "update"; script?: Edi
   return {
     calls,
     changes,
-    apply: (edit) => Promise.resolve(run(edit)),
+    apply: (edit) => (opts.mode === "copy" ? run(edit) : Promise.resolve(run(edit))),
     applyNow: run,
     settlePending(outcome) {
       const held = pending.shift();

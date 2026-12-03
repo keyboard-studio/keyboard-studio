@@ -95,27 +95,27 @@ export function CssEditor({ onComplete, onBack }: EditorStepProps) {
     : (toDisplay(committedCss ?? startCssText) ?? previewCssText ?? (stage.kind === "error" ? "" : null));
 
   // On Open: write the text into the files; the editor then reseeds from the file.
-  // Resolves false when the files did not take the text, so the pane keeps it as unapplied.
-  const handleApply = (css: string): Promise<boolean> => {
+  // Update resolves false when the files did not take the text, so the pane keeps it as unapplied.
+  const handleApply = (css: string): void | Promise<boolean> => {
     setNoStoreLine(false);
-    return port
-      .apply({
-        update: () => {
-          const built = buildStylesheetChange(css);
-          if (built === null) return null;
-          // A warning means the store line was not written: a stylesheet nothing names is not written either.
-          if (built.warnings.length > 0) {
-            setNoStoreLine(true);
-            return null;
-          }
-          return built.change;
-        },
-        copy: () => {
-          setApplied(css);
-          return "applied";
-        },
-      })
-      .then(isHeld);
+    const answer = port.apply({
+      update: () => {
+        const built = buildStylesheetChange(css);
+        if (built === null) return null;
+        // A warning means the store line was not written: a stylesheet nothing names is not written either.
+        if (built.warnings.length > 0) {
+          setNoStoreLine(true);
+          return null;
+        }
+        return built.change;
+      },
+      copy: () => {
+        setApplied(css);
+        return "applied";
+      },
+    });
+    // Copy answers at once: the pane takes it as applied without waiting a tick.
+    if (answer instanceof Promise) return answer.then(isHeld);
   };
 
   // Back to what the step opened on: the preview and the editor both drop this visit's edits.

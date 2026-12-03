@@ -31,6 +31,7 @@ import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import { isLiveOpen } from "../../lib/openMode.ts";
 import { useEditPort } from "../../hooks/useEditPort.ts";
 import { isHeld } from "../../lib/editPort/outcome.ts";
+import { afterOutcome } from "../../lib/editPort/editPort.ts";
 import { buildDescriptorChange } from "../../lib/openApply/descriptor.ts";
 import { Button } from "../../ui/Button.tsx";
 import { TextField } from "../../ui/TextField.tsx";
@@ -276,24 +277,27 @@ export function LanguageListRenderer({ value, onChange }: DecisionRendererProps<
 
   const commit = (next: LanguageListValue): Promise<boolean> => {
     let noDescriptor = false;
-    return port
-      .apply({
-        update: () => {
-          const change = buildDescriptorChange({ languages: next });
-          noDescriptor = change === null;
-          return change;
-        },
-        copy: () => {
-          setIdentity({ ...(useWorkingCopyStore.getState().identity ?? {}), languages: next });
-          return "applied";
-        },
-      })
-      .then((outcome) => {
-        setBlocked(noDescriptor);
-        if (!isHeld(outcome)) return false;
+    // Copy: the value, then identity, at once (same order and tick as the click). Update: the
+    // value once the file holds the list; identity follows the file.
+    const outcome = port.apply({
+      update: () => {
+        const change = buildDescriptorChange({ languages: next });
+        noDescriptor = change === null;
+        return change;
+      },
+      onUpdateHeld: () => onChange(next),
+      copy: () => {
         onChange(next);
-        return true;
-      });
+        setIdentity({ ...(useWorkingCopyStore.getState().identity ?? {}), languages: next });
+        return "applied";
+      },
+    });
+    return Promise.resolve(
+      afterOutcome(outcome, (o) => {
+        setBlocked(noDescriptor);
+        return isHeld(o);
+      }),
+    );
   };
 
   function openBrowse(): void {

@@ -8,7 +8,7 @@ import { createCopyAdapter } from "./copyAdapter.ts";
 import { createUpdateAdapter } from "./updateAdapter.ts";
 
 /** The studio's one "is this a keyboard open for update" read, at call time. */
-export function isUpdateNow(): boolean {
+function isUpdateNow(): boolean {
   return isLiveOpen(useWorkingCopyStore.getState());
 }
 
