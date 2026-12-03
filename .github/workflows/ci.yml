@@ -1196,6 +1196,17 @@ jobs:
           if (rows.length) console.log(["", "| status | test | first line of each error |", "|---|---|---|", ...rows].join("\n"));
           EOF
 
+      # The received walk archive, written by golden-walk.spec.ts when the verify
+      # differs, so a baseline can be re-captured from CI rather than a local run.
+      - name: Upload received golden-walk output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-walk-received
+          path: packages/studio/test-results/**/received-baseline.zip
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
