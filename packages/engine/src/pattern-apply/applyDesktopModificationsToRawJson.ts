@@ -96,10 +96,13 @@ import {
   type RemovalProductionContext,
 } from "./touch-mechanism-shared.js";
 import {
+  documentTagsProvenance,
   isRawPlatform,
+  newRawSubKey,
   parseTouchLayoutDocument,
   serializeTouchLayoutDocument,
   setRawSp,
+  tagPhysicalSuggested,
   type RawKey,
   type RawLayer,
   type RawPlatform,
@@ -107,12 +110,19 @@ import {
   type RawSubKey,
   type RawTouchLayout,
 } from "../touch-layout/touchLayoutDocument.js";
-import type { DesktopModifications } from "./applyDesktopModifications.js";
 import { DEFAULT_TOUCH_LAYER, touchLayerForChar } from "./touchLayer.js";
 
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
+
+/** The desktop work a touch seed replays (spec 035 R3). */
+export interface DesktopModifications {
+  /** Phase D carve removals — characters no key may produce after replay. */
+  removals: readonly string[];
+  /** Phase C individual letter placements. */
+  placements: readonly { char: string; baseKey: string }[];
+}
 
 export interface ApplyDesktopModificationsToRawJsonResult {
   /** Updated .keyman-touch-layout JSON string, ready to inject into VFS. */
@@ -169,6 +179,7 @@ function removeAcrossRawLayout(
   removalSet: ReadonlySet<string>,
   resolverCtx?: PlacementResolverContext,
 ): void {
+  const tagged = documentTagsProvenance(layout);
   // T_/U_ ids carved as identities — every occurrence goes, not only the
   // ones whose layer state has a producing rule (see carvedTouchIdentityIds).
   const identityIds =
@@ -198,6 +209,7 @@ function removeAcrossRawLayout(
         for (const key of row.key) {
           stripRemovedFromRawKey(
             key,
+            tagged,
             (c) =>
               (typeof c.id === "string" && identityIds.has(c.id)) ||
               keyMatchesRemovalSetWithProduction(c, removalSet, productionCtx),
@@ -239,13 +251,18 @@ function* rawLayoutOccurrences(
 /** Mutate `key` in place, dropping carved gesture entries / primary production. */
 function stripRemovedFromRawKey(
   key: RawKey,
+  tagged: boolean,
   isRemoved: (candidate: RawKey | RawSubKey) => boolean,
 ): void {
+  // The codec never writes an empty `sk`/`multitap`; a layout it emitted loses the
+  // array when the carve empties it. A shipped layout keeps the (now empty) array.
   if (Array.isArray(key.sk)) {
     key.sk = key.sk.filter((s) => !isRemoved(s));
+    if (tagged && key.sk.length === 0) delete key.sk;
   }
   if (Array.isArray(key.multitap)) {
     key.multitap = key.multitap.filter((m) => !isRemoved(m));
+    if (tagged && key.multitap.length === 0) delete key.multitap;
   }
   if (key.flick && typeof key.flick === "object") {
     for (const direction of Object.keys(key.flick)) {
@@ -318,6 +335,9 @@ function applyPlacementsToRawLayout(
     return;
   }
   const phonePlatform: RawPlatform = phone;
+  // A document emitted by the codec tags provenance; placements then mark what they
+  // add as suggestions, as the IR replay did. Shipped layouts carry no tags and get none.
+  const tagged = documentTagsProvenance(layout);
 
   const layerStates = new Map<string, LayerWorkState>();
 
@@ -390,7 +410,8 @@ function applyPlacementsToRawLayout(
   function landAsLongpress(host: RawKey, char: string): void {
     if (!Array.isArray(host.sk)) host.sk = [];
     if (host.sk.some((s) => isTouchSubKeyDuplicate(s, char))) return;
-    host.sk.push({ id: charToUnicodeKeyId(char), text: char });
+    host.sk.push(newRawSubKey(charToUnicodeKeyId(char), char, tagged));
+    if (tagged && "p" in host) tagPhysicalSuggested(host);
   }
 
   /**
@@ -497,6 +518,7 @@ function applyPlacementsToRawLayout(
     // Host already produces another char — add as a longpress alternate.
     if (!Array.isArray(key.sk)) key.sk = [];
     if (key.sk.some((s) => isTouchSubKeyDuplicate(s, char))) continue;
-    key.sk.push({ id: charToUnicodeKeyId(char), text: char });
+    key.sk.push(newRawSubKey(charToUnicodeKeyId(char), char, tagged));
+    if (tagged && "p" in key) tagPhysicalSuggested(key);
   }
 }

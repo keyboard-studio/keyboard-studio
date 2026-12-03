@@ -109,9 +109,9 @@ describe("a character placement on Open", () => {
     expect(applied).toBe(1);
     const after = touchText();
     expect(count(after, "ɛ")).toBe(1);
-    // The key's own line, and the platform's default hint the placement sets (its closing line).
+    // The key's own line only: the placement no longer sets the platform's default hint.
     const lost = missingLines(before, after);
-    expect(lost).toHaveLength(2);
+    expect(lost).toHaveLength(1);
     expect(lost[0]).toBe('{"id":"K_B","text":"b"},\r\n');
     expect(lost.join("")).not.toMatch(/K_A|K_C/);
     expect(records()).toHaveLength(1);

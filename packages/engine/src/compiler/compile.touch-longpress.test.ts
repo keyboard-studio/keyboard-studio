@@ -1,6 +1,6 @@
 /**
  * Regression test: compile a touch layout that contains longpress sub-keys
- * using the correct U_<HEX> key-id form produced by applyTouchAssignments
+ * using the correct U_<HEX> key-id form produced by applyTouchAssignmentsToRawJson
  * and scaffoldTouchLayout after the Phase E bug fix.
  *
  * The failure mode being guarded: sub-keys with K_*-prefixed ids (e.g.
@@ -10,7 +10,7 @@
  * U_<UPPERHEX> id form so kmc-kmn derives the output from the id itself.
  *
  * Pattern audit: the same `${vkey}_sk_${hex}` generation existed in both
- * applyTouchAssignments.ts AND scaffoldTouchLayout.ts (two sites). Both are
+ * applyTouchAssignmentsToRawJson.ts AND scaffoldTouchLayout.ts (two sites). Both are
  * covered by the id-shape assertion at the bottom of this file.
  */
 
@@ -21,7 +21,7 @@ import { dirname, resolve } from "node:path";
 import { createVirtualFS } from "@keyboard-studio/contracts";
 import { compile } from "./index.js";
 import { buildMinimalPhoneTouchLayout } from "../scaffolder/scaffoldTouchLayout.js";
-import { applyTouchAssignments } from "../pattern-apply/applyTouchAssignments.js";
+import { applyTouchAssignmentsToRawJson } from "../pattern-apply/applyTouchAssignmentsToRawJson.js";
 import { emitTouchLayout } from "../codec/index.js";
 import type { TouchAssignment } from "@keyboard-studio/contracts";
 
@@ -49,8 +49,7 @@ function buildLongpressLayout(): string {
     ],
   };
 
-  const { layout } = applyTouchAssignments(base, [assignment]);
-  return emitTouchLayout(layout);
+  return applyTouchAssignmentsToRawJson(emitTouchLayout(base), [assignment]).json;
 }
 
 /** Extract all sk/multitap/flick sub-key ids from an emitted touch layout JSON. */
@@ -128,7 +127,7 @@ describe("compile() — touch layout with longpress sub-keys (Phase E regression
     expect(blocking).toEqual([]);
   }, 30_000);
 
-  it("applyTouchAssignments emits sk ids matching U_<HEX> (not K_*-prefixed)", () => {
+  it("applyTouchAssignmentsToRawJson emits sk ids matching U_<HEX> (not K_*-prefixed)", () => {
     // This is the specific shape check: every sk/multitap/flick sub-key id
     // must start with U_ (or K_ for actual vkeys, or T_ for custom) — but
     // a compound id like "K_A_sk_e4" is invalid and must not appear.
