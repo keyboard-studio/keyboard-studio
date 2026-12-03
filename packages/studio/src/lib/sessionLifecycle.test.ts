@@ -225,6 +225,20 @@ describe("an orphaned lifecycle", () => {
 
 const envelopeOf = (key: string): DurableDraft => JSON.parse(localStorage.getItem(draftKey(key)) ?? "null") as DurableDraft;
 
+describe("restoreActiveDraftAtBoot", () => {
+  it("returns false and touches nothing when no project is active", () => {
+    expect(resolveActiveProjectKey()).toBeNull();
+    expect(restoreActiveDraftAtBoot()).toBe(false);
+    expect(useWorkingCopyStore.getState().startKeyboard).toBeNull();
+  });
+
+  it("returns false when the active key names a draft that is gone", () => {
+    setActiveProjectKey("kbd_missing");
+    expect(restoreActiveDraftAtBoot()).toBe(false);
+    expect(useWorkingCopyStore.getState().startKeyboard).toBeNull();
+  });
+});
+
 describe("restoring a renamed project leaves one 'My keyboards' row", () => {
   it("a bare reload: loadDraft of the active key, then bootRestore", () => {
     seedRenamedProjectDraft("kbd_reload_start", "kbd_reload_custom");

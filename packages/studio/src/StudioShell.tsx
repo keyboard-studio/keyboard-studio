@@ -452,13 +452,8 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   const [cloudResume, setCloudResume] = useState<DraftMeta | null>(null);
   const cloudRestoreCheckedRef = useRef(false);
 
-  // Note: there is no separate autosave/cloud-sync effect gated on
-  // `cloudResume` here — `installDraftAutosave` (local) and `startCloudSync`
-  // (below, US3a) are the ONE write path for this engine and already run
-  // unconditionally on mount, independent of whether a cloud-restore offer is
-  // pending; adding a second gated subscription to the SAME engine here would
-  // reintroduce exactly the "two debounce timers over the same state" shape
-  // this consolidation removes.
+  // No autosave/cloud-sync effect is gated on `cloudResume`: the lifecycle's
+  // autosave and startCloudSync run unconditionally, one write path each.
 
   // Cloud-restore check (signed-in only). On the first render where a GitHub
   // token is present, look for a server-backed draft. Offer it only when the
@@ -588,12 +583,6 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
     ir: KeyboardIR | null;
     removalCapabilities: Map<string, RemovalCapability>;
   } | null>(null);
-
-  // ---------------------------------------------------------------------------
-  // T023 (spec 034 US3): teardown fn for the durable-draft autosave, installed
-  // once the working copy is instantiated (see onInstantiate below) and torn
-  // down on unmount / start-over / a fresh re-instantiation for a new project.
-  // ---------------------------------------------------------------------------
 
   // Boot restore: install the durable-draft autosave under the restored
   // project's key, or the pending slot before a base is committed (so L1/L2
@@ -1120,15 +1109,11 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
   // for completeness; nothing persistent renders at the top of this pane.
 
   // ---------------------------------------------------------------------------
-  // Start over — reset session store first (clears all traversal slots + history),
-  // then reset the working-copy store and local component state.
-  // Ordering: session.reset() before lifecycle.claimInstantiation.current = null so
-  // the guard is clear before any re-instantiation can fire (research D-R5).
+  // Start over: the lifecycle tears the autosave down, resets every project
+  // store and the draft, clears the committed-base guard, then calls the
+  // onStartOver hook given to useSessionLifecycle and re-arms the pending slot.
   // ---------------------------------------------------------------------------
   function handleStartOver() {
-    // The durable draft is discarded BEFORE the stores reset so the NEXT boot
-    // does not re-rehydrate the just-abandoned session. Teardown first: the
-    // autosave only unsubscribes, so it cannot rewrite the draft being dropped.
     lifecycle.startOver({ accessToken: currentAccessToken() });
     // resetSession() also clears charactersSubStage back to "prefill" and
     // startConfirmed back to false (the session store's INITIAL_STATE).
