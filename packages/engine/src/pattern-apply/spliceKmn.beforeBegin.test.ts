@@ -44,6 +44,33 @@ describe("spliceKmn before-begin anchor", () => {
     });
   });
 
+  it("group-body-end keeps CRLF, and works on a last group with no trailing newline", () => {
+    const crlf = "begin Unicode > use(a)\r\ngroup(a) using keys\r\n+ [K_A] > 'a'\r\n\r\ngroup(b) using keys\r\n+ [K_B] > 'b'\r\n";
+    const ir = parse(crlf, "k").ir;
+    const mid = spliceKmn(crlf, ir, [
+      { kind: "insert", anchor: { after: "group-body-end", groupNodeId: ir.groups[0]!.nodeId }, text: "match > use(b)" },
+    ]);
+    expect(mid).toEqual({
+      ok: true,
+      text: "begin Unicode > use(a)\r\ngroup(a) using keys\r\n+ [K_A] > 'a'\r\n\r\nmatch > use(b)\r\ngroup(b) using keys\r\n+ [K_B] > 'b'\r\n",
+    });
+    const noNl = "begin Unicode > use(a)\ngroup(a) using keys\n+ [K_A] > 'a'";
+    const irNoNl = parse(noNl, "k").ir;
+    const last = spliceKmn(noNl, irNoNl, [
+      { kind: "insert", anchor: { after: "group-body-end", groupNodeId: irNoNl.groups[0]!.nodeId }, text: "match > use(a)" },
+    ]);
+    expect(last).toEqual({ ok: true, text: "begin Unicode > use(a)\ngroup(a) using keys\n+ [K_A] > 'a'\nmatch > use(a)\n" });
+  });
+
+  it("lineSplitLayout is off unless asked for", () => {
+    const kmn = "begin Unicode > use(a)\ngroup(a) using keys\n+ [K_A] > 'a'\n\n";
+    const ir = parse(kmn, "k").ir;
+    const grp: Parameters<typeof spliceKmn>[2] = [{ kind: "insert-group", groupNodeId: "g", text: "group(b) using keys" }];
+    const plain = spliceKmn(kmn, ir, grp);
+    const inherited = spliceKmn(kmn, ir, grp, { lineSplitLayout: true });
+    expect(plain.ok && inherited.ok && inherited.text.length - plain.text.length).toBe(1);
+  });
+
   it("falls back to above the first group when the text has no begin line", () => {
     const kmn = "store(&NAME) 'x'\ngroup(main) using keys\n+ [K_A] > 'a'\n";
     const r = spliceKmn(kmn, parse(kmn, "k").ir, [{ kind: "insert", anchor: before, text: "store(s) 'ab'" }]);

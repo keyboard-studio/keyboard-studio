@@ -470,12 +470,60 @@ function refineReplacement(info: NodeInfo, orig: string, next: string): string {
 }
 
 /** Apply edits to the starting text. ok:false names the first ineligible edit. */
+export interface SpliceOptions {
+  /**
+   * Reproduce the layout the retired line-split assignment injector gave
+   * (kept so those projections stay byte-identical; removing it is a
+   * deliberate change that only touches the golden fixtures):
+   *  - a group appended to a file that ends with a newline and already has a
+   *    trailing blank line sits one blank line further away;
+   *  - a match directive added to the file's last group follows the file's
+   *    final-newline blank line, and a group appended after it comes straight
+   *    after the directive.
+   */
+  lineSplitLayout?: boolean;
+}
+
+/** The inherited layout above, as a rewrite of the edit list. */
+function applyLineSplitLayout(startText: string, startIr: KeyboardIR, edits: readonly KmnEdit[]): KmnEdit[] {
+  const tail = startText.split("\n");
+  let blank = 0;
+  while (blank < tail.length && tail[tail.length - 1 - blank]!.trim() === "") blank++;
+  const endsWithNewline = startText.endsWith("\n");
+  const extra = blank - (endsWithNewline ? 1 : 0) > 0 && endsWithNewline;
+  const lastGroup = [...startIr.groups]
+    .filter((g) => g.sourceLine !== undefined)
+    .sort((x, y) => (y.sourceLine ?? 0) - (x.sourceLine ?? 0))[0];
+  const isFileEndTail = (e: KmnEdit): e is Extract<KmnEdit, { kind: "insert" }> =>
+    e.kind === "insert" &&
+    "after" in e.anchor &&
+    e.anchor.after === "group-body-end" &&
+    lastGroup !== undefined &&
+    e.anchor.groupNodeId === lastGroup.nodeId;
+  const hasNewGroup = edits.some((e) => e.kind === "insert-group");
+  let folded = "";
+  const rest: KmnEdit[] = [];
+  for (const e of edits) {
+    if (isFileEndTail(e) && hasNewGroup) folded += e.text.endsWith("\n") ? e.text : `${e.text}\n`;
+    else if (isFileEndTail(e) && endsWithNewline) rest.push({ ...e, text: `\n${e.text}` });
+    else rest.push(e);
+  }
+  let first = true;
+  return rest.map((e) => {
+    if (e.kind !== "insert-group" || !first) return e;
+    first = false;
+    return { ...e, text: (extra ? "\n" : "") + folded + e.text };
+  });
+}
+
 export function spliceKmn(
   startText: string,
   startIr: KeyboardIR,
   edits: readonly KmnEdit[],
+  options: SpliceOptions = {},
 ): SpliceKmnResult {
   if (edits.length === 0) return { ok: true, text: startText };
+  if (options.lineSplitLayout === true) edits = applyLineSplitLayout(startText, startIr, edits);
 
   const nodes = indexNodes(startIr);
   const logical = new Map<number, LogicalLine>(joinContinuations(startText).map((l) => [l.line, l]));

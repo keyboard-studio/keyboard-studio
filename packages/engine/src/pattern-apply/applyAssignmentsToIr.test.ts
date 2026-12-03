@@ -140,6 +140,28 @@ describe("applyAssignmentsToIr", () => {
     expect(out.ok && out.text.includes("+ [K_B] > 'b'")).toBe(true);
   });
 
+  it("two fragments defining the same store: the later one replaces the earlier, one store, one insert", () => {
+    const one = inline("one", "store(shared) 'ab'\ngroup(main) using keys\n+ [K_B] > 'b'\n");
+    const two = inline("two", "store(shared) 'xyz'\ngroup(main) using keys\n+ [K_C] > 'c'\n");
+    const startIr = parse(BASE, "k").ir;
+    const { ir, edits } = applyAssignmentsToIr(startIr, [assignment("one", {}), assignment("two", {})], resolverOf(one, two));
+    const shared = ir.stores.filter((s) => s.name === "shared");
+    expect(shared).toHaveLength(1);
+    expect(shared[0]!.items).toHaveLength(3);
+    const inserts = edits.filter((e) => e.kind === "insert" && "before" in e.anchor);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]!.kind === "insert" && inserts[0]!.text).toBe("store(shared) 'xyz'");
+  });
+
+  it("a fragment store identical to a store the keyboard already has adds nothing", () => {
+    const text = BASE.replace("begin", "store(shared) 'ab'\nbegin");
+    const startIr = parse(text, "k").ir;
+    const frag = inline("dup", "store(shared) 'ab'\ngroup(main) using keys\n+ [K_B] > 'b'\n");
+    const { ir, edits } = applyAssignmentsToIr(startIr, [assignment("dup", {})], resolverOf(frag));
+    expect(ir.stores.filter((s) => s.name === "shared")).toHaveLength(1);
+    expect(edits.some((e) => e.kind === "replace" || (e.kind === "insert" && "before" in e.anchor))).toBe(false);
+  });
+
   it("keeps a CRLF file CRLF throughout, new lines included", () => {
     const crlf = BASE.replace(/\n/g, "\r\n");
     const startIr = parse(crlf, "k").ir;

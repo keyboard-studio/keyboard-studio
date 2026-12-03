@@ -462,40 +462,5 @@ export function projectAssignedKmn(
   startIr: KeyboardIR,
   edits: readonly KmnEdit[],
 ): SpliceKmnResult {
-  // INHERITED from the line-split text injector: an appended group came out
-  // one blank line further from a file that ends with a newline. Kept so the
-  // projected bytes are unchanged; dropping it is a deliberate later change.
-  const tail = startText.split("\n");
-  let blank = 0;
-  while (blank < tail.length && tail[tail.length - 1 - blank]!.trim() === "") blank++;
-  const endsWithNewline = startText.endsWith("\n");
-  const realBlank = blank - (endsWithNewline ? 1 : 0);
-  const extra = realBlank > 0 && endsWithNewline ? 1 : 0;
-  // INHERITED too: a match directive added to the file's last group followed
-  // the file's final-newline blank line, and a group appended after it came
-  // straight after the directive, with no blank line between.
-  const lastGroup = [...startIr.groups]
-    .filter((g) => g.sourceLine !== undefined)
-    .sort((x, y) => (y.sourceLine ?? 0) - (x.sourceLine ?? 0))[0];
-  const isFileEndTail = (e: KmnEdit): e is Extract<KmnEdit, { kind: "insert" }> =>
-    e.kind === "insert" &&
-    "after" in e.anchor &&
-    e.anchor.after === "group-body-end" &&
-    lastGroup !== undefined &&
-    e.anchor.groupNodeId === lastGroup.nodeId;
-  const hasNewGroup = edits.some((e) => e.kind === "insert-group");
-  let folded = "";
-  const rest: KmnEdit[] = [];
-  for (const e of edits) {
-    if (isFileEndTail(e) && hasNewGroup) folded += e.text.endsWith("\n") ? e.text : `${e.text}\n`;
-    else if (isFileEndTail(e) && endsWithNewline) rest.push({ ...e, text: `\n${e.text}` });
-    else rest.push(e);
-  }
-  let first = true;
-  const shaped = rest.map((e) => {
-    if (e.kind !== "insert-group" || !first) return e;
-    first = false;
-    return { ...e, text: (extra > 0 ? "\n" : "") + folded + e.text };
-  });
-  return spliceKmn(startText, startIr, shaped);
+  return spliceKmn(startText, startIr, edits, { lineSplitLayout: true });
 }
