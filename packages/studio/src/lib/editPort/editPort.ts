@@ -1,0 +1,47 @@
+// editPort -- one write port for the copy-vs-update fork.
+//
+// An editor or store says "apply this edit" and hands over BOTH realizations of
+// it. The port picks one: the copy adapter records the edit in the working copy
+// (`edit.copy`), the update adapter writes it into the files through the apply
+// host, with undo (`edit.update`). Callers no longer ask `isLiveOpen` /
+// `openTouch` themselves; the one predicate lives in `createEditPort`'s
+// `isUpdate`, read at call time.
+//
+// Two transports, one vocabulary (see outcome.ts). They differ in how consent is
+// reached, and that is why both stay inside the update adapter:
+//   `apply`     the editors' async host (`useApplyOnOpen`): it owns the busy guard,
+//               awaits the consent dialog and shows the notices.
+//   `applyNow`  the synchronous seam plus hand-over: the caller learns at once
+//               whether it was written, and a change that needs consent is handed
+//               to the host (`pending`) and its `onHeld` runs after the agreement.
+//
+// The port never writes a file itself: the update adapter's only writers are the
+// apply seam and the apply host, and the copy adapter's only writer is the
+// caller's own `copy` realization.
+
+import type { OpenApplyResult, OpenChange } from "../openApply/types.ts";
+import type { EditOutcome } from "./outcome.ts";
+
+export interface Edit {
+  /**
+   * Update realization: the change to write, built when the port runs it. Null
+   * means there is nothing to write (the outcome is "failed"; the caller, which
+   * built the null, says why).
+   */
+  update: () => OpenChange | null;
+  /** Copy realization: record the edit in the working copy (or the draft held for it). */
+  copy: () => EditOutcome;
+}
+
+export type ApplyOnOpenFn = (change: OpenChange) => Promise<OpenApplyResult>;
+
+export interface EditPort {
+  /** The async transport (apply host: busy guard, consent dialog, notices). */
+  apply(edit: Edit): Promise<EditOutcome>;
+  /**
+   * The synchronous transport. `onHeld` runs once the edit holds: at once, or
+   * after the author agreed when the outcome is "pending". It never runs for
+   * "failed".
+   */
+  applyNow(edit: Edit, onHeld?: () => void): EditOutcome;
+}
