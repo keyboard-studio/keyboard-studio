@@ -1,0 +1,148 @@
+store(&VERSION) '10.0'
+store(&NAME) 'Khmer Advanced'
+store(&COPYRIGHT) '© SIL Global'
+store(&MESSAGE) 'All Khmer rarely used symbols in one place'
+store(&TARGETS) 'any'
+store(&LAYOUTFILE) 'khmer_advanced.keyman-touch-layout'
+store(&KEYBOARDVERSION) '1.1.1'
+store(&BITMAP) 'khmer_advanced.ico'
+store(&VISUALKEYBOARD) 'khmer_advanced.kvks'
+store(&DISPLAYMAP) '../../../shared/fonts/kbd/kbdkhmr/KbdKhmr.json'
+
+group(main) using keys
+c ---- S-02 Single deadkey stores -----------------------------------------------
+c Both stores MUST have the same element count; the scaffolder enforces this at
+c Layer A slot-fill validation (spec §10 Check #1).
+
+
+c ---- Trigger key arms the deadkey -------------------------------------------
+c Pressing K_QUOTE alone commits nothing; it arms a deadkey state.
++ [K_QUOTE] > deadkey(accent)
+
+
++ [K_SLASH] > nul
++ [K_BKSLASH] > nul
++ [K_EQUAL] > nul
++ [K_BKQUOTE] > nul
++ [SHIFT K_SLASH] > nul
++ [SHIFT K_PERIOD] > nul
++ [SHIFT K_COMMA] > nul
++ [SHIFT K_M] > nul
++ [SHIFT K_N] > nul
++ [SHIFT K_V] > nul
++ [SHIFT K_C] > nul
++ [SHIFT K_X] > nul
++ [SHIFT K_Z] > nul
++ [SHIFT K_QUOTE] > nul
++ [SHIFT K_COLON] > nul
++ [SHIFT K_L] > nul
++ [SHIFT K_J] > nul
++ [SHIFT K_H] > nul
++ [SHIFT K_G] > nul
++ [SHIFT K_F] > nul
++ [SHIFT K_D] > nul
++ [SHIFT K_S] > nul
++ [SHIFT K_A] > nul
++ [SHIFT K_BKSLASH] > nul
++ [SHIFT K_RBRKT] > nul
++ [SHIFT K_LBRKT] > nul
++ [SHIFT K_P] > nul
++ [SHIFT K_O] > nul
++ [SHIFT K_I] > nul
++ [SHIFT K_U] > nul
++ [SHIFT K_Y] > nul
++ [SHIFT K_R] > nul
++ [SHIFT K_E] > nul
++ [SHIFT K_EQUAL] > nul
++ [SHIFT K_HYPHEN] > nul
++ [SHIFT K_BKQUOTE] > nul
++ [K_HYPHEN] > '៓'
++ [SHIFT K_W] > '៝'
++ [SHIFT K_Q] > 'ៜ'
++ [SHIFT K_T] > 'ឨ'
++ [SHIFT K_K] > 'ឝ'
++ [SHIFT K_B] > 'ឞ'
++ [SHIFT K_0] > '០'
++ [SHIFT K_9] > '៩'
++ [SHIFT K_8] > '៨'
++ [SHIFT K_7] > '៧'
++ [SHIFT K_6] > '៦'
++ [SHIFT K_5] > '៥'
++ [SHIFT K_4] > '៤'
++ [SHIFT K_3] > '៣'
++ [SHIFT K_2] > '២'
++ [SHIFT K_1] > '១'
++ [K_PERIOD] > '᧿'
++ [K_COMMA] > '᧾'
++ [K_M] > '᧽'
++ [K_N] > '᧼'
++ [K_B] > '᧻'
++ [K_V] > '᧺'
++ [K_C] > '᧹'
++ [K_X] > '᧸'
++ [K_Z] > '᧷'
++ [K_QUOTE] > '᧶'
++ [K_COLON] > '᧵'
++ [K_L] > '᧴'
++ [K_K] > '᧳'
++ [K_J] > '᧲'
++ [K_H] > '᧱'
++ [K_G] > '᧰'
++ [K_F] > '᧯'
++ [K_D] > '᧮'
++ [K_S] > '᧭'
++ [K_A] > '᧬'
++ [K_RBRKT] > '᧫'
++ [K_LBRKT] > '᧪'
++ [K_P] > '᧩'
++ [K_O] > '᧨'
++ [K_I] > '᧧'
++ [K_U] > '᧦'
++ [K_Y] > '᧥'
++ [K_T] > '᧤'
++ [K_R] > '᧣'
++ [K_E] > '᧢'
++ [K_W] > '᧡'
++ [K_Q] > '᧠'
++ [K_0] > '៰'
++ [K_9] > '៹'
++ [K_8] > '៸'
++ [K_7] > '៷'
++ [K_6] > '៶'
++ [K_5] > '៵'
++ [K_4] > '៴'
++ [K_3] > '៳'
++ [K_2] > '៲'
++ [K_1] > '៱'
+
+
+store(dk_bases)  'aeiou'
+store(dk_output) 'áéíóú'
+begin Unicode > use(main)
+
+
+
+
+
+c EOF
+
+match > use(deadkeys)
+group(deadkeys) using keys
+
+c ---- Resolution: deadkey + base letter → accented form -----------------------
+c The deadkey followed by a character in dk_bases produces the precomposed output.
+c index() offset N=2: position 1 is the deadkey() context, position 2 is any(dk_bases).
+c Output is precomposed NFC (no combining sequences).
+deadkey(accent) + any(dk_bases) > index(dk_output, 2)
+
+c ---- Double-press: trigger key pressed twice --------------------------------
+c Pressing the trigger key twice produces the bare combining accent.
+c This rule must appear BEFORE the generic notany() fallback so it fires first.
+deadkey(accent) + [K_QUOTE] > '́'
+
+c ---- Fallback: unrecognized key after the trigger ----------------------------
+c notany() matches any key NOT in dk_bases. context(2) restores the unmatched key
+c after the trigger character, implementing the "restore on miss" pattern.
+c This allows the trigger character to fall through to normal output when followed
+c by any non-base letter.
+deadkey(accent) + notany(dk_bases) > '́' context(2)
