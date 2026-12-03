@@ -318,12 +318,21 @@ describe("applyDesktopModificationsToRawJson — primary-key removal produces an
     expect(placeholder["pad"]).toBe("15");
     expect(placeholder["nextlayer"]).toBe("shift");
     // `sp` is deliberately overwritten with the non-interactive spacer class —
-    // see the IR twin's version of this assertion for why. Written as a NUMBER
-    // even though the source key spelled it `"0"`: every raw writer in this
-    // package sets `sp` numerically (`applyKeyEditsToRawJson.ts`'s
-    // `writeFieldsToRawKey`/`newRawKeyFromSpec`), and the wire format's own
-    // reader coerces either spelling.
-    expect(placeholder["sp"]).toBe(10);
+    // see the IR twin's version of this assertion for why. The spelling already
+    // on the key is kept (owner ruling 2026-12-03): the source wrote `"0"`, so
+    // the blank is the string `"10"`.
+    expect(placeholder["sp"]).toBe("10");
+  });
+
+  it("keeps a numeric `sp` spelling, and writes a number where the key had none", () => {
+    const json = makePhoneOnlyJson([
+      { id: "K_A", text: "a", sp: 0 },
+      { id: "K_B", text: "b" },
+    ]);
+    const { json: out } = applyDesktopModificationsToRawJson(json, { removals: ["a", "b"], placements: [] });
+    const parsed = JSON.parse(out) as { phone: { layer: Array<{ row: Array<{ key: Array<Record<string, unknown>> }> }> } };
+    const keys = parsed.phone.layer.flatMap((l) => l.row.flatMap((r) => r.key));
+    expect(keys.filter((k) => k["id"] === BLANK_KEY_ID).map((k) => k["sp"])).toEqual([10, 10]);
   });
 
   // The raw twin's half of the retired `T_removed_<n>` mint — see the IR

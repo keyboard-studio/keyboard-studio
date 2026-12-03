@@ -98,6 +98,7 @@ import {
 import {
   parseTouchLayoutDocument,
   serializeTouchLayoutDocument,
+  setRawSp,
   type RawKey,
   type RawLayer,
   type RawPlatform,
@@ -258,14 +259,12 @@ function stripRemovedFromRawKey(
     // Never delete the key object — row geometry/widths stay stable (R9).
     // The emptied-key spelling is shared with the IR twin (BLANK_KEY_ID /
     // BLANK_KEY_SP in touch-mechanism-shared.ts), which carries the full
-    // rationale and the corpus measurement behind it. `sp` is written as a
-    // NUMBER, matching how every other raw writer in this package sets it
-    // (`applyKeyEditsToRawJson.ts`'s writeFieldsToRawKey / newRawKeyFromSpec);
-    // the wire-format reader coerces either spelling.
+    // rationale and the corpus measurement behind it. `sp` keeps the spelling
+    // already on the key (a string stays a string); a key with none gets a number.
     key.id = BLANK_KEY_ID;
     delete key.text;
     delete key.output;
-    key.sp = BLANK_KEY_SP;
+    setRawSp(key, BLANK_KEY_SP);
   }
 }
 

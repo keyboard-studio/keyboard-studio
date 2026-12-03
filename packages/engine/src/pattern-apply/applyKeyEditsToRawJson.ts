@@ -161,6 +161,7 @@ import {
   isRawPlatform,
   parseTouchLayoutDocument,
   serializeTouchLayoutDocument,
+  setRawSp,
   type RawKey,
   type RawSubKey,
   type RawTouchLayout,
@@ -315,7 +316,7 @@ function readEditableFields(target: EditableRawTarget): EditableKeyFields {
 function writeEditableFields(target: EditableRawTarget, fields: EditableKeyFields): void {
   target.id = fields.id;
   target.text = fields.text;
-  target["sp"] = fields.sp;
+  setRawSp(target as { sp?: string | number }, fields.sp);
   if (fields.output !== undefined) target.output = fields.output;
   else delete target.output;
   if (fields.nextlayer !== undefined) target.nextlayer = fields.nextlayer;
