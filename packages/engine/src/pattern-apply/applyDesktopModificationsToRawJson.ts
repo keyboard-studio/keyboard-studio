@@ -96,6 +96,7 @@ import {
   type RemovalProductionContext,
 } from "./touch-mechanism-shared.js";
 import {
+  isRawPlatform,
   parseTouchLayoutDocument,
   serializeTouchLayoutDocument,
   setRawSp,
@@ -307,14 +308,16 @@ function applyPlacementsToRawLayout(
 ): void {
   if (placements.length === 0) return;
 
-  const phone = layout["phone"];
-  if (!phone || typeof phone !== "object" || !Array.isArray((phone as RawPlatform).layer)) {
+  // `phone` wins when present; `tablet` is the fallback so a tablet-styled seed is
+  // still a valid target (the IR twin's resolveMobilePlatformIndex rule).
+  const phone = isRawPlatform(layout["phone"]) ? layout["phone"] : layout["tablet"];
+  if (!isRawPlatform(phone)) {
     warnings.push(
-      "[desktop-modifications-raw] no phone platform found in layout — all placements skipped",
+      "[desktop-modifications-raw] no phone or tablet platform found in layout — all placements skipped",
     );
     return;
   }
-  const phonePlatform = phone as RawPlatform;
+  const phonePlatform: RawPlatform = phone;
 
   const layerStates = new Map<string, LayerWorkState>();
 
