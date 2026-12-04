@@ -104,8 +104,8 @@ import { collectFromElements, contextHasDirectBackspace, isBackspaceVkeyName } f
 import { withoutOutsStores } from "@keyboard-studio/contracts";
 import { elementAtOffset, isDeadkeyOnlyOutput, ruleContextElements } from "../shared/rule-shape.js";
 import { makeSlotId } from "./slotId.js";
-import { buildProducerIndex } from "./producerIndex.js";
-import type { ProducerIndex } from "./producerIndex.js";
+import { buildProducerIndex } from "../ir-query/producerIndex.js";
+import type { ProducerIndex } from "../ir-query/producerIndex.js";
 
 // ---------------------------------------------------------------------------
 // Public contract (shared with km-frontend — do not deviate)

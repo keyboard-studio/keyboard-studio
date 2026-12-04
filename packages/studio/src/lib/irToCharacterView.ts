@@ -14,7 +14,8 @@ import type { KeyboardIR, RemovalCapability, StoreItem } from '@keyboard-studio/
 import { buildProducedSet, elementAtOffset } from '@keyboard-studio/contracts';
 import { collectCharContributors, isParallelIndexFanOut } from '@keyboard-studio/engine';
 import type { CharContributors } from '@keyboard-studio/engine';
-import { toRailNodes, invisibleCharLabel, keySequenceLabel, desktopVkeyLabel, displayChar, charProducers, charProducerCandidates, isNotAForwardTypingPath, isTouchOnlyTriggerRule, ASCII_LETTER_RE } from './irToCarveNodes.ts';
+import { toRailNodes, keySequenceLabel, charProducers, charProducerCandidates, isNotAForwardTypingPath, isTouchOnlyTriggerRule, ASCII_LETTER_RE } from './irToCarveNodes.ts';
+import { invisibleCharLabel, desktopVkeyLabel, displayChar } from './keyDisplayLabels.ts';
 import type { CharProducer } from './irToCarveNodes.ts';
 import { codepointLabel } from '../survey/codepointLabel.ts';
 

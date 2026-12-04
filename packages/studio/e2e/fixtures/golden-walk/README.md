@@ -285,3 +285,23 @@ change for different reasons (a stale unit test still looking for the
 removed dot row; the touch walk deadlocking on a pooled-`allCovered`
 Continue — see the PR body); this branch fixes those too, and the
 re-capture above is from the fixed tree.
+
+## 2025-12-03 — Golden-walk verify green on PR #2925 (#2924 layoutfile store)
+
+**Re-capture: 2025-12-03 (America/Chicago), from PR #2925
+(`km/2924-copy-layoutfile-store`) merged with main `d3f27474` at merge
+commit `a0319897`.** Taken locally (Playwright desktop, keyboards corpus
+at pinned `435f82d6`, vite dev server). Verify mode passes against it
+locally (capture immediately followed by verify on the same tree).
+
+The branch's projection step **4d** names a built touch layout in the
+Copy download (`store(&LAYOUTFILE)` when `touchLayoutJson` is set). CI
+on the pre-merge branch head (`de250c12`) failed the golden-walk lane on
+exactly five byte-compared entries — `README.md`, `build/test.js`,
+`source/help/test.php`, `source/test.keyman-touch-layout`, and
+`source/welcome/welcome.htm` — while the committed baseline still
+reflected the pre–#2934 / pre–#2924 walk. After merging current `main`
+(bringing in the 2026-11-18 #2934 baseline and survey fixes), a full
+live capture replaced the zip; every entry matches that walk except
+`HISTORY.md` (capture date; verify normalises) and
+`.studio/decision-record.json` (presence/parse only).

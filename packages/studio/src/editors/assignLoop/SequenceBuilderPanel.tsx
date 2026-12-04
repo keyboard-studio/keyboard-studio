@@ -53,7 +53,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
 import type { MechanismAssignment } from "@keyboard-studio/contracts";
 import { toUPlusNotation } from "@keyboard-studio/contracts";
-import { displayChar } from "../../lib/irToCarveNodes.ts";
+import { displayChar } from "../../lib/keyDisplayLabels.ts";
 import {
   resolveCharInput, reflectCharInput,
 } from "../../lib/charInput.ts";

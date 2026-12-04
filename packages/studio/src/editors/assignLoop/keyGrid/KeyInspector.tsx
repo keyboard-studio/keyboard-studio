@@ -118,7 +118,7 @@ import { plural } from "@lingui/core/macro";
 import { isSpacerKeyClass, type TouchLayoutIR } from "@keyboard-studio/contracts";
 import { parseTouchKeyAddress, resolveKeyAddress } from "@keyboard-studio/engine";
 import { codepointLabel } from "../../../survey/codepointLabel.ts";
-import { displayChar } from "../../../lib/irToCarveNodes.ts";
+import { displayChar } from "../../../lib/keyDisplayLabels.ts";
 import { BG_CARD, BORDER, TEXT_DIM, TEXT_MAIN, FONT } from "../../../lib/galleryTheme.ts";
 import { ERROR_RED, FONT_MONO, WARNING } from "../../../ui/theme.ts";
 import { Badge, SelectMenu } from "../../../ui/index.ts";

@@ -82,6 +82,7 @@ import {
   getCCC,
   getName,
 } from "@keyboard-studio/contracts/unicode";
+import { findStoreExact } from "../ir-query/index.js";
 
 /**
  * The store refs of `rule`'s postfix sequence-replace shape —
@@ -198,12 +199,8 @@ export function isBaseToMarkedRemap(
   markedRef: string,
 ): boolean {
   if (baseRef === markedRef) return false;
-  const baseStore: IRStore | undefined = ir.stores.find(
-    (s) => s.name === baseRef,
-  );
-  const markedStore: IRStore | undefined = ir.stores.find(
-    (s) => s.name === markedRef,
-  );
+  const baseStore: IRStore | undefined = findStoreExact(ir, baseRef);
+  const markedStore: IRStore | undefined = findStoreExact(ir, markedRef);
   if (baseStore === undefined || markedStore === undefined) return false;
   if (baseStore === markedStore) return false;
   if (

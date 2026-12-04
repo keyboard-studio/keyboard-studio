@@ -14,7 +14,7 @@
  */
 
 import type { KeyboardIR, IRStore, OutputElement } from "@keyboard-studio/contracts";
-import { buildProducedSet, makeRule } from "@keyboard-studio/contracts";
+import { buildProducedSet, collectFromElements } from "@keyboard-studio/contracts";
 
 // ---------------------------------------------------------------------------
 // Options (re-exported for backward compatibility)
@@ -67,8 +67,8 @@ export function producedGlyphs(
  * Exported for unit-testing individual output sequences.
  *
  * NOTE: This helper accumulates directly into the provided collector Set.
- * Consecutive char elements are run-merged (via buildProducedSet semantics)
- * by operating on a one-rule IR constructed in-memory.
+ * Consecutive char elements are run-merged by the contracts walk shared with
+ * buildProducedSet.
  *
  * @param output      - The output elements of a single rule.
  * @param storeMap    - Store lookup map for the IR.
@@ -81,40 +81,9 @@ export function collectFromOutput(
   collector: Set<string>,
   includeSpace: boolean,
 ): void {
-  // Synthesize a minimal IR containing just this one rule so we can delegate
-  // to buildProducedSet and get the correct run-merge behavior.
-  const syntheticIR: KeyboardIR = {
-    origin: "synthesized",
-    header: {
-      keyboardId: "_collect_helper",
-      name: "",
-      bcp47: [],
-      copyright: "",
-      version: "0",
-      targets: [],
-      storeDirectives: [],
-    },
-    stores: [...storeMap.values()],
-    groups: [
-      {
-        nodeId: "_g",
-        name: "_g",
-        usingKeys: false,
-        readonly: false,
-        rules: [
-          makeRule({ nodeId: "_r", output: output as OutputElement[] }, { usingKeys: false }),
-        ],
-      },
-    ],
-    comments: [],
-    raw: [],
-    recognizedPatterns: [],
-  };
-
-  const set = buildProducedSet(syntheticIR, { includeSpace });
-  for (const ch of set) {
-    collector.add(ch);
-  }
+  // The same run-merge + store-resolution walk buildProducedSet applies to each
+  // rule's output, applied to this one output sequence.
+  collectFromElements(output, new Map(storeMap), collector, includeSpace);
 }
 
 // Re-export the contracts type so callers can import it from this module

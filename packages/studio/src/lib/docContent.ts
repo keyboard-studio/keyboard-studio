@@ -29,7 +29,8 @@ import {
 } from "@keyboard-studio/contracts";
 import { getCategory, getName } from "@keyboard-studio/contracts/unicode";
 import { escapeDocHtml, parseTouchLayout, type GeneratedDocSlots } from "@keyboard-studio/engine";
-import { charProducerCandidates, charProducers, displayChar, ruleModifier } from "./irToCarveNodes.ts";
+import { charProducerCandidates, charProducers } from "./irToCarveNodes.ts";
+import { displayChar, ruleModifier } from "./keyDisplayLabels.ts";
 import type { CharProducerCandidates } from "./irToCarveNodes.ts";
 
 export interface DocContentInput {

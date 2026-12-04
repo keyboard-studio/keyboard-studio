@@ -129,6 +129,7 @@ function isStatementElement(el: OutputElement): boolean {
   return el.kind === "set" || el.kind === "save" || el.kind === "reset" || el.kind === "call" || el.kind === "return";
 }
 import { isS06FanOutMember } from "./s06-families.js";
+import { findStoreExact } from "../ir-query/index.js";
 
 /** Resolve the RemovalCapability for an owning pattern by strategyId. */
 function capabilityForStrategy(strategyId: string | undefined): RemovalCapability {
@@ -248,7 +249,7 @@ export function classifyRemovalCapabilities(source: KeyboardIR): Map<string, Rem
         // fanShape already guarantees a single index() output; this re-check is a
         // type narrow for outEl, not a fresh condition.
         if (outEl !== undefined && outEl.kind === "index") {
-          const outStore = ir.stores.find((s) => s.name === outEl.storeRef);
+          const outStore = findStoreExact(ir, outEl.storeRef);
           if (outStore !== undefined) {
             result.set(outStore.nodeId, "removable:slot-fill");
           }

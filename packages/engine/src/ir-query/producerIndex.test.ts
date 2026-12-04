@@ -15,7 +15,7 @@
 
 import { describe, it, expect } from "vitest";
 import { buildProducerIndex } from "./producerIndex.js";
-import { collectCharContributors } from "./collectCharContributors.js";
+import { collectCharContributors } from "../pattern-apply/collectCharContributors.js";
 import { charStore, irGroup, makeTestIR, vkeyRule } from "@keyboard-studio/contracts/fixtures";
 import type { KeyboardIR, IRStore, IRGroup, IRRule, StoreItem } from "@keyboard-studio/contracts";
 

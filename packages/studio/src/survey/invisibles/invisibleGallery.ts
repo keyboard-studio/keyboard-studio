@@ -18,7 +18,7 @@
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { toUPlusNotation } from "@keyboard-studio/contracts";
-import { invisibleCharLabel } from "../../lib/irToCarveNodes.ts";
+import { invisibleCharLabel } from "../../lib/keyDisplayLabels.ts";
 import {
   BIDI_CONTROL_CODE_POINTS,
   FIXED_INVISIBLE_CODE_POINTS,

@@ -4,16 +4,8 @@
 
 import { describe, it, expect } from 'vitest';
 import type { IRRule, IRStore } from '@keyboard-studio/contracts';
-import {
-  vkeyLabel,
-  triggerKeyLabel,
-  isCombining,
-  prefixCombiningMark,
-  displayChar,
-  keySequenceLabel,
-  invisibleCharLabel,
-  contextToKeys,
-} from './irToCarveNodes.ts';
+import { triggerKeyLabel, keySequenceLabel, contextToKeys } from './irToCarveNodes.ts';
+import { vkeyLabel, isCombining, prefixCombiningMark, displayChar, invisibleCharLabel } from './keyDisplayLabels.ts';
 import { irGroup } from '@keyboard-studio/contracts/fixtures';
 import { makeGroup, makeIR } from './__fixtures__/irToCarveNodes.ts';
 

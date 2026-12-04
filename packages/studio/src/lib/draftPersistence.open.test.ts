@@ -154,7 +154,9 @@ describe("Open draft", () => {
     env.workingCopy.startVfsEntries.find((e) => e.path === KMN)!.content = KMN_TEXT.replace("'a'", "'z'");
     localStorage.setItem(draftKey(ID), JSON.stringify(env));
     useWorkingCopyStore.getState().reset();
-    useGuardIntentStore.setState({ keptGuardRuleIds: new Set(["rule#0"]), narrowedGuardQuestions: new Set(["q"]), narrowUndoStack: [] });
+    // The live store is emptied between save and load, so the saved draft is the
+    // only source of the dispositions the restore must bring back.
+    useGuardIntentStore.getState().reset();
     expect(loadDraft(ID)).toBe(true);
     expect(useGuardIntentStore.getState().keptGuardRuleIds.size).toBe(0);
     expect(useGuardIntentStore.getState().narrowedGuardQuestions.has("q")).toBe(true);

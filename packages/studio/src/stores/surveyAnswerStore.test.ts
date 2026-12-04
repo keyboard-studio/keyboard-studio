@@ -138,12 +138,12 @@ function sourceFiles(dir: string, srcRoot = dir): string[] {
 }
 
 describe("reset() call sites (FR-033)", () => {
-  it("is exactly the shared session reset (Start over, guest and New)", () => {
+  it("is exactly the registry, which the shared session reset iterates (Start over, guest and New)", () => {
     const srcRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
     const callers = sourceFiles(srcRoot)
       .filter((f) => readFileSync(f, "utf8").includes("useSurveyAnswerStore.getState().reset()"))
       .map((f) => relative(srcRoot, f).split(sep).join("/"))
       .sort();
-    expect(callers).toEqual(["lib/freshSession.ts"]);
+    expect(callers).toEqual(["lib/projectStores.ts"]);
   });
 });

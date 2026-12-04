@@ -19,8 +19,8 @@ interface RulesStepUiState {
    */
   bundleFamilyId: string | null;
   setBundleFamilyId: (familyId: string | null) => void;
-  /** Test helper. */
-  resetForTest: () => void;
+  /** Back to no selection: the abandoned keyboard's families are gone. */
+  reset: () => void;
 }
 
 export const useRulesStepUiStore = create<RulesStepUiState>((set) => ({
@@ -28,5 +28,5 @@ export const useRulesStepUiStore = create<RulesStepUiState>((set) => ({
   selectFamily: (familyId) => set({ selectedFamilyId: familyId }),
   bundleFamilyId: null,
   setBundleFamilyId: (familyId) => set({ bundleFamilyId: familyId }),
-  resetForTest: () => set({ selectedFamilyId: null, bundleFamilyId: null }),
+  reset: () => set({ selectedFamilyId: null, bundleFamilyId: null }),
 }));

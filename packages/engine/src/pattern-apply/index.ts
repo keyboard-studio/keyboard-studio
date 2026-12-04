@@ -52,8 +52,6 @@ export type {
   StoreRole,
 } from "./applyStoreSlotRemovals.js";
 
-export { buildProducerIndex } from "./producerIndex.js";
-export type { ProducerIndex } from "./producerIndex.js";
 
 export { parseSlotId, makeSlotId } from "./slotId.js";
 

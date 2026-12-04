@@ -187,11 +187,14 @@ function fmtOutputElement(el: OutputElement): string {
 /**
  * One-line KMN-style summary of a rule for the selection list.
  *
- * DISPLAY ONLY — the engine codec's emitRule is authoritative. This local
- * formatter exists because @keyboard-studio/engine's root index does not
- * re-export emitRule yet (its index.ts has uncommitted sibling changes);
- * switch to the engine export once it lands.
+ * DISPLAY ONLY — the engine codec's emitRule is authoritative for compiled
+ * text. This formatter is not a drop-in for it: it takes no group, and for
+ * vkey rules it agrees with emitRule(rule, true), but it differs for a
+ * `match` / `nomatch` rule (`match  > use(g)`, two spaces, vs `match > use(g)`),
+ * for a rule with an empty left-hand side (leading space), and for a layer()
+ * value (single-quoted here, double-quoted by emitRule).
  */
+// Kept rather than emitRule: output differs (`match  > use(g)` double space, empty LHS gets a leading space, layer() single-quoted vs emitRule's double).
 export function formatRuleSummary(rule: IRRule): string {
   // eslint-disable-next-line no-restricted-syntax -- the summary reproduces the LHS verbatim, including where the codec's `+` separator sits, which the separator-free accessors drop
   const context = rule.context;
