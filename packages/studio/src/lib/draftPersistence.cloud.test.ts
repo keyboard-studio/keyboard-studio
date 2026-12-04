@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { useSurveySessionStore } from "../stores/surveySessionStore.ts";
+import { useGuardIntentStore } from "../stores/guardIntentStore.ts";
 import { instantiateMinimal } from "../test/draftSeeds.ts";
 import { draftKey, saveDraft, resolveActiveProjectKey, setActiveProjectKey, listDrafts, recordProjectSubmission, startCloudSync, CLOUD_SYNC_DEBOUNCE_MS, MAX_CLOUD_DRAFT_BYTES, PENDING_PROJECT_KEY, type DurableDraft } from "./draftPersistence.ts";
 import { mockedSaveServerDraft, mockedSaveServerDraftBeacon, installDraftPersistenceHooks } from "./draftPersistence.testkit.ts";
@@ -46,6 +47,24 @@ describe("draftPersistence", () => {
       expect(mockedSaveServerDraft).not.toHaveBeenCalled();
 
       vi.advanceTimersByTime(1);
+      expect(mockedSaveServerDraft).toHaveBeenCalledTimes(1);
+
+      teardown();
+    });
+
+    it("a lone change to a persisted store outside working copy / session / decisions (guard intent) schedules a push", () => {
+      vi.useFakeTimers();
+      const pk = "cloud-lone-guard-intent";
+      instantiateMinimal(pk);
+      saveDraft(pk);
+
+      const teardown = startCloudSync(() => "token-abc");
+      mockedSaveServerDraft.mockClear();
+
+      useGuardIntentStore.getState().keepOverBroadGuard("rule#9");
+      saveDraft(pk); // reflects the change into the record startCloudSync re-reads
+
+      vi.advanceTimersByTime(CLOUD_SYNC_DEBOUNCE_MS);
       expect(mockedSaveServerDraft).toHaveBeenCalledTimes(1);
 
       teardown();
