@@ -89,7 +89,7 @@ import { plural } from "@lingui/core/macro";
 import { isSpacerKeyClass, type TouchKeyFinding } from "@keyboard-studio/contracts";
 import { useIsCoarsePointer } from "../../../hooks/useViewport.ts";
 import { codepointLabel } from "../../../survey/codepointLabel.ts";
-import { displayChar } from "../../../lib/irToCarveNodes.ts";
+import { displayChar } from "../../../lib/keyDisplayLabels.ts";
 import { buzz } from "../../../lib/haptics.ts";
 import { BG_CARD, BORDER, ACCENT, TEXT_DIM, TEXT_MAIN, FONT } from "../../../lib/galleryTheme.ts";
 import { ERROR_RED, FONT_MONO, WARNING } from "../../../ui/theme.ts";

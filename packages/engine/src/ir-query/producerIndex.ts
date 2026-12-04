@@ -38,7 +38,7 @@
 import type { KeyboardIR, IRStore } from "@keyboard-studio/contracts";
 import { withoutOutsStores } from "@keyboard-studio/contracts";
 import { isDeadkeyOnlyOutput } from "../shared/rule-shape.js";
-import { makeSlotId } from "./slotId.js";
+import { makeSlotId } from "../pattern-apply/slotId.js";
 
 /** NFC character (as produced) -> number of distinct places that produce it. */
 export type ProducerIndex = ReadonlyMap<string, number>;

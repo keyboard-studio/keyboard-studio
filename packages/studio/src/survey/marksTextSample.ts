@@ -29,7 +29,7 @@ import type {
 import { confirmedAlphabetKey } from "@keyboard-studio/contracts";
 import { marksLackingPairingEvidence, type SourcedInventory } from "@keyboard-studio/engine";
 import { getCharacterDiscoveryService } from "../lib/services.ts";
-import { displayChar } from "../lib/irToCarveNodes.ts";
+import { displayChar } from "../lib/keyDisplayLabels.ts";
 import type { SavedAnswer } from "../steps/answerTypes.ts";
 
 /** The survey-answer id recording a prompt dismissal (characters step). */

@@ -35,7 +35,7 @@ import type {
 } from "@keyboard-studio/engine";
 import { treatmentFor } from "@keyboard-studio/engine";
 import { toUPlusNotation, type MarkInputOrder } from "@keyboard-studio/contracts";
-import { prefixCombiningMark } from "../../lib/irToCarveNodes.ts";
+import { prefixCombiningMark } from "../../lib/keyDisplayLabels.ts";
 import { definition as markInputOrderDefinition } from "../questions/reserve/pb_mark_input_order.ts";
 import { MarkDemoWidget } from "./MarkDemoWidget.tsx";
 import {

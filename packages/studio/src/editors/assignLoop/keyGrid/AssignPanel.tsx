@@ -131,7 +131,7 @@ import { promoteKeyAtAddressToHandSet } from "../touchBehavior.ts";
 import { CharScrollStrip } from "../parts/CharScrollStrip.tsx";
 import { parseCodepointInput } from "../../../survey/characterMap/rawCodepointEntry.ts";
 import { codepointLabel } from "../../../survey/codepointLabel.ts";
-import { displayChar } from "../../../lib/irToCarveNodes.ts";
+import { displayChar } from "../../../lib/keyDisplayLabels.ts";
 import { RadioGroup, TextField, Checkbox, Button, Notice, type RadioOption } from "../../../ui/index.ts";
 import { BG_CARD, BORDER, TEXT_DIM, TEXT_MAIN, FONT } from "../../../lib/galleryTheme.ts";
 import { FONT_MONO } from "../../../ui/theme.ts";

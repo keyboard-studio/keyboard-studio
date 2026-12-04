@@ -65,7 +65,7 @@ import {
   restampFlaggedAdditions,
   type IntroChoice,
 } from "./charactersStepRules.ts";
-import { displayChar, prefixCombiningMark } from "../lib/irToCarveNodes.ts";
+import { displayChar, prefixCombiningMark } from "../lib/keyDisplayLabels.ts";
 import { charactersInTier } from "../lib/services.ts";
 import type {
   ExemplarSource,

@@ -20,7 +20,7 @@ import { useInventoryDraft } from "./useInventoryDraft.ts";
 import { confirmTextSample, proposeTextSampleInventory } from "./marksTextSample.ts";
 import { codepointLabel } from "./codepointLabel.ts";
 import { collateInventory } from "./collation.ts";
-import { displayChar } from "../lib/irToCarveNodes.ts";
+import { displayChar } from "../lib/keyDisplayLabels.ts";
 import { useGlyphFontStack } from "./useGlyphFontStack.ts";
 import { CpLabel } from "./CpLabel.tsx";
 import {

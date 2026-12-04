@@ -24,7 +24,7 @@ import type {
   ContributorDescriptor,
   TouchMethodDescriptor,
 } from "@keyboard-studio/engine";
-import { displayChar } from "../../lib/irToCarveNodes.ts";
+import { displayChar } from "../../lib/keyDisplayLabels.ts";
 
 // ---------------------------------------------------------------------------
 // Desktop (MechanismGallery) — ContributorDescriptor -> label
