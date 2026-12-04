@@ -1,5 +1,6 @@
-// The one session reset: keyboard A's per-project state (test builds, criteria
-// attestations, decision trail, server draft) must not survive into keyboard B.
+// The one session reset: keyboard A's active-project pointer and server draft must
+// not survive into keyboard B. That every per-project STORE empties is the
+// registry's test (projectStores.test.ts).
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,27 +11,14 @@ vi.mock("./serverDraftStore.ts", () => ({
 
 import { resetSession } from "./freshSession.ts";
 import { setActiveProjectKey, resolveActiveProjectKey } from "./draftPersistence.ts";
-import { useTestingStore } from "../stores/testingStore.ts";
-import { useCriteriaRecordStore } from "../stores/criteriaRecordStore.ts";
-import { useDecisionLogStore } from "../decisions/decisionLogStore.ts";
-import { useGuardIntentStore } from "../stores/guardIntentStore.ts";
+import { captureDraftSlices } from "./projectStores.ts";
+import { useSuggestedFixesStore } from "../stores/suggestedFixesStore.ts";
+import { useRulesStepUiStore } from "../stores/rulesStepUiStore.ts";
+import { useReproposalNoticeStore } from "../stores/reproposalNoticeStore.ts";
+import { seedProject } from "../test/seedProject.ts";
 
 function seedKeyboardA(): void {
   setActiveProjectKey("kb_a");
-  useTestingStore.getState().recordBuild({
-    version: "1.0",
-    fingerprint: "fp",
-    decisionCursor: 0,
-    changedSections: [],
-  });
-  useCriteriaRecordStore.getState().attest("some-criterion", "yes");
-  useDecisionLogStore.getState().append({
-    stepId: "identity",
-    payload: { kind: "survey-answer", questionId: "q_name", answerType: "text", value: "A" },
-    provenance: { agency: "hand-set" },
-  });
-  useGuardIntentStore.getState().keepOverBroadGuard("guard_a");
-  useGuardIntentStore.getState().noteGuardNarrowed("q_a", "rule_a");
 }
 
 beforeEach(() => {
@@ -41,18 +29,33 @@ beforeEach(() => {
 });
 
 describe("resetSession", () => {
-  it("empties the testing, criteria-record, decision-log and guard-intent stores", () => {
-    seedKeyboardA();
-    expect(useTestingStore.getState().snapshot()).toBeDefined();
-    expect(useDecisionLogStore.getState().record.entries).toHaveLength(1);
+  it("puts every registered project store back to a keyboard not yet started", () => {
+    const pristine = JSON.stringify(captureDraftSlices());
+    seedProject();
+    expect(JSON.stringify(captureDraftSlices())).not.toBe(pristine);
+    resetSession();
+    expect(JSON.stringify(captureDraftSlices())).toBe(pristine);
+  });
+
+  it("does not carry one keyboard's offered fixes, selected rule family or notice into the next", () => {
+    useSuggestedFixesStore.getState().offer([
+      { id: "fix-1", kind: "consistency", findingKey: null, preview: [], status: "pending", title: "t" },
+    ]);
+    useRulesStepUiStore.getState().selectFamily("fam_a");
+    useRulesStepUiStore.getState().setBundleFamilyId("fam_b");
+    useReproposalNoticeStore.getState().setMessage("m", "characters");
 
     resetSession();
 
-    expect(useTestingStore.getState().snapshot()).toBeUndefined();
-    expect(useCriteriaRecordStore.getState().attestations).toEqual({});
-    expect(useDecisionLogStore.getState().record.entries).toHaveLength(0);
-    expect(useGuardIntentStore.getState().keptGuardRuleIds.size).toBe(0);
-    expect(useGuardIntentStore.getState().narrowUndoStack).toHaveLength(0);
+    expect(useSuggestedFixesStore.getState().offered).toEqual([]);
+    expect(useRulesStepUiStore.getState().selectedFamilyId).toBeNull();
+    expect(useRulesStepUiStore.getState().bundleFamilyId).toBeNull();
+    expect(useReproposalNoticeStore.getState().message).toBeNull();
+  });
+
+  it("forgets the active project", () => {
+    seedKeyboardA();
+    resetSession();
     expect(resolveActiveProjectKey()).toBeNull();
   });
 

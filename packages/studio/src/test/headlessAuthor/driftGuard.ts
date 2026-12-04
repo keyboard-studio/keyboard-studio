@@ -119,7 +119,7 @@ export const INVENTORY: readonly InventoryEntry[] = [
     provenBy: "lib/inventoryDiff.test.ts",
   },
   // --- The decision record (053), as the zip and draft paths read it ---
-  { fn: "snapshotDecisionRecord", module: "decisions/decisionLogStore.ts", callers: ["lib/serializeWorkingCopy.ts", "lib/draftPersistence.ts"] },
+  { fn: "snapshotDecisionRecord", module: "decisions/decisionLogStore.ts", callers: ["lib/serializeWorkingCopy.ts", "lib/projectStores.ts"] },
   { fn: "parseDecisionRecord", module: "@keyboard-studio/engine", callers: ["lib/draftPersistence.ts"] },
   // --- Parity normalisation (parity.ts, research R8) ---
   { fn: "effectiveEntries", module: "@keyboard-studio/contracts", callers: ["decisions/progressDots.ts"] },

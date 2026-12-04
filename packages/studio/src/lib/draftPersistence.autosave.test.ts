@@ -13,8 +13,6 @@ import { useSurveySessionStore } from "../stores/surveySessionStore.ts";
 import { deriveScaffoldSpec } from "../decisions/identitySelectors.ts";
 import { useSurveyAnswerStore } from "../stores/surveyAnswerStore.ts";
 import { getDecisionSnapshot, useDecisionStore } from "../stores/decisionStore.ts";
-import { useGuardIntentStore } from "../stores/guardIntentStore.ts";
-import { useCriteriaRecordStore } from "../stores/criteriaRecordStore.ts";
 import { useDecisionLogStore } from "../decisions/decisionLogStore.ts";
 import { instantiateMinimal, makeScaffoldedIR } from "../test/draftSeeds.ts";
 import { getCharacterInventoryValue, getInvisiblesInventoryValue, inventoryOps, resetInventoryDecisions, resetInventoryDraft } from "../survey/useInventoryDraft.ts";
@@ -51,33 +49,6 @@ describe("draftPersistence", () => {
       vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS + 1000);
 
       expect(localStorage.getItem(draftKey(pk))).toBeNull();
-    });
-
-    it("a lone change to a persisted store the autosave did not used to watch (guard intent, criteria record, decision log) schedules a save", () => {
-      vi.useFakeTimers();
-      const pk = "autosave-lone-persisted-stores";
-      instantiateMinimal(pk);
-      const teardown = installDraftAutosave(pk);
-      const saved = () => JSON.parse(localStorage.getItem(draftKey(pk))!) as DurableDraft;
-
-      useGuardIntentStore.getState().keepOverBroadGuard("rule#9");
-      vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS);
-      expect(saved().workingCopy.keptGuardRuleIds).toEqual(["rule#9"]);
-
-      useCriteriaRecordStore.getState().confirm("C-1");
-      vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS);
-      expect(Object.keys(saved().criteriaRecord?.confirmations ?? {})).toEqual(["C-1"]);
-
-      const before = JSON.stringify(saved().decisionRecord);
-      useDecisionLogStore.getState().append({
-        stepId: "identity",
-        payload: { kind: "survey-answer", questionId: "q_name", answerType: "text", value: "A" },
-        provenance: { agency: "hand-set" },
-      });
-      vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS);
-      expect(JSON.stringify(saved().decisionRecord)).not.toBe(before);
-
-      teardown();
     });
 
     it("AUTOSAVE_DEBOUNCE_MS is 500 and a burst across working copy, survey session, decisions and surveyAnswer schedules exactly one save (single-cycle invariant)", () => {
