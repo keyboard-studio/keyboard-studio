@@ -17,7 +17,13 @@ export type InsertAnchor =
   // earlier rule both versions share, or right after the group header when
   // no earlier rule is shared.
   | { after: "rule"; nodeId: string }
-  | { after: "group-start"; groupNodeId: string };
+  | { after: "group-start"; groupNodeId: string }
+  // After everything the group owns: its trailing blank and comment lines too,
+  // up to the next group's header (or the end of the file).
+  | { after: "group-body-end"; groupNodeId: string }
+  // New stores belong in the header: right before the first `begin` line (or,
+  // when the text has none, before its first group, else at the end).
+  | { before: "begin" };
 
 export type KmnEdit =
   | { kind: "delete"; nodeId: string }
@@ -463,13 +469,61 @@ function refineReplacement(info: NodeInfo, orig: string, next: string): string {
   return next;
 }
 
+export interface SpliceOptions {
+  /**
+   * Reproduce the layout assignment projections had before they moved onto the IR
+   * (kept so those projections stay byte-identical; removing it is a
+   * deliberate change that only touches the golden fixtures):
+   *  - a group appended to a file that ends with a newline and already has a
+   *    trailing blank line sits one blank line further away;
+   *  - a match directive added to the file's last group follows the file's
+   *    final-newline blank line, and a group appended after it comes straight
+   *    after the directive.
+   */
+  legacyAssignLayout?: boolean;
+}
+
+/** The inherited layout above, as a rewrite of the edit list. */
+function applyLegacyAssignLayout(startText: string, startIr: KeyboardIR, edits: readonly KmnEdit[]): KmnEdit[] {
+  const tail = startText.split("\n");
+  let blank = 0;
+  while (blank < tail.length && tail[tail.length - 1 - blank]!.trim() === "") blank++;
+  const endsWithNewline = startText.endsWith("\n");
+  const extra = endsWithNewline && blank > 1;
+  const lastGroup = [...startIr.groups]
+    .filter((g) => g.sourceLine !== undefined)
+    .sort((x, y) => (y.sourceLine ?? 0) - (x.sourceLine ?? 0))[0];
+  const isFileEndTail = (e: KmnEdit): e is Extract<KmnEdit, { kind: "insert" }> =>
+    e.kind === "insert" &&
+    "after" in e.anchor &&
+    e.anchor.after === "group-body-end" &&
+    lastGroup !== undefined &&
+    e.anchor.groupNodeId === lastGroup.nodeId;
+  const hasNewGroup = edits.some((e) => e.kind === "insert-group");
+  let folded = "";
+  const rest: KmnEdit[] = [];
+  for (const e of edits) {
+    if (isFileEndTail(e) && hasNewGroup) folded += e.text.endsWith("\n") ? e.text : `${e.text}\n`;
+    else if (isFileEndTail(e) && endsWithNewline) rest.push({ ...e, text: `\n${e.text}` });
+    else rest.push(e);
+  }
+  let first = true;
+  return rest.map((e) => {
+    if (e.kind !== "insert-group" || !first) return e;
+    first = false;
+    return { ...e, text: (extra ? "\n" : "") + folded + e.text };
+  });
+}
+
 /** Apply edits to the starting text. ok:false names the first ineligible edit. */
 export function spliceKmn(
   startText: string,
   startIr: KeyboardIR,
   edits: readonly KmnEdit[],
+  options: SpliceOptions = {},
 ): SpliceKmnResult {
   if (edits.length === 0) return { ok: true, text: startText };
+  if (options.legacyAssignLayout === true) edits = applyLegacyAssignLayout(startText, startIr, edits);
 
   const nodes = indexNodes(startIr);
   const logical = new Map<number, LogicalLine>(joinContinuations(startText).map((l) => [l.line, l]));
@@ -492,6 +546,7 @@ export function spliceKmn(
   const replaceAt = new Map<number, string>(); // span start line -> replacement text
   const replaceNoEol = new Set<number>();
   const insertAfter = new Map<number, string[]>(); // line index -> texts
+  const insertAtTop: string[] = [];
 
   // Collapse edits that share one physical line (several rules from one
   // `$keymanweb:` line) into a single edit per line before applying.
@@ -503,24 +558,42 @@ export function spliceKmn(
       groupInserts.push(edit.text);
       continue;
     }
+    if (edit.kind === "insert" && "before" in edit.anchor) {
+      let before = lines.findIndex((l) => /^\s*begin\s/i.test(l.trim()));
+      if (before === -1) {
+        const firstGroup = startIr.groups
+          .map((g) => spanOf(g.sourceLine)?.start)
+          .filter((n): n is number => n !== undefined)
+          .sort((a, b) => a - b)[0];
+        before = firstGroup ?? lines.length;
+      }
+      if (before === 0) insertAtTop.push(edit.text);
+      else {
+        const list = insertAfter.get(before - 1) ?? [];
+        list.push(edit.text);
+        insertAfter.set(before - 1, list);
+      }
+      continue;
+    }
     if (edit.kind === "insert") {
+      const anchor = edit.anchor as Exclude<InsertAnchor, { before: "begin" }>;
       let after: number | undefined;
-      if (edit.anchor.after === "last-store") {
+      if (anchor.after === "last-store") {
         for (const s of startIr.stores) {
           const sp = spanOf(s.sourceLine);
           if (sp !== undefined && (after === undefined || sp.end > after)) after = sp.end;
         }
         if (after === undefined) return { ok: false, reason: "no store with a source span to insert after" };
-      } else if (edit.anchor.after === "rule") {
-        const anchorId = edit.anchor.nodeId;
+      } else if (anchor.after === "rule") {
+        const anchorId = anchor.nodeId;
         const info = nodes.get(anchorId);
         const sp = info === undefined ? undefined : spanOf(info.sourceLine);
         if (info === undefined || info.kind !== "rule" || sp === undefined) {
           return { ok: false, reason: `insert anchor rule "${anchorId}" has no resolvable source span`, nodeId: anchorId };
         }
         after = sp.end;
-      } else if (edit.anchor.after === "group-start") {
-        const groupNodeId = edit.anchor.groupNodeId;
+      } else if (anchor.after === "group-start") {
+        const groupNodeId = anchor.groupNodeId;
         const g: IRGroup | undefined = startIr.groups.find((x) => x.nodeId === groupNodeId);
         if (g === undefined) {
           return { ok: false, reason: `insert anchor group "${groupNodeId}" is not in the starting keyboard`, nodeId: groupNodeId };
@@ -528,8 +601,21 @@ export function spliceKmn(
         const hs = spanOf(g.sourceLine);
         if (hs === undefined) return { ok: false, reason: `group "${groupNodeId}" has no resolvable source span`, nodeId: groupNodeId };
         after = hs.end;
+      } else if (anchor.after === "group-body-end") {
+        const groupNodeId = anchor.groupNodeId;
+        const g: IRGroup | undefined = startIr.groups.find((x) => x.nodeId === groupNodeId);
+        const hs = g === undefined ? undefined : spanOf(g.sourceLine);
+        if (g === undefined || hs === undefined) {
+          return { ok: false, reason: `group "${groupNodeId}" has no resolvable source span`, nodeId: groupNodeId };
+        }
+        // The last line before the next group's header, or the end of the file.
+        const nextStart = startIr.groups
+          .map((x) => spanOf(x.sourceLine)?.start)
+          .filter((n): n is number => n !== undefined && n > hs.start)
+          .sort((a, b) => a - b)[0];
+        after = (nextStart ?? lines.length) - 1;
       } else {
-        const groupNodeId = edit.anchor.groupNodeId;
+        const groupNodeId = anchor.groupNodeId;
         const g: IRGroup | undefined = startIr.groups.find((x) => x.nodeId === groupNodeId);
         if (g === undefined) {
           return { ok: false, reason: `insert anchor group "${groupNodeId}" is not in the starting keyboard`, nodeId: groupNodeId };
@@ -618,6 +704,7 @@ export function spliceKmn(
     if (prev !== undefined && !prev.endsWith("\n")) out[out.length - 1] = prev + eol;
     out.push(piece);
   };
+  for (const t of insertAtTop) push(normalise(t, true));
   for (let i = 0; i < lines.length; i++) {
     const replacement = replaceAt.get(i);
     if (replacement !== undefined) {

@@ -1,0 +1,2 @@
+# Byte-exact golden outputs (LF and CRLF cases): never normalise on checkout.
+* -text
