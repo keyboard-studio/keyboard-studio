@@ -155,23 +155,36 @@ import {
   resolveSubKeyEntry,
 } from "./keyEditOps.js";
 import { parseTouchKeyAddress } from "./touchKeyAddress.js";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
 import { DEFAULT_KEY_PAD_PCT, DEFAULT_KEY_WIDTH_PCT } from "./rowMetrics.js";
 import {
   isRawLayer,
   isRawPlatform,
+  parseTouchLayoutDocument,
+  serializeTouchLayoutDocument,
+  setRawSp,
   type RawKey,
   type RawSubKey,
-} from "./touch-layout-wire-format.js";
-
-/** The top-level raw `.keyman-touch-layout` JSON object. */
-type RawTouchLayout = Record<string, unknown>;
+  type RawTouchLayout,
+} from "../touch-layout/touchLayoutDocument.js";
 
 export interface ApplyKeyEditsToRawJsonResult {
   /** Updated `.keyman-touch-layout` JSON string. */
   json: string;
   /** Diagnostic messages for operations that could not be resolved/applied. */
   warnings: string[];
+  /**
+   * Operations that did not apply because their address (or a sub-entry or target
+   * layer it names) did not resolve: a first-class outcome, never an exception.
+   * A boundary ("no room to move", "already on its own layer") is a warning only.
+   */
+  orphaned: KeyEditOperation[];
+}
+
+/** The warnings array, carrying the orphaned operations alongside it through the helpers. */
+type WarningLog = string[] & { orphaned: KeyEditOperation[] };
+
+function newWarningLog(): WarningLog {
+  return Object.assign([] as string[], { orphaned: [] as KeyEditOperation[] });
 }
 
 // ---------------------------------------------------------------------------
@@ -314,9 +327,17 @@ function readEditableFields(target: EditableRawTarget): EditableKeyFields {
 }
 
 function writeEditableFields(target: EditableRawTarget, fields: EditableKeyFields): void {
+  const hadText = typeof target.text === "string";
+  const hadSp = target["sp"] !== undefined;
   target.id = fields.id;
-  target.text = fields.text;
-  target["sp"] = fields.sp;
+  // A key with no text is not given `text: ""`; one that has an `output` and no text (a key the
+  // studio made: `output` is not in the file format) gets its text from the output.
+  if (fields.text !== "") target.text = fields.text;
+  else if (fields.output !== undefined && fields.output !== "") target.text = fields.output;
+  else if (hadText) target.text = "";
+  else delete target.text;
+  // `sp` 0 is the default: not written onto a key that had none.
+  if (hadSp || fields.sp !== 0) setRawSp(target as { sp?: string | number }, fields.sp);
   if (fields.output !== undefined) target.output = fields.output;
   else delete target.output;
   if (fields.nextlayer !== undefined) target.nextlayer = fields.nextlayer;
@@ -325,9 +346,12 @@ function writeEditableFields(target: EditableRawTarget, fields: EditableKeyField
   // field the merged set omits leaves no stale wire property behind.
   if (fields.hint !== undefined) target["hint"] = fields.hint;
   else delete target["hint"];
-  if (fields.width !== undefined) target["width"] = fields.width;
+  // Written as numbers, and only when not the default: KeymanWeb applies width 100 and pad 15
+  // to a key without them (activeLayout.ts, DEFAULT_KEY_WIDTH line 98, DEFAULT_PAD line 96,
+  // applied at lines 300 and 305), so a default value is omitted.
+  if (fields.width !== undefined && fields.width !== DEFAULT_KEY_WIDTH_PCT) target["width"] = fields.width;
   else delete target["width"];
-  if (fields.pad !== undefined) target["pad"] = fields.pad;
+  if (fields.pad !== undefined && fields.pad !== DEFAULT_KEY_PAD_PCT) target["pad"] = fields.pad;
   else delete target["pad"];
   if (fields.layer !== undefined) target["layer"] = fields.layer;
   else delete target["layer"];
@@ -569,7 +593,7 @@ function applyMoveToLayer(
     return;
   }
   if (resolved.layerRows === targetLayer.rows) {
-    warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`);
+    warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`, "no-change");
     return;
   }
   const collides = targetLayer.rows.some((r) =>
@@ -652,7 +676,7 @@ function applyCopyToLayer(
     return;
   }
   if (resolved.layerRows === targetLayer.rows) {
-    warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`);
+    warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`, "no-change");
     return;
   }
   const collides = targetLayer.rows.some((r) =>
@@ -744,10 +768,16 @@ function removeResolvedSubKey(
   }
 }
 
-function warnUnresolved(warnings: string[], op: KeyEditOperation, reason: string): void {
+function warnUnresolved(
+  warnings: string[],
+  op: KeyEditOperation,
+  reason: string,
+  outcome: "orphaned" | "no-change" = "orphaned",
+): void {
   warnings.push(
     `[key-edit-apply-raw] op #${op.seq} (${op.kind}) at "${op.address}": ${reason} — skipped`,
   );
+  if (outcome === "orphaned") (warnings as Partial<WarningLog>).orphaned?.push(op);
 }
 
 // ---------------------------------------------------------------------------
@@ -767,10 +797,10 @@ export function applyKeyEditsToRawJson(
   rawJson: string,
   ops: readonly KeyEditOperation[],
 ): ApplyKeyEditsToRawJsonResult {
-  const warnings: string[] = [];
-  if (ops.length === 0) return { json: rawJson, warnings };
+  const warnings = newWarningLog();
+  if (ops.length === 0) return { json: rawJson, warnings: [], orphaned: [] };
 
-  const layout = JSON.parse(rawJson) as RawTouchLayout;
+  const layout = parseTouchLayoutDocument(rawJson);
   const view = buildLayoutView(layout);
 
   for (const op of ops) {
@@ -801,6 +831,7 @@ export function applyKeyEditsToRawJson(
             warnings,
             op,
             `sentinelId "${op.sentinelId}" is not a reserved ruleless sentinel`,
+            "no-change",
           );
           break;
         }
@@ -826,7 +857,7 @@ export function applyKeyEditsToRawJson(
         }
         if (!applyMove(resolved, op.direction)) {
           // A boundary, not a failure — see the IR twin's own comment.
-          warnUnresolved(warnings, op, `no room to move "${op.direction}"`);
+          warnUnresolved(warnings, op, `no room to move "${op.direction}"`, "no-change");
         }
         break;
       }
@@ -868,5 +899,5 @@ export function applyKeyEditsToRawJson(
     }
   }
 
-  return { json: JSON.stringify(layout, null, TOUCH_LAYOUT_JSON_INDENT), warnings };
+  return { json: serializeTouchLayoutDocument(layout), warnings: [...warnings], orphaned: warnings.orphaned };
 }

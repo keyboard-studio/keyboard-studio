@@ -6,7 +6,7 @@
  *      - structural fidelity: only the "tablet" platform key, all 8 layer ids,
  *        top-level fields preserved
  *      - longpress assignment lands on the correct key, others untouched
- *      - defaultHint:"dot" added when platform had none
+ *      - an absent defaultHint stays absent (KeymanWeb treats absent as "dot")
  *      - spurious-warning guard: warn only when key missing from ALL platforms
  *   2. Synthetic phone-only and phone+tablet objects
  *   3. Mechanism semantics: flick, multitap, touch_inherited, unknown patternId
@@ -203,13 +203,13 @@ describe("applyTouchAssignmentsToRawJson — real fixture: sil_cameroon_qwerty",
   );
 
   it.skipIf(!fixtureExists)(
-    "tablet platform gains defaultHint:'dot' because it had no defaultHint and gained sk[] entries",
+    "tablet platform stays without a defaultHint when it gained sk[] entries (absent means dot)",
     () => {
       const { json } = applyTouchAssignmentsToRawJson(rawJson, [
         longpress("K_Q", "q́"), // any char will do
       ]);
       const parsed = JSON.parse(json) as { tablet: { defaultHint?: string } };
-      expect(parsed.tablet.defaultHint).toBe("dot");
+      expect(parsed.tablet.defaultHint).toBeUndefined();
     },
   );
 
@@ -289,11 +289,11 @@ describe("applyTouchAssignmentsToRawJson — synthetic phone-only object", () =>
     expect(ka.sk![0]!.text).toBe("á");
   });
 
-  it("phone platform gains defaultHint:'dot' when it had none and gained new sk[]", () => {
+  it("phone platform stays without a defaultHint when it gained new sk[]", () => {
     const json = makePhoneOnlyJson([{ id: "K_A", text: "a" }]);
     const { json: out } = applyTouchAssignmentsToRawJson(json, [longpress("K_A", "á")]);
     const parsed = JSON.parse(out) as { phone: { defaultHint?: string } };
-    expect(parsed.phone.defaultHint).toBe("dot");
+    expect(parsed.phone.defaultHint).toBeUndefined();
   });
 });
 
@@ -1155,13 +1155,13 @@ describe("applyTouchAssignmentsToRawJson — layer targeting", () => {
     expect(shiftLayer.row[0]!.key.map((k) => k.id)).toEqual(["K_A", "K_B"]);
   });
 
-  it('defaultHint "dot" promotion still fires for a platform that gained an sk[] on a non-default layer', () => {
+  it("a platform that gained an sk[] on a non-default layer gets no defaultHint either", () => {
     const { json } = applyTouchAssignmentsToRawJson(makePhoneWithShiftJson(), [
       longpressOnLayer("K_A", "Á", "shift"),
     ]);
 
     const parsed = JSON.parse(json) as { phone: { defaultHint?: string } };
-    expect(parsed.phone.defaultHint).toBe("dot");
+    expect(parsed.phone.defaultHint).toBeUndefined();
   });
 });
 

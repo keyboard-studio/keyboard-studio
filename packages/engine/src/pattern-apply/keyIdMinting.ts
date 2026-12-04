@@ -41,7 +41,7 @@ import { caseCounterpart } from "../character-discovery/casePair.js";
 // internal placeholder convention (they are not duplicating this module - this
 // module did not exist until now, so this is the first canonical home for the
 // literal strings, cross-referenced rather than re-derived):
-//   - `T_removed_<n>`  - applyDesktopModifications.ts / applyDesktopModificationsToRawJson.ts
+//   - `T_removed_<n>`  - applyDesktopModificationsToRawJson.ts
 //                        (`mintPlaceholderId`)
 //   - `T_carved_<id>`  - applyCarveKeycapRemovalsToVfs.ts
 //   - `T_touchdel_<id>`- applyTouchKeycapRemovalsToVfs.ts (`PLACEHOLDER_PREFIX`)

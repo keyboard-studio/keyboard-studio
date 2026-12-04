@@ -12,11 +12,8 @@
 
 import { describe, it, expect } from "vitest";
 import type { TouchKeyIR, TouchLayoutIR } from "@keyboard-studio/contracts";
-import { touchKey } from "@keyboard-studio/contracts/fixtures";
 import { parseTouchLayout } from "../codec/parse-touch.js";
 import { applyKeyEditsToLayout } from "./applyKeyEditsToLayout.js";
-import { applyDesktopModifications } from "./applyDesktopModifications.js";
-import { BLANK_KEY_ID, BLANK_KEY_SP } from "./touch-mechanism-shared.js";
 import type { KeyEditOperation } from "./keyEditOps.js";
 import { touchKeyAddress } from "./touchKeyAddress.js";
 
@@ -79,53 +76,51 @@ function expectLayoutWireConsistent(layout: TouchLayoutIR): void {
 // mergeFieldsIntoKey paths: set / suppress / setSubKey
 // ---------------------------------------------------------------------------
 
-describe("#2216 mergeFieldsIntoKey: change-gated per-field hint clearing", () => {
+describe("#2216 key edits: no stale wire hint after a field changes", () => {
   const base = () =>
     parsedLayout([
       { id: "K_A", text: "a", sp: "1", width: "100", pad: "50" },
       { id: "K_B", text: "b", sp: 0 },
     ]);
 
-  it("set {sp} drops spWire only — width/pad hints survive", () => {
+  // The key edit is the raw-document operation, parsed (one implementation). Its writer
+  // writes a touched key's geometry as numbers and omits a default (width 100, pad 15), so these
+  // assert the VALUES (an absent one is the default) and that no hint disagrees with them.
+  it("set {sp} changes sp and leaves no stale hint", () => {
     const { layout } = applyKeyEditsToLayout(base(), [
       { seq: 1, kind: "set", address: addr("K_A"), fields: { sp: 2 } },
     ]);
     const key = keyById(layout, "K_A");
     expect(key.sp).toBe(2);
-    expect(key.spWire).toBeUndefined();
-    expect(key.widthWire).toBe("100");
-    expect(key.padWire).toBe("50");
+    expect(key.width).toBeUndefined();
+    expect(key.pad).toBe(50);
+    expectWireConsistent(key);
   });
 
-  it("set {width} drops widthWire only; set {pad} drops padWire only", () => {
+  it("set {width} and set {pad} change only that field and leave no stale hint", () => {
     const { layout: byWidth } = applyKeyEditsToLayout(base(), [
       { seq: 1, kind: "set", address: addr("K_A"), fields: { width: 140 } },
     ]);
     const w = keyById(byWidth, "K_A");
-    expect(w.width).toBe(140);
-    expect(w.widthWire).toBeUndefined();
-    expect(w.spWire).toBe("1");
-    expect(w.padWire).toBe("50");
+    expect([w.sp, w.width, w.pad]).toEqual([1, 140, 50]);
+    expectWireConsistent(w);
 
     const { layout: byPad } = applyKeyEditsToLayout(base(), [
       { seq: 1, kind: "set", address: addr("K_A"), fields: { pad: 20 } },
     ]);
     const p = keyById(byPad, "K_A");
-    expect(p.pad).toBe(20);
-    expect(p.padWire).toBeUndefined();
-    expect(p.spWire).toBe("1");
-    expect(p.widthWire).toBe("100");
+    expect([p.sp, p.width, p.pad]).toEqual([1, undefined, 20]);
+    expectWireConsistent(p);
   });
 
-  it("text-only set retains every hint (no re-encoding of an unedited geometry)", () => {
+  it("text-only set leaves the geometry values alone", () => {
     const { layout } = applyKeyEditsToLayout(base(), [
       { seq: 1, kind: "set", address: addr("K_A"), fields: { text: "A" } },
     ]);
     const key = keyById(layout, "K_A");
     expect(key.text).toBe("A");
-    expect(key.spWire).toBe("1");
-    expect(key.widthWire).toBe("100");
-    expect(key.padWire).toBe("50");
+    expect([key.sp, key.width, key.pad]).toEqual([1, undefined, 50]);
+    expectWireConsistent(key);
   });
 
   it("set {sp} to the SAME numeric retains spWire (the hint still denotes the value)", () => {
@@ -137,7 +132,7 @@ describe("#2216 mergeFieldsIntoKey: change-gated per-field hint clearing", () =>
     expect(key.spWire).toBe("1");
   });
 
-  it("suppress (sp → 9) drops spWire", () => {
+  it("suppress (sp → 9) leaves no stale spWire", () => {
     const { layout } = applyKeyEditsToLayout(base(), [
       {
         seq: 1,
@@ -149,10 +144,10 @@ describe("#2216 mergeFieldsIntoKey: change-gated per-field hint clearing", () =>
     ]);
     const key = keyById(layout, "T_BLANK");
     expect(key.sp).toBe(9);
-    expect(key.spWire).toBeUndefined();
+    expectWireConsistent(key);
   });
 
-  it("setSubKey changing a sub-key's sp drops the sub-key's spWire", () => {
+  it("setSubKey changing a sub-key's sp leaves no stale spWire", () => {
     const layout0 = parsedLayout([
       { id: "K_P", text: "p", sk: [{ id: "U_00E7", text: "ç", sp: "1" }] },
     ]);
@@ -167,7 +162,7 @@ describe("#2216 mergeFieldsIntoKey: change-gated per-field hint clearing", () =>
     ]);
     const sub = keyById(layout, "K_P").sk![0]!;
     expect(sub.sp).toBe(2);
-    expect(sub.spWire).toBeUndefined();
+    expectWireConsistent(sub);
   });
 });
 
@@ -176,7 +171,7 @@ describe("#2216 mergeFieldsIntoKey: change-gated per-field hint clearing", () =>
 // ---------------------------------------------------------------------------
 
 describe("#2216 redistributeFreedWidth: moved widths drop widthWire", () => {
-  it("remove + redistribute clears widthWire on every sibling whose width moved", () => {
+  it("remove + redistribute leaves no stale widthWire on a sibling whose width moved", () => {
     const layout0 = parsedLayout([
       { id: "K_GONE", text: "g", width: "60" },
       { id: "K_B", text: "b", width: 100 },
@@ -188,69 +183,10 @@ describe("#2216 redistributeFreedWidth: moved widths drop widthWire", () => {
     // 60 freed across 2 remaining keys: +30 each.
     const b = keyById(layout, "K_B");
     expect(b.width).toBe(130);
-    expect(b.widthWire).toBeUndefined();
+    expectWireConsistent(b);
     const c = keyById(layout, "K_C");
     expect(c.width).toBe(130);
-    expect(c.widthWire).toBeUndefined();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// applyDesktopModifications placeholder (stripRemovedFromKey)
-// ---------------------------------------------------------------------------
-
-describe("#2216 applyDesktopModifications: blanking a key drops its stale spWire", () => {
-  it("a parsed sp:\"0\" key carved to a blank emits/holds sp 10 with no spWire", () => {
-    const carved = touchKey({
-      id: "K_A",
-      text: "a",
-      output: "a",
-      sp: 0,
-      spWire: "0",
-    });
-    const layout: TouchLayoutIR = {
-      platforms: [
-        { id: "phone", layers: [{ id: "default", rows: [{ keys: [carved] }] }] },
-      ],
-      nodeIds: [],
-    };
-    const { layout: out } = applyDesktopModifications(layout, {
-      removals: ["a"],
-      placements: [],
-    });
-    const blank = out.platforms[0]!.layers[0]!.rows[0]!.keys.find(
-      (k) => k.id === BLANK_KEY_ID,
-    )!;
-    expect(blank.sp).toBe(BLANK_KEY_SP);
-    expect(blank.spWire).toBeUndefined();
-  });
-
-  it("a key already at the blank class keeps its hint (value unchanged)", () => {
-    const alreadyBlankClass = touchKey({
-      id: "K_A",
-      text: "a",
-      output: "a",
-      sp: BLANK_KEY_SP,
-      spWire: BLANK_KEY_SP,
-    });
-    const layout: TouchLayoutIR = {
-      platforms: [
-        {
-          id: "phone",
-          layers: [{ id: "default", rows: [{ keys: [alreadyBlankClass] }] }],
-        },
-      ],
-      nodeIds: [],
-    };
-    const { layout: out } = applyDesktopModifications(layout, {
-      removals: ["a"],
-      placements: [],
-    });
-    const blank = out.platforms[0]!.layers[0]!.rows[0]!.keys.find(
-      (k) => k.id === BLANK_KEY_ID,
-    )!;
-    expect(blank.sp).toBe(BLANK_KEY_SP);
-    expect(blank.spWire).toBe(BLANK_KEY_SP);
+    expectWireConsistent(c);
   });
 });
 

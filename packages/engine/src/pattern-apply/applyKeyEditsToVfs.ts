@@ -27,8 +27,8 @@
  */
 
 import type { VirtualFS } from "@keyboard-studio/contracts";
-import { resolveOskAssetPaths, readVfsText } from "./oskAssetShared.js";
-import { applyKeyEditsToRawJson, type ApplyKeyEditsToRawJsonResult } from "./applyKeyEditsToRawJson.js";
+import { transformTouchLayoutInVfs } from "../touch-layout/touchLayoutDocument.js";
+import { applyKeyEditsToRawJson } from "./applyKeyEditsToRawJson.js";
 import type { KeyEditOperation } from "./keyEditOps.js";
 
 export interface ApplyKeyEditsToVfsResult {
@@ -46,29 +46,18 @@ export function applyKeyEditsToVfs(
   keyboardId: string,
   ops: readonly KeyEditOperation[],
 ): ApplyKeyEditsToVfsResult {
-  const warnings: string[] = [];
-  if (ops.length === 0) return { warnings };
-
-  const { touchPath } = resolveOskAssetPaths(vfs, keyboardId);
-  const raw = readVfsText(vfs, touchPath);
-  if (raw === undefined) return { warnings };
+  if (ops.length === 0) return { warnings: [] };
 
   const orderedOps = [...ops].sort((a, b) => a.seq - b.seq);
 
-  let result: ApplyKeyEditsToRawJsonResult;
-  try {
-    result = applyKeyEditsToRawJson(raw, orderedOps);
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    warnings.push(
-      `[applyKeyEdits] .keyman-touch-layout at "${touchPath}" is not valid JSON — key edits not applied: ${msg}`,
-    );
-    return { warnings };
-  }
-
-  if (result.json !== raw) {
-    vfs.set(touchPath, result.json, false);
-  }
-  warnings.push(...result.warnings);
+  const warnings = transformTouchLayoutInVfs(
+    vfs,
+    keyboardId,
+    (raw) => applyKeyEditsToRawJson(raw, orderedOps),
+    (touchPath, err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      return `[applyKeyEdits] .keyman-touch-layout at "${touchPath}" is not valid JSON — key edits not applied: ${msg}`;
+    },
+  );
   return { warnings };
 }

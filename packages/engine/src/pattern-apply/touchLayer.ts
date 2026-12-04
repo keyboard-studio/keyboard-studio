@@ -1,19 +1,16 @@
 /**
  * touchLayer — the single "absent `layer` slot === `default`" rule shared by
- * both touch-assignment appliers (IR-based and raw-JSON) and the studio's
- * touch gallery. Also the single case->layer placement rule
+ * the touch-assignment applier and the studio's touch gallery. Also the single case->layer placement rule
  * ({@link touchLayerForChar}), consumed by the desktop-modification-replay
- * appliers (IR-based and raw-JSON) AND by the studio touch gallery, which
+ * applier AND by the studio touch gallery, which
  * imports it from the package root rather than keeping its own copy.
  *
- * That invariant used to be encoded three times (applyTouchAssignments.ts,
- * applyTouchAssignmentsToRawJson.ts, TouchGallery.tsx's `normalizeTouchSlots`)
- * — this module is the one place it is stated, so the four call sites can
+ * That invariant used to be encoded three times (an IR assignment applier, since
+ * removed, applyTouchAssignmentsToRawJson.ts, TouchGallery.tsx's `normalizeTouchSlots`)
+ * — this module is the one place it is stated, so the call sites can
  * never independently drift on what "no `layer` slot" means.
  *
- * @see applyTouchAssignments.ts
  * @see applyTouchAssignmentsToRawJson.ts
- * @see applyDesktopModifications.ts
  * @see applyDesktopModificationsToRawJson.ts
  * @see ../../studio/src/editors/assignLoop/TouchGallery.tsx (`normalizeTouchSlots`)
  * @see ../../studio/src/editors/assignLoop/TouchGallery.tsx (`touchMechanismLabel`)
