@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<visualkeyboard>
+  <header>
+    <version>10.0</version>
+    <kbdname>bom</kbdname>
+    <flags>
+      <displayunderlying/>
+    </flags>
+  </header>
+  <encoding name="unicode" fontname="Lateef" fontsize="14">
+    <layer shift="">
+      <key vkey="K_A">ا</key>
+    </layer>
+  </encoding>
+</visualkeyboard>

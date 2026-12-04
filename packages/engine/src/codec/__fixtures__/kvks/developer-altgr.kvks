@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<visualkeyboard>
+  <header>
+    <version>10.0</version>
+    <kbdname>developer_altgr</kbdname>
+    <flags>
+      <key102/>
+      <usealtgr/>
+    </flags>
+  </header>
+  <encoding name="unicode" fontname="Arial" fontsize="-12">
+    <layer shift="RA">
+      <key vkey="K_0">@</key>
+      <key vkey="K_E">€</key>
+      <key vkey="K_RBRKT">¤</key>
+      <key vkey="K_2">~</key>
+      <key vkey="K_HYPHEN">]</key>
+    </layer>
+    <layer shift="">
+      <key vkey="K_A">a</key>
+      <key vkey="K_Q">q</key>
+      <key vkey="K_SPACE"></key>
+    </layer>
+    <layer shift="S">
+      <key vkey="K_A">&amp;</key>
+      <key vkey="K_B">&lt;</key>
+      <key vkey="K_C">&gt;</key>
+      <key vkey="K_D">"'</key>
+    </layer>
+  </encoding>
+</visualkeyboard>

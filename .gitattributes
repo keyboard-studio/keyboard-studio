@@ -23,3 +23,7 @@
 
 # Git hooks are run by sh; CRLF would break the shebang line.
 .githooks/* text eol=lf
+
+# .kvks round-trip fixtures: the bytes ARE the test (CRLF, BOM, no final newline).
+# Stored and checked out untouched, whatever core.autocrlf says.
+packages/engine/src/codec/__fixtures__/kvks/** -text
