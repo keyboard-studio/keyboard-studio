@@ -1466,7 +1466,7 @@ export const AUTOSAVE_DEBOUNCE_MS = 500;
  * (draftPersistence.ts) re-pins `resolveActiveProjectKey()` to the resumed
  * project's OWN key, but does NOT itself reinstall this module's autosave
  * subscription — that lives in a React ref (StudioShell's `SurveyView`,
- * `autosaveTeardownRef`) this module has no handle on. When the résumé
+ * sessionLifecycle.ts's teardown) this module has no handle on. When the résumé
  * happens while `SurveyView` is ALREADY mounted (the top-bar
  * `CurrentKeyboardIndicator` switcher, reachable from every step, not just
  * `MyKeyboardsList`'s profile-page Resume button — see FINDING 1), no route
