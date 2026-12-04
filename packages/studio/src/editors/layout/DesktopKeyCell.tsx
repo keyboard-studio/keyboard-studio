@@ -10,7 +10,7 @@
 // selected cell's detail panel, not off the cell.
 
 import type { DesktopCellViewModel } from "./desktopGridViewModel.ts";
-import { displayChar } from "../../lib/irToCarveNodes.ts";
+import { displayChar } from "../../lib/keyDisplayLabels.ts";
 import { BG_CARD, BORDER, ACCENT, TEXT_DIM, TEXT_MAIN, FONT } from "../../lib/galleryTheme.ts";
 import { FONT_MONO } from "../../ui/theme.ts";
 import { useLayoutCopy } from "./useLayoutCopy.ts";

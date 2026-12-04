@@ -24,7 +24,8 @@ import {
   shortestKeySteps,
   type CharGroup,
 } from "./docContent.ts";
-import { charProducerCandidates, displayChar } from "./irToCarveNodes.ts";
+import { charProducerCandidates } from "./irToCarveNodes.ts";
+import { displayChar } from "./keyDisplayLabels.ts";
 import type { LayoutFamilyValue } from "./layoutFamily.ts";
 
 /** At most this many example rows in the README's How to type table (spec 110 FR-004). */

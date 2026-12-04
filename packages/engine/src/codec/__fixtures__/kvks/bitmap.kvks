@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<visualkeyboard>
+  <header>
+    <version>10.0</version>
+    <kbdname>bitmap</kbdname>
+    <flags>
+      <displayunderlying/>
+      <usealtgr/>
+    </flags>
+  </header>
+  <encoding name="unicode" fontname="Lateef" fontsize="14">
+    <layer shift="LC">
+      <key vkey="K_Q">q</key>
+      <key vkey="K_COMMA">
+        <bitmap>Qk22iwAAAAAAADYAAAAoAAAAYAAAAF0AAAABACAAAAAAAICLAAAAAAAAAAAAAAAAAAAAAAAA////
+AP///wD///8A////AP///wD///8A////AP///wD///8A////AP///wD///8A////AP///wD///8A
+////AP///wD///8A////AP///wD///8A////AP///w==</bitmap>
+      </key>
+      <key vkey="K_W">w</key>
+    </layer>
+  </encoding>
+</visualkeyboard>

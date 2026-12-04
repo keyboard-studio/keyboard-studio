@@ -17,12 +17,11 @@ import type {
   LayoutContext,
   OutputElement,
 } from "@keyboard-studio/contracts";
+import { findSystemStoreIgnoringCaseAndAmpersand } from "../ir-query/index.js";
 
 /** `&MNEMONICLAYOUT` set to `1`: keys are positional by character, not by vkey. */
 export function isMnemonicKeyboard(ir: KeyboardIR): boolean {
-  const store = ir.stores.find(
-    (s) => s.isSystem && s.name.replace(/^&/, "").toUpperCase() === "MNEMONICLAYOUT",
-  );
+  const store = findSystemStoreIgnoringCaseAndAmpersand(ir, "MNEMONICLAYOUT");
   if (store === undefined) return false;
   let text = "";
   for (const it of store.items) if (it.kind === "char") text += it.value;

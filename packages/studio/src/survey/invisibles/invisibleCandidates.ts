@@ -23,7 +23,7 @@ import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { isBidiControlCodePoint } from "@keyboard-studio/engine";
 import { toUPlusNotation } from "@keyboard-studio/contracts";
-import { invisibleCharLabel } from "../../lib/irToCarveNodes.ts";
+import { invisibleCharLabel } from "../../lib/keyDisplayLabels.ts";
 import { isFormatChar } from "../charNormUtils.ts";
 
 export type InvisibleRelevance = "always" | "rtl" | "carried-over";

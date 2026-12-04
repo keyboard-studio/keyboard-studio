@@ -25,7 +25,7 @@ import {
 import { resolveCarvedCombos } from '../../lib/carvedCombo.ts';
 import { pairedCascadeChars } from '../../lib/carveCascadePreview.ts';
 import { ReviewCarvedKeysDialog } from './ReviewCarvedKeys.tsx';
-import { displayChar } from '../../lib/irToCarveNodes.ts';
+import { displayChar } from '../../lib/keyDisplayLabels.ts';
 import { carveRecommendation } from '../../survey/carve/carveRecommendation.ts';
 import type { RecommendedRemovalChar } from '../../lib/irToCarveNodes.ts';
 import {

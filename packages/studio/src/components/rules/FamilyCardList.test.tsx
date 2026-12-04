@@ -69,7 +69,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useGuardIntentStore.getState().resetForTest();
-  useRulesStepUiStore.getState().resetForTest();
+  useRulesStepUiStore.getState().reset();
   vi.restoreAllMocks();
 });
 

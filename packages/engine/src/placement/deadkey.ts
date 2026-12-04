@@ -52,6 +52,7 @@ import type {
 import { ruleContextElements, ruleLhsKind } from "../shared/rule-shape.js";
 import { US_UNSHIFTED, isSingleCodepoint } from "./filters.js";
 import { isRewritePlatformGuard } from "../codec/target-guards.js";
+import { findStoreExact } from "../ir-query/index.js";
 
 // ---------------------------------------------------------------------------
 // Base-letter -> vkey lookup (inverse of the engine's pinned US base layout)
@@ -113,7 +114,7 @@ function stripPlusMarker(rule: IRRule): ContextElement[] {
  *  `null` if the store is missing or contains any non-char item (e.g. a
  *  vkey/deadkey/any store). */
 function resolvePureCharStore(ir: KeyboardIR, name: string): string[] | null {
-  const store = ir.stores.find((s) => s.name === name);
+  const store = findStoreExact(ir, name);
   if (!store) return null;
   const chars: string[] = [];
   for (const item of store.items) {

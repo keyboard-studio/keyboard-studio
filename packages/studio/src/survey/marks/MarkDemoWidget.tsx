@@ -25,7 +25,7 @@ import { useState } from "react";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { MarkInputOrder } from "@keyboard-studio/contracts";
 import type { MarkTreatment } from "@keyboard-studio/engine";
-import { prefixCombiningMark } from "../../lib/irToCarveNodes.ts";
+import { prefixCombiningMark } from "../../lib/keyDisplayLabels.ts";
 import { BORDER, TEXT_DIM, TEXT_MAIN, mutedParaFlush } from "../surveyStyles.ts";
 
 export interface MarkDemoWidgetProps {

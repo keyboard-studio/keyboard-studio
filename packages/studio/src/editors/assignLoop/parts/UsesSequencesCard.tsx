@@ -30,7 +30,7 @@
 
 import { Trans } from "@lingui/react/macro";
 import type { MechanismAssignment, Modality } from "@keyboard-studio/contracts";
-import { displayChar } from "../../../lib/irToCarveNodes.ts";
+import { displayChar } from "../../../lib/keyDisplayLabels.ts";
 import { getCharMechanisms } from "./charMechanisms.ts";
 import { BG_CARD, BORDER, TEXT_DIM, TEXT_MAIN, FONT } from "../../../lib/galleryTheme.ts";
 

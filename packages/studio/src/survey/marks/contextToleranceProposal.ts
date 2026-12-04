@@ -11,7 +11,7 @@
 import type { MarksContextToleranceDecision, RuleToleranceFinding, SimKeyInput } from "@keyboard-studio/contracts";
 import type { TransformProposal } from "@keyboard-studio/engine";
 
-import { vkeyLabel } from "../../lib/irToCarveNodes.ts";
+import { vkeyLabel } from "../../lib/keyDisplayLabels.ts";
 import type { ContextToleranceState } from "../../stores/workingCopyStore.ts";
 
 /** Plain-text pieces the builder needs; the caller localizes them. */

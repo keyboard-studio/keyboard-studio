@@ -17,69 +17,35 @@
 // never the 300ms validator/WASM-oracle debounce cycle and never a second
 // validation path — see the comment on installDraftAutosave below.
 
+import { repairOpenDraftDescriptor } from "./persistWorkingCopy.ts";
 import {
-  AnswerTypeSchema,
-  DecisionProposalSourceSchema,
-  type DecisionPayload,
-  type DeclaredRole,
-} from "@keyboard-studio/contracts";
-import {
-  clearGuardRuleIdsIfModelsChanged,
-  prepareWorkingCopySnapshot,
-  repairOpenDraftDescriptor,
-  snapshotWorkingCopyData,
-} from "./persistWorkingCopy.ts";
+  captureDraftSlices,
+  captureRevision,
+  restoreDraftSlices,
+  restoreRevision,
+  subscribeToPersistedStores,
+  type DraftRestoreContext,
+  type RevisionSnapshot,
+} from "./projectStores.ts";
+import { appendMigrationOrphans, isPlainRecord } from "./draftSliceCodecs.ts";
+// Re-exported so the callers and tests that import them from here are unchanged;
+// they live in the leaf draftSliceCodecs.ts so the project-store registry can use them.
+export {
+  filterSurveyAnswersForDraft,
+  rehydrateAnswersFromDecisions,
+  restoreSurveyAnswerSnapshot,
+} from "./draftSliceCodecs.ts";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
-import { useGuardIntentStore } from "../stores/guardIntentStore.ts";
-import { clearOpenSession, useOpenUndoStore, type OpenUndoRecord } from "../stores/openUndoStore.ts";
 import { useTestingStore, mergeTestingRecords } from "../stores/testingStore.ts";
 import type { WorkingCopyData } from "../stores/workingCopyStore.ts";
-import {
-  applyTraversalSnapshot,
-  snapshotTraversal,
-  useSurveySessionStore,
-} from "../stores/surveySessionStore.ts";
-import {
-  getCharacterInventoryValue,
-  inventoryOps,
-  restoreInventoryFromSnapshot,
-} from "../survey/useInventoryDraft.ts";
-import type {
-  DraftProvenance,
-  InvisibleDecision,
-  PhaseBDraftSnapshotShape,
-} from "../survey/phaseBDraftOps.ts";
-import {
-  applySurveyAnswerSnapshot,
-  getSurveyAnswerSnapshot,
-  useSurveyAnswerStore,
-  type SavedAnswer,
-  type StepAnswers,
-  type StepStatus,
-  type SurveyAnswerSnapshot,
-} from "../stores/surveyAnswerStore.ts";
-import { DEFAULT_PHASE_B_FONT, isPhaseBFontValue } from "../survey/surveyStyles.ts";
+import { useSurveySessionStore } from "../stores/surveySessionStore.ts";
+import type { SavedAnswer, StepAnswers } from "../stores/surveyAnswerStore.ts";
 import { deriveProjectLabel } from "./projectLabel.ts";
 import { answerFilledIds } from "../survey/questions/answerFilledIds.ts";
-import {
-  applyDecisionRecordSnapshot,
-  snapshotDecisionRecord,
-  useDecisionLogStore,
-} from "../decisions/decisionLogStore.ts";
 import { parseDecisionRecord, shedDecisionDetail } from "@keyboard-studio/engine";
-import { alphabetKeyOf } from "../steps/evidence.ts";
 import { questionRegistry, RETIRED_QUESTION_DECISIONS } from "../survey/questions/registry.ts";
-import {
-  applyDecisionSnapshot,
-  getDecisionSnapshot,
-  peekDecision,
-  useDecisionStore,
-} from "../stores/decisionStore.ts";
-import {
-  applyCriteriaRecordSnapshot,
-  getCriteriaRecordSnapshot,
-  EMPTY_CRITERIA_RECORD,
-} from "../stores/criteriaRecordStore.ts";
+import { applyDecisionRecordSnapshot } from "../decisions/decisionLogStore.ts";
+import { getDecisionSnapshot, peekDecision } from "../stores/decisionStore.ts";
 import { deriveIdentityResult, deriveScaffoldSpec } from "../decisions/identitySelectors.ts";
 import { stepHasSettles } from "../decisions/screenSettles.ts";
 import { answerProvenance } from "../decisions/answerProvenance.ts";
@@ -841,26 +807,12 @@ export function saveDraft(projectKey: string): void {
     projectKey,
     displayName,
     languageTag,
-    workingCopy: snapshotWorkingCopyData(),
-    traversal: snapshotTraversal(),
-    // spec 053 FR-005: the decision trail survives a reload. Written unshed —
-    // localStorage has room, and the author's own machine should keep the full
-    // detail. The cloud-size shed happens on the sync path only (see the flush
-    // in startCloudSync), so a large record degrades what SYNCS, never what is
-    // saved locally.
-    decisionRecord: snapshotDecisionRecord(),
-    // spec 079 R-01: saved answers and within-step positions survive a reload.
-    // Spec 088 FR-006: survey-question answers are NOT persisted here — the
-    // `decisions` slice below is their only saved record. The filter keeps
-    // position/status and gallery-step answers (090 retires those).
-    surveyAnswers: filterSurveyAnswersForDraft(getSurveyAnswerSnapshot()),
-    // spec 088 FR-007: the live decision set, keyed by decision id.
-    decisions: getDecisionSnapshot(),
-    // spec 094: test builds and tester reports. Omitted until there is one.
-    ...testingField(useTestingStore.getState().snapshot()),
-    // spec 084 D5: the author's criteria attestations and confirmations,
-    // keyed by criterion id.
-    criteriaRecord: getCriteriaRecordSnapshot(),
+    // Every store's slice, in the registry's order (projectStores.ts). The
+    // decision trail is written unshed: localStorage has room, and the author's
+    // own machine should keep the full detail. The cloud-size shed happens on the
+    // sync path only (see the flush in startCloudSync), so a large record degrades
+    // what SYNCS, never what is saved locally.
+    ...captureDraftSlices(),
   };
 
   try {
@@ -933,306 +885,6 @@ function discardCorruptDraft(projectKey: string): void {
   if (resolveActiveProjectKey() === projectKey) {
     clearActiveProjectKey();
   }
-}
-
-/** True for a plain JSON object (not null, not an array). */
-function isPlainRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-/** The string-valued entries of a plain record, dropping anything malformed. */
-function stringEntries(v: unknown): Record<string, string> {
-  if (!isPlainRecord(v)) return {};
-  const out: Record<string, string> = {};
-  for (const [k, val] of Object.entries(v)) if (typeof val === "string") out[k] = val;
-  return out;
-}
-
-/**
- * A draft saved before spec 079 carries a built alphabet but no
- * `alphabetEvidenceKey`. Unstamped means "first build" to the characters
- * prefill confirm, which would wipe it; the alphabet was built from the
- * identity and base restored alongside it, so stamp their key here instead
- * (spec 079 R-07, FR-032). Runs after the traversal restore it reads.
- */
-function stampPre079Alphabet(): void {
-  const draft = getCharacterInventoryValue();
-  if (draft.alphabetEvidenceKey !== undefined || draft.chars.length === 0) return;
-  const { localStart } = useSurveySessionStore.getState();
-  const identityResult = deriveIdentityResult(getDecisionSnapshot());
-  if (identityResult === null || localStart === null) return;
-  inventoryOps("characters").setAlphabetEvidenceKey(alphabetKeyOf(identityResult, localStart));
-}
-
-/**
- * Append migration orphans to the decision trail (spec 088 T030;
- * OPEN-088-1 ruled by the owner 2026-10-06, km-lead proposals Q1: the
- * trail is the surface). Each orphan — a value this build could not map
- * — is appended as an ordinary survey-answer entry carrying its value,
- * so the author can see what the old draft held and re-answer it in the
- * current questions. The entry uses the trail's existing shape
- * throughout: the unresolvable question id renders through the trail's
- * normal degraded-label path (FR-035), and provenance is "hand-set" —
- * the truthful floor for a value the author gave, with no proposal
- * evidence surviving migration (the same floor recordSurveyAnswers
- * uses). Appending is idempotent: the log's append() no-ops an
- * identical (slot, payload, provenance) revisit, so re-applying the
- * same migrated envelope cannot duplicate entries.
- */
-function appendMigrationOrphans(orphans: readonly MigrationOrphan[]): void {
-  for (const orphan of orphans) {
-    const value = orphan.value;
-    // DecisionPayload's survey-answer variant is discriminated by
-    // answerType, so the payload is built per value shape.
-    const payload: DecisionPayload =
-      typeof value === "boolean"
-        ? { kind: "survey-answer", questionId: orphan.questionId, answerType: "boolean", value }
-        : Array.isArray(value)
-          ? {
-              kind: "survey-answer",
-              questionId: orphan.questionId,
-              answerType: "char-list",
-              value: value as string[],
-            }
-          : {
-              kind: "survey-answer",
-              questionId: orphan.questionId,
-              answerType: "text",
-              value: value as string,
-            };
-    useDecisionLogStore.getState().append({
-      stepId: orphan.stepId,
-      payload,
-      provenance: { agency: "hand-set" },
-    });
-  }
-}
-
-/**
- * Migrate a legacy `phaseBDraft` slice into the inventory decision
- * values (spec 090 T025): parse tolerantly and record the mapped
- * values. The unmappable entries are RETURNED, not appended here: the
- * caller appends them after the decisionRecord restore, whose hydrate
- * would otherwise replace the log and erase them (the same reason the
- * envelope's own migrationOrphans append runs last). A record with no
- * slice migrates nothing.
- */
-function migratePhaseBDraftSlice(raw: unknown): MigrationOrphan[] {
-  if (raw === undefined) return [];
-  const { snapshot, orphans } = parsePhaseBDraftSlice(raw);
-  restoreInventoryFromSnapshot(snapshot);
-  return orphans;
-}
-
-/** The slice fields the v2 phase-B draft slice could carry (spec 090 T025). */
-const PHASE_B_SLICE_KEYS: ReadonlySet<string> = new Set([
-  "chars",
-  "declaredRoles",
-  "provenance",
-  "exemplarDigraphs",
-  "loanwordChars",
-  "rejected",
-  "proposalConfidence",
-  "proposalRelease",
-  "exemplarMethodDeclined",
-  "seededProposals",
-  "invisibleDecisions",
-  "alphabetEvidenceKey",
-  "selectedFont",
-]);
-
-/**
- * Parse a legacy `phaseBDraft` slice (spec 090 T025 migration) field by
- * field and tolerantly — the retired `restorePhaseBDraftSnapshot`
- * semantics: a malformed field restores to its empty default and keeps
- * everything else. The one change T025 makes: entries the tolerant parse
- * cannot map into the decision values are no longer dropped silently —
- * each is returned as a {@link MigrationOrphan} so the restore can
- * surface it in the decision trail (the 088 T030 surface; never dropped,
- * 087 Q5 precedent).
- */
-function parsePhaseBDraftSlice(raw: unknown): {
-  snapshot: PhaseBDraftSnapshotShape;
-  orphans: MigrationOrphan[];
-} {
-  const orphans: MigrationOrphan[] = [];
-  const orphan = (field: string, value: unknown): void => {
-    orphans.push({
-      questionId: `phaseBDraft.${field}`,
-      stepId: "characters",
-      value: Array.isArray(value) ? value.map((v) => String(v)) : String(value),
-    });
-  };
-  const pb = isPlainRecord(raw) ? raw : {};
-  for (const key of Object.keys(pb)) {
-    if (!PHASE_B_SLICE_KEYS.has(key)) orphan(key, pb[key]);
-  }
-  /** The string members of an array field; unmappable members become orphans. */
-  const keptStrings = (field: string, v: unknown): string[] => {
-    if (!Array.isArray(v)) {
-      if (v !== undefined) orphan(field, v);
-      return [];
-    }
-    const dropped = v.filter((x) => typeof x !== "string");
-    if (dropped.length > 0) orphan(field, dropped);
-    return v.filter((x): x is string => typeof x === "string");
-  };
-  /** The string entries of a record field; non-string values become orphans. */
-  const keptEntries = (field: string, v: unknown): Record<string, string> => {
-    const out: Record<string, string> = {};
-    if (!isPlainRecord(v)) {
-      if (v !== undefined) orphan(field, v);
-      return out;
-    }
-    for (const [k, val] of Object.entries(v)) {
-      if (typeof val === "string") out[k] = val;
-      else orphan(`${field}.${k}`, val);
-    }
-    return out;
-  };
-  const declaredRoles: Record<string, DeclaredRole> = {};
-  for (const [k, v] of Object.entries(keptEntries("declaredRoles", pb.declaredRoles))) {
-    if (v === "letter" || v === "mark") declaredRoles[k] = v;
-    else orphan(`declaredRoles.${k}`, v);
-  }
-  const invisibleDecisions: Record<string, InvisibleDecision> = {};
-  for (const [k, v] of Object.entries(keptEntries("invisibleDecisions", pb.invisibleDecisions))) {
-    if (v === "accepted" || v === "declined") invisibleDecisions[k] = v;
-    else orphan(`invisibleDecisions.${k}`, v);
-  }
-  if (pb.alphabetEvidenceKey !== undefined && typeof pb.alphabetEvidenceKey !== "string") {
-    orphan("alphabetEvidenceKey", pb.alphabetEvidenceKey);
-  }
-  if (pb.selectedFont !== undefined && !isPhaseBFontValue(pb.selectedFont)) {
-    orphan("selectedFont", pb.selectedFont);
-  }
-  return {
-    orphans,
-    snapshot: {
-      chars: keptStrings("chars", pb.chars),
-      declaredRoles,
-      // Provenance values are an open string union at the storage boundary; the
-      // store only ever compares them against "author", so an unknown origin
-      // simply renders as a proposal from an unnamed source rather than being
-      // dropped and silently re-attributed to the author.
-      provenance: keptEntries("provenance", pb.provenance) as Record<string, DraftProvenance>,
-      // Kept OUT of `chars` on the way back in, exactly as on the way out — the
-      // clusters' constituent letters are the alphabet; the clusters are a note
-      // about it.
-      exemplarDigraphs: keptStrings("exemplarDigraphs", pb.exemplarDigraphs),
-      // Loanword-tier letters: also kept out of `chars`, for the same reason —
-      // they are needed, but they are not the alphabet.
-      loanwordChars: keptStrings("loanwordChars", pb.loanwordChars),
-      rejected: keptStrings("rejected", pb.rejected),
-      proposalConfidence: keptEntries("proposalConfidence", pb.proposalConfidence),
-      proposalRelease: keptEntries("proposalRelease", pb.proposalRelease),
-      exemplarMethodDeclined: pb.exemplarMethodDeclined === true,
-      // spec 075 sticky fields — same tolerant treatment, same reason.
-      seededProposals: keptStrings("seededProposals", pb.seededProposals),
-      invisibleDecisions,
-      // spec 079 R-07: a non-string key is dropped, never coerced — an absent
-      // key reads as "not yet stamped", which the prefill confirm handles.
-      ...(typeof pb.alphabetEvidenceKey === "string" ? { alphabetEvidenceKey: pb.alphabetEvidenceKey } : {}),
-      selectedFont: isPhaseBFontValue(pb.selectedFont) ? pb.selectedFont : DEFAULT_PHASE_B_FONT,
-    },
-  };
-}
-
-function isSavedValue(value: unknown): value is SavedAnswer["value"] {
-  return (
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    (Array.isArray(value) && value.every((v) => typeof v === "string"))
-  );
-}
-
-/**
- * A stored answer's pre-filled proposal, or `undefined` when it is absent or
- * malformed. Dropping a bad proposal keeps the answer itself: the value is what
- * the author has, and losing the proposal only loses the "kept the default"
- * reading of it.
- */
-function restoreAnswerProposal(raw: unknown): SavedAnswer["proposal"] {
-  if (!isPlainRecord(raw) || !isSavedValue(raw.value)) return undefined;
-  if (raw.source === undefined) return { value: raw.value };
-  const source = DecisionProposalSourceSchema.safeParse(raw.source);
-  return source.success ? { value: raw.value, source: source.data } : undefined;
-}
-
-/** One stored answer, or `null` when any field is malformed — never a guess. */
-function restoreSavedAnswer(raw: unknown): SavedAnswer | null {
-  if (!isPlainRecord(raw)) return null;
-  const { value, answerType, origin, stage, evidenceKey, screenId, savedAt } = raw;
-  if (!isSavedValue(value)) return null;
-  // Bound to AnswerTypeSchema so a new AnswerType can't silently desync here.
-  if (!AnswerTypeSchema.safeParse(answerType).success) return null;
-  if (
-    origin !== "proposed" &&
-    origin !== "confirmed" &&
-    origin !== "overturned" &&
-    origin !== "migrated-from-guard" &&
-    origin !== "imported"
-  )
-    return null;
-  if (stage !== "draft" && stage !== "confirmed") return null;
-  if (evidenceKey !== null && typeof evidenceKey !== "string") return null;
-  if (typeof screenId !== "string") return null;
-  const proposal = restoreAnswerProposal(raw.proposal);
-  return {
-    value,
-    answerType: answerType as SavedAnswer["answerType"],
-    origin,
-    ...(proposal !== undefined ? { proposal } : {}),
-    stage,
-    evidenceKey,
-    screenId,
-    savedAt: typeof savedAt === "number" ? savedAt : 0,
-  };
-}
-
-function restoreStepStatus(raw: unknown): StepStatus {
-  if (isPlainRecord(raw)) {
-    if (raw.kind === "finished") return { kind: "finished" };
-    if (
-      raw.kind === "not-asked" &&
-      isPlainRecord(raw.reason) &&
-      typeof raw.reason.code === "string" &&
-      typeof raw.evidenceKey === "string"
-    ) {
-      return { kind: "not-asked", reason: { code: raw.reason.code }, evidenceKey: raw.evidenceKey };
-    }
-  }
-  return { kind: "in-progress" };
-}
-
-/**
- * Rebuild the {@link SurveyAnswerSnapshot} a stored envelope carries, modelled
- * on {@link parsePhaseBDraftSlice} (spec 079 FR-032): an unknown step id is
- * kept verbatim (forward-compat), a malformed answer is DROPPED so that one
- * question shows its proposal, and a missing field yields an empty store.
- */
-export function restoreSurveyAnswerSnapshot(raw: unknown): SurveyAnswerSnapshot {
-  const sa = isPlainRecord(raw) ? raw : {};
-  const steps: Record<string, StepAnswers> = {};
-  if (isPlainRecord(sa.steps)) {
-    for (const [stepId, rawStep] of Object.entries(sa.steps)) {
-      if (!isPlainRecord(rawStep)) continue;
-      const answers: Record<string, SavedAnswer> = {};
-      if (isPlainRecord(rawStep.answers)) {
-        for (const [answerId, rawAnswer] of Object.entries(rawStep.answers)) {
-          const answer = restoreSavedAnswer(rawAnswer);
-          if (answer !== null) answers[answerId] = answer;
-        }
-      }
-      steps[stepId] = {
-        answers,
-        position: typeof rawStep.position === "string" ? rawStep.position : null,
-        status: restoreStepStatus(rawStep.status),
-        lastRecorded: stringEntries(rawStep.lastRecorded),
-      };
-    }
-  }
-  return { steps, recordedScreenOf: stringEntries(sa.recordedScreenOf) };
 }
 
 /**
@@ -1423,119 +1075,6 @@ function readRawDraft(projectKey: string): string | null {
 }
 
 /**
- * Spec 088 FR-006 (T015): the draft writer's `surveyAnswers` slice keeps
- * within-step position, step status, and GALLERY-step answers (spec 090
- * retires those); survey-question answers are removed — their only saved
- * record is the envelope's `decisions` slice. An answer counts as a
- * survey-question answer iff its id is a question-registry module id.
- */
-export function filterSurveyAnswersForDraft(snapshot: SurveyAnswerSnapshot): SurveyAnswerSnapshot {
-  const steps: Record<string, StepAnswers> = {};
-  for (const [stepId, step] of Object.entries(snapshot.steps)) {
-    const answers: Record<string, SavedAnswer> = {};
-    for (const [answerId, answer] of Object.entries(step.answers)) {
-      if (questionRegistry[answerId] === undefined) answers[answerId] = answer;
-    }
-    steps[stepId] = { ...step, answers };
-  }
-  return { steps, recordedScreenOf: snapshot.recordedScreenOf };
-}
-
-/** decision id → the question id that provides it (087: exactly one provider per decision). */
-function questionIdByDecisionId(): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const [questionId, mod] of Object.entries(questionRegistry)) {
-    for (const id of answerFilledIds(mod)) {
-      if (!map.has(id)) map.set(id, questionId);
-    }
-  }
-  return map;
-}
-
-const PROPOSAL_SOURCE_LABELS: ReadonlySet<string> = new Set([
-  "langtags", "cldr", "corpus", "axis-fill", "base", "identity", "region", "derived-from-axis", "analysis",
-]);
-
-/**
- * Spec 088 (T018): rebuild the survey-answer store's question answers from
- * the restored decision records, so a reload shows the author the answers
- * they gave (SC-001) even though the persisted `surveyAnswers` slice no
- * longer carries them. The decision store remains the only SAVED record;
- * this is a load-time projection into the runner's working state, exactly
- * as `restoreSurveyAnswerSnapshot` is for the persisted slice. Records
- * without a `step`, or whose decision no live question provides, are not
- * projected (they stay visible in the decision trail). A persisted answer
- * already present for the same question wins.
- */
-export function rehydrateAnswersFromDecisions(
-  decisions: DecisionSet,
-  base: SurveyAnswerSnapshot,
-  savedAt: number,
-): SurveyAnswerSnapshot {
-  const byDecision = questionIdByDecisionId();
-  const steps: Record<string, StepAnswers> = { ...base.steps };
-  for (const record of Object.values(decisions)) {
-    if (record === undefined || record.step === undefined) continue;
-    const questionId = byDecision.get(record.id);
-    if (questionId === undefined) continue;
-    const stepId = record.step;
-    const existing = steps[stepId];
-    if (existing !== undefined && existing.answers[questionId] !== undefined) continue;
-    const value = record.value as SavedAnswer["value"];
-    let answer: SavedAnswer;
-    if (record.offered !== undefined) {
-      answer = {
-        value,
-        answerType: typeof value === "boolean" ? "boolean" : Array.isArray(value) ? "char-list" : "text",
-        origin: "overturned",
-        proposal: {
-          value: record.offered as SavedAnswer["value"],
-          ...(record.provenance === "extracted" ? { source: "base" as const } : {}),
-        },
-        stage: "confirmed",
-        evidenceKey: null,
-        screenId: questionId,
-        savedAt,
-      };
-    } else if (record.provenance === "extracted" || record.provenance === "default") {
-      const proposalSource =
-        record.provenance === "extracted"
-          ? ("base" as const)
-          : record.source !== undefined && PROPOSAL_SOURCE_LABELS.has(record.source)
-            ? (record.source as NonNullable<SavedAnswer["proposal"]>["source"])
-            : undefined;
-      answer = {
-        value,
-        answerType: typeof value === "boolean" ? "boolean" : Array.isArray(value) ? "char-list" : "text",
-        origin: "proposed",
-        proposal: proposalSource !== undefined ? { value, source: proposalSource } : { value },
-        stage: "confirmed",
-        evidenceKey: null,
-        screenId: questionId,
-        savedAt,
-      };
-    } else {
-      answer = {
-        value,
-        answerType: typeof value === "boolean" ? "boolean" : Array.isArray(value) ? "char-list" : "text",
-        origin: "confirmed",
-        stage: "confirmed",
-        evidenceKey: null,
-        screenId: questionId,
-        savedAt,
-      };
-    }
-    steps[stepId] = {
-      answers: { ...(existing?.answers ?? {}), [questionId]: answer },
-      position: existing?.position ?? null,
-      status: existing?.status ?? { kind: "in-progress" },
-      lastRecorded: existing?.lastRecorded ?? {},
-    };
-  }
-  return { steps, recordedScreenOf: base.recordedScreenOf };
-}
-
-/**
  * Outcome of {@link applyEnvelopeToStores}. `"no-real-work"` (VR-2) is
  * distinguished from `"corrupt"` (VR-1 version mismatch, VR-3 bad traversal
  * shape, or a throw during the store-apply itself) because `loadDraft`
@@ -1550,7 +1089,7 @@ type ApplyEnvelopeOutcome =
  * The VR-1/VR-2/VR-3 shape validation and store-apply core shared by
  * `loadDraft` (a local record, keyed by `projectKey`) and `applyRemoteDraft`
  * (a server-fetched envelope, keyed by `envelope.projectKey`) — both restore
- * the SAME two stores from the SAME envelope shape and must reject the same
+ * every registered store from the SAME envelope shape and must reject the same
  * malformed shapes the same way. `pendingSlotKey` is whichever project key
  * the caller is restoring INTO, so the `PENDING_PROJECT_KEY` VR-2 exception
  * (F6 fix) reads the right key for each caller.
@@ -1559,7 +1098,6 @@ type ApplyEnvelopeOutcome =
  * the `wasDraftRestoredThisBoot()` / `restoredDraftSavedAt()` boot flags —
  * those are `loadDraft`-only side effects layered on top by its caller.
  */
-// Keep in step with RevisionSnapshot: a store restored here must also be captured and restored there, and vice versa.
 function applyEnvelopeToStores(input: DurableDraft, pendingSlotKey: string): ApplyEnvelopeOutcome {
   // Spec 088 (C-4.2): a v1 envelope is migrated BEFORE any version gate
   // runs, so the VR-1 check below only ever sees current-version envelopes
@@ -1598,112 +1136,29 @@ function applyEnvelopeToStores(input: DurableDraft, pendingSlotKey: string): App
   }
 
   try {
-    // Atomic multi-store restore: do ALL fallible work FIRST —
-    // `prepareWorkingCopySnapshot` is the only step that can throw (e.g.
-    // `atob()` on a corrupt Base64 VFS entry) — before mutating either store.
-    // The two commits below are pure (`setState` / object-spread) and cannot
-    // throw, so a failure can never leave the working-copy store patched while
-    // the survey-session store is not.
-    const workingCopyState = prepareWorkingCopySnapshot(envelope.workingCopy);
-    useWorkingCopyStore.setState(workingCopyState);
-    clearOpenSession();
-    clearGuardRuleIdsIfModelsChanged(envelope.workingCopy.startIr, workingCopyState);
-    applyTraversalSnapshot(envelope.traversal);
-
-    // The legacy phaseBDraft slice (P0 fix; removed from the written
-    // envelope by spec 090 T025): a record saved before T025 may carry
-    // one, and a malformed field is tolerated rather than discarding an
-    // otherwise-good record, since it's not load-bearing for
-    // working-copy/traversal correctness the way `traversal`'s shape is.
-    // `selectedFont` is validated the same tolerant way — an
-    // unrecognized value falls back to the default rather than
-    // discarding the record (and is surfaced as a migration orphan).
+    // Every store restores its own slice, in the registry's order
+    // (projectStores.ts). The one fallible step (`prepareWorkingCopySnapshot`,
+    // e.g. `atob()` on a corrupt Base64 VFS entry) is the first thing the
+    // working-copy slice does, before any store is touched; the rest are pure
+    // `setState` calls, so a failure can never leave the working copy patched
+    // while the survey session is not.
     //
-    // The STICKY decision fields ride along the same way (spec 044 FR-017;
-    // the gap was surfaced by spec 075 US4): `saveDraft` has always written
-    // `rejected`, `provenance`, `proposalConfidence`, `exemplarMethodDeclined`
-    // and `declaredRoles`, but this path used to rebuild the snapshot from
-    // `chars`/`exemplarDigraphs`/`selectedFont` alone, so a reload silently
-    // re-proposed every character the author had removed and flattened every
-    // proposed chip to "author". Each field is validated individually and
-    // degrades to its empty default, never discarding the record.
-    // decisions (spec 088 FR-007): the decision store is restored from the
-    // envelope's `decisions` slice — for a migrated v1 envelope, the records
-    // the migration built. Applied even when absent ({}), so a project
-    // switch never inherits another project's decisions.
-    //
-    // ORDER (specs 089 T017 + 090 T021, both landed on this): the
-    // decisions restore runs BEFORE the phase-B slice migration below.
-    // Spec 089: stampPre079Alphabet derives the identity it stamps from
-    // the decision store (it read the traversal-restored session field
-    // before T017, which is why this ordering used to be safe).
-    // Spec 090: since T021 the Phase B draft IS the character-inventory /
-    // invisibles-inventory decision records. T025 removed the slice from
-    // the written envelope; a record saved between the P0 fix and T025
-    // may still carry one. When the envelope's decisions already carry
-    // the inventory records they are canonical (the slice was folded
-    // from them at save time) and the slice is a stale duplicate — it is
-    // ignored. When they don't (every pre-090 draft), the slice holds
-    // the only copy and migrates into the values, with unmappable
-    // entries surfaced as decision-trail orphans, never dropped.
-    applyDecisionSnapshot(envelope.decisions ?? {});
-    // criteriaRecord (spec 084 D5): optional/additive, restored the same
-    // way — applied even when absent (the empty record), so a pre-084
-    // draft (or a project switch) starts from an empty record rather than
-    // inheriting another project's attestations or confirmations.
-    applyCriteriaRecordSnapshot(envelope.criteriaRecord ?? EMPTY_CRITERIA_RECORD);
-    const decisionsCarryInventory =
-      envelope.decisions?.["character-inventory"] !== undefined ||
-      envelope.decisions?.["invisibles-inventory"] !== undefined;
-    let sliceOrphans: MigrationOrphan[] = [];
-    if (!decisionsCarryInventory) {
-      sliceOrphans = migratePhaseBDraftSlice((envelope as unknown as Record<string, unknown>).phaseBDraft);
-    }
-    stampPre079Alphabet();
-
-    // surveyAnswers (spec 079 R-01, FR-032): optional/additive, restored the
-    // same tolerant way. Applied even when absent, so a pre-079 draft (or a
-    // project switch) starts from an empty store rather than inheriting another
-    // project's answers. Spec 088: the persisted slice no longer carries
-    // survey-question answers, so they are projected back from the restored
-    // decision records (rehydrateAnswersFromDecisions) — the decisions stay
-    // the only saved record.
-    applySurveyAnswerSnapshot(
-      rehydrateAnswersFromDecisions(
-        envelope.decisions ?? {},
-        restoreSurveyAnswerSnapshot(envelope.surveyAnswers),
-        envelope.savedAt,
-      ),
-    );
-
-    // decisionRecord (spec 053 FR-005): optional/additive, restored the same
-    // tolerant way as phaseBDraft above — a record written before the field
-    // existed, or one written by a build whose entry shape this build does not
-    // recognise, restores as far as it validates and never discards an otherwise
-    // good draft (SC-009).
-    //
-    // Routed through the engine's `parseDecisionRecord` rather than a second
-    // validator written here: that function is the one place the contract's
-    // version-tolerance table is implemented, and it takes text, so the stored
-    // object is re-stringified to reach it. One tolerant reader for both the
-    // draft path and the packaged-sidecar path is worth a JSON round-trip.
-    if (envelope.decisionRecord !== undefined) {
-      const decisions = parseDecisionRecord(JSON.stringify(envelope.decisionRecord));
-      if (!decisions.unreadable) {
-        applyDecisionRecordSnapshot(decisions.record, decisions.droppedCount);
-      }
-    }
-
-    // testing (spec 094 R6): optional/additive, applied even when absent so a
-    // project switch never inherits another project's builds. A submitted
-    // project's record restores read-only.
-    useTestingStore.getState().hydrate(envelope.testing, { frozen: isProjectFrozen(pendingSlotKey) });
-    // migrationOrphans → the decision trail (spec 088 T030; OPEN-088-1
-    // ruled by the owner 2026-10-06, km-lead proposals Q1: the trail is
-    // the surface) — see appendMigrationOrphans. The legacy phase-B
-    // slice's orphans (spec 090 T025) join them here, after the
-    // decisionRecord hydrate above, for the same reason.
-    appendMigrationOrphans([...sliceOrphans, ...(envelope.migrationOrphans ?? [])]);
+    // Each slice other than the working copy and traversal is optional and
+    // additive: applied even when absent, so a project switch never inherits
+    // another project's state, and a record written before a field existed (or
+    // by a build whose entry shape this one does not recognise) restores as far
+    // as it validates and never discards an otherwise good draft.
+    const ctx: DraftRestoreContext = {
+      frozen: isProjectFrozen(pendingSlotKey),
+      savedAt: envelope.savedAt,
+      orphans: [],
+    };
+    restoreDraftSlices(envelope, ctx);
+    // migrationOrphans -> the decision trail (spec 088 T030; the trail is the
+    // surface). The legacy phase-B slice's orphans (spec 090 T025) join them,
+    // after the decision record restored, whose hydrate would otherwise replace
+    // the log and erase them.
+    appendMigrationOrphans([...ctx.orphans, ...(envelope.migrationOrphans ?? [])]);
 
     // An Adapt draft saved before Open carried the package descriptor gets it
     // back in the background; a failure leaves the draft as it was.
@@ -1721,70 +1176,26 @@ function applyEnvelopeToStores(input: DurableDraft, pendingSlotKey: string): App
 // Revision snapshot — "Discard changes and go back" (spec 094 research R3)
 // ---------------------------------------------------------------------------
 
-/**
- * Everything a revision from Output can change, taken in memory when the
- * author arrives at the step: the same stores a draft restore covers, minus
- * the traversal (the return jump owns where the author lands). A pane step
- * writes its decisions, survey answers and the decision record as well as the
- * working copy, so a working-copy-only snapshot would leave those behind on
- * Discard. Since spec 090 the decision store also holds what the phase-B draft
- * used to (the character and invisibles inventories).
- *
- * Never persisted. It is the same in-memory form the autosave already takes,
- * restored into the SAME stores — a rollback of the one working copy, not a
- * second copy (Article III).
- */
-// Keep in step with applyEnvelopeToStores: a store captured here must also be restored by the draft restore, and vice versa.
-export interface RevisionSnapshot {
-  workingCopy: DurableDraft["workingCopy"];
-  decisions: DecisionSet;
-  surveyAnswers: SurveyAnswerSnapshot;
-  decisionRecord: NonNullable<DurableDraft["decisionRecord"]>;
-  /**
-   * The Open undo log on arrival (spec 111 FR-045). Discard restores the file
-   * text and puts the log back to exactly this: its depth at arrival, and the
-   * same steps even if some were undone meanwhile, so no step can be undone onto
-   * text it no longer matches. In memory only; not in the draft.
-   */
-  openUndo: OpenUndoRecord[];
-}
+// The snapshot's shape and what each store contributes to it are declared
+// beside each store in projectStores.ts; `RevisionSnapshot` is defined there.
+export type { RevisionSnapshot } from "./projectStores.ts";
 
+/** Take the in-memory snapshot a revision rolls back to (see `RevisionSnapshot`). */
 export function captureRevisionSnapshot(): RevisionSnapshot {
-  // Cloned so a later in-place mutation of a live object can never reach the
-  // snapshot it is meant to roll back to.
-  const cloned = structuredClone({
-    workingCopy: snapshotWorkingCopyData(),
-    decisions: getDecisionSnapshot(),
-    surveyAnswers: getSurveyAnswerSnapshot(),
-    decisionRecord: snapshotDecisionRecord(),
-  });
-  // The records are immutable once pushed: copy the array, keep them by reference.
-  return { ...cloned, openUndo: [...useOpenUndoStore.getState().records] };
+  return captureRevision();
 }
 
 /**
  * Put every store back as `captureRevisionSnapshot` found it. The one fallible
  * step (`prepareWorkingCopySnapshot`) runs before any store is touched, the
- * same atomic order `applyEnvelopeToStores` uses. Records no decision.
+ * same atomic order the draft restore uses. Records no decision.
  */
 export function restoreRevisionSnapshot(snapshot: RevisionSnapshot): void {
-  const workingCopyState = prepareWorkingCopySnapshot(snapshot.workingCopy);
-  useWorkingCopyStore.setState(workingCopyState);
-  // Not `clearOpenSession`: the steps from before the revision stay undoable.
-  // The caches (Removed list, assignment session) are rebuilt from the log.
-  useOpenUndoStore.getState().replace(snapshot.openUndo);
-  useGuardIntentStore.setState({
-    keptGuardRuleIds: new Set(snapshot.workingCopy.keptGuardRuleIds ?? []),
-    dismissedMissingGroups: new Set(snapshot.workingCopy.dismissedMissingGroups ?? []),
-    narrowedGuardQuestions: new Set(snapshot.workingCopy.narrowedGuardQuestions ?? []),
-  });
-  applyDecisionSnapshot(snapshot.decisions);
-  applySurveyAnswerSnapshot(snapshot.surveyAnswers);
-  applyDecisionRecordSnapshot(snapshot.decisionRecord);
+  restoreRevision(snapshot);
 }
 
 /**
- * Load `projectKey`'s durable draft (if any) and rehydrate both stores.
+ * Load `projectKey`'s durable draft (if any) and rehydrate every project store.
  *
  * - Returns false if no draft is stored under this key.
  * - VR-3: a malformed/unparseable draft is removed and treated as absent.
@@ -1842,7 +1253,7 @@ export function loadDraft(projectKey: string): boolean {
 }
 
 /**
- * Restore both stores from an explicit `DurableDraft` envelope fetched from
+ * Restore every project store from an explicit `DurableDraft` envelope fetched from
  * the server (the cloud-restore banner's Resume), rather than reading
  * localStorage by key. Validates the record shape/version first — a stale or
  * malformed cloud envelope is rejected (returns false) rather than hydrating
@@ -2026,7 +1437,7 @@ export const AUTOSAVE_DEBOUNCE_MS = 500;
  * draft store's changes route through this SAME existing debounce/subscribe
  * mechanism rather than introducing a new one.
  *
- * Returns a teardown function that unsubscribes all three stores and clears
+ * Returns a teardown function that unsubscribes every persisted store and clears
  * any pending timer. Call it on app unmount (and before installing a new
  * autosave for a different project).
  *
@@ -2055,7 +1466,7 @@ export const AUTOSAVE_DEBOUNCE_MS = 500;
  * (draftPersistence.ts) re-pins `resolveActiveProjectKey()` to the resumed
  * project's OWN key, but does NOT itself reinstall this module's autosave
  * subscription — that lives in a React ref (StudioShell's `SurveyView`,
- * `autosaveTeardownRef`) this module has no handle on. When the résumé
+ * sessionLifecycle.ts's teardown) this module has no handle on. When the résumé
  * happens while `SurveyView` is ALREADY mounted (the top-bar
  * `CurrentKeyboardIndicator` switcher, reachable from every step, not just
  * `MyKeyboardsList`'s profile-page Resume button — see FINDING 1), no route
@@ -2129,13 +1540,10 @@ export function installDraftAutosave(projectKey: string): () => void {
     }, AUTOSAVE_DEBOUNCE_MS);
   };
 
-  const unsubscribeWorkingCopy = useWorkingCopyStore.subscribe(scheduleSave);
-  const unsubscribeSurveySession = useSurveySessionStore.subscribe(scheduleSave);
-  const unsubscribePhaseBDraft = useDecisionStore.subscribe(scheduleSave);
-  // spec 079 FR-034: saved answers ride this same timer — no second one.
-  const unsubscribeSurveyAnswers = useSurveyAnswerStore.subscribe(scheduleSave);
-  // spec 094: test builds and reports ride this same timer — no second one.
-  const unsubscribeTesting = useTestingStore.subscribe(scheduleSave);
+  // Every store written into the envelope rides this one timer (spec 079 FR-034,
+  // spec 094): a lone change to any of them schedules a save, and no store has
+  // its own timer. The list is the registry's (projectStores.ts).
+  const unsubscribeStores = subscribeToPersistedStores(scheduleSave);
 
   // spec 079 FR-030: a reload or tab close inside the debounce window would
   // drop the last answer. `pagehide` flushes a PENDING save only — no new
@@ -2150,11 +1558,7 @@ export function installDraftAutosave(projectKey: string): () => void {
   if (typeof window !== "undefined") window.addEventListener("pagehide", flushPending);
 
   return () => {
-    unsubscribeWorkingCopy();
-    unsubscribeSurveySession();
-    unsubscribePhaseBDraft();
-    unsubscribeSurveyAnswers();
-    unsubscribeTesting();
+    unsubscribeStores();
     if (typeof window !== "undefined") window.removeEventListener("pagehide", flushPending);
     if (timer !== null) {
       clearTimeout(timer);
@@ -2179,7 +1583,7 @@ export function installDraftAutosave(projectKey: string): () => void {
  * post-advance working copy; on return, loadDraft restores the stale traversal
  * and the working-copy-only sessionStorage rehydrate then layers the fresher
  * working copy on top — leaving `activeStepId` lagging the working copy by a
- * step. Flushing here captures both stores at the same instant the OAuth
+ * step. Flushing here captures the working copy at the same instant the OAuth
  * snapshot is taken, so the two agree.
  *
  * No-op when there is no active project; `saveDraft`'s own VR-2 guard also
@@ -2204,7 +1608,7 @@ export function flushActiveDraft(): void {
 
 /**
  * Resume a SPECIFIC project (not necessarily the currently-active one): load
- * its `DurableDraft` into both stores via `loadDraft`, and — only on a
+ * its `DurableDraft` into the project stores via `loadDraft`, and — only on a
  * successful apply — pin it as the active project.
  *
  * Reuses `loadDraft` rather than re-implementing the parse/validate/apply
@@ -2537,9 +1941,11 @@ export function startCloudSync(getToken: () => string | null): () => void {
   };
   const onBeforeUnload = (): void => flush(true);
 
-  const unsubscribeWorkingCopy = useWorkingCopyStore.subscribe(schedule);
-  const unsubscribeSurveySession = useSurveySessionStore.subscribe(schedule);
-  const unsubscribePhaseBDraft = useDecisionStore.subscribe(schedule);
+  // The push reads the local record, which installDraftAutosave writes from the
+  // same set of stores (the registry's persisted stores); watching them keeps a
+  // lone change to one of them from waiting for the visibility/unload flush to
+  // reach the cloud.
+  const unsubscribeStores = subscribeToPersistedStores(schedule);
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onVisibilityChange);
   }
@@ -2558,9 +1964,7 @@ export function startCloudSync(getToken: () => string | null): () => void {
       clearTimeout(timer);
       timer = null;
     }
-    unsubscribeWorkingCopy();
-    unsubscribeSurveySession();
-    unsubscribePhaseBDraft();
+    unsubscribeStores();
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     }

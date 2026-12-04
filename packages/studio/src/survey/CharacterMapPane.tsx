@@ -41,7 +41,7 @@ import { peekLastPick, useInventoryDraft } from "./useInventoryDraft.ts";
 import { characterMapGroups, type CharacterMapGroup } from "../lib/services.ts";
 import { casePairOf, isFoldedUppercase, isFormatChar } from "./charNormUtils.ts";
 import { isPrivateUseCodePoint, glyphCategory, getEffectiveFacet, CASING_FACET_ID } from "@keyboard-studio/engine";
-import { isCombining, prefixCombiningMark } from "../lib/irToCarveNodes.ts";
+import { isCombining, prefixCombiningMark } from "../lib/keyDisplayLabels.ts";
 import { matchesQuery } from "./characterSearch.ts";
 import { Checkbox } from "../ui/index.ts";
 import { useGlyphFontStack } from "./useGlyphFontStack.ts";

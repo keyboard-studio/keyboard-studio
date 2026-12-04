@@ -15,10 +15,9 @@ import { rehydrateWorkingCopyFromSession } from "./lib/persistWorkingCopy.ts";
 import { installE2eHook } from "./lib/e2eHook.ts";
 import {
   flushActiveDraft,
-  loadDraft,
-  resolveActiveProjectKey,
   runBootRenameReconciliation,
 } from "./lib/draftPersistence.ts";
+import { restoreActiveDraftAtBoot } from "./lib/sessionLifecycle.ts";
 import { localeReady } from "./lib/i18n.ts";
 import { applyTheme, DEFAULT_THEME, loadSavedTheme } from "./lib/theme.ts";
 import { warmExemplarSource } from "./lib/services.ts";
@@ -116,10 +115,7 @@ async function mountApp(): Promise<void> {
   // path that used to gate StudioShell's mount-effect reset on that flag — the
   // flag is now read only by draftPersistence.ts itself, for its own
   // freshness bookkeeping (`restoredDraftSavedAt()`), and by test assertions.
-  const activeProjectKey = resolveActiveProjectKey();
-  if (activeProjectKey !== null) {
-    loadDraft(activeProjectKey);
-  }
+  restoreActiveDraftAtBoot();
 
   // One-time "My keyboards" rename-duplicate merge (spec 072 US3a, FINDING 3
   // fix) — a DESTRUCTIVE pass (it `clearDraft`s the losing side of a merge),

@@ -5,7 +5,8 @@
 import { describe, it, expect } from 'vitest';
 import type { IRRule, KeyboardIR } from '@keyboard-studio/contracts';
 import { buildProducedSet } from '@keyboard-studio/contracts';
-import { triggerKeyLabel, charProducers, isTouchOnlyVkeyName } from './irToCarveNodes.ts';
+import { triggerKeyLabel, charProducers } from './irToCarveNodes.ts';
+import { isTouchOnlyVkeyName } from './keyDisplayLabels.ts';
 import { collectCharContributors, parseSlotId, isPlusSeparator } from '@keyboard-studio/engine';
 import { makeGroup, makeStore, makeIR } from './__fixtures__/irToCarveNodes.ts';
 

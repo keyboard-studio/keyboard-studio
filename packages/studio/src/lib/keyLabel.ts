@@ -27,7 +27,7 @@
 // the "K_" vkey-namespace prefix); each caller still applies its own casing
 // rule on top of it.
 
-import { vkeyLabel } from "./irToCarveNodes.ts";
+import { vkeyLabel } from "./keyDisplayLabels.ts";
 import { lowerBareLetter } from "./keyCasing.ts";
 
 /**

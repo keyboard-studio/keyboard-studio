@@ -38,3 +38,24 @@ The gallery decision module is `oskLayout` (`provides: ["osk-layout"]`,
 - Phase 2: `OskEditor` React canvas wired as the `osk` step after the
   Mechanical gallery.
 - Out of scope: bitmap export, dotted-circle diacritic base handling.
+
+## Amendment 2026-12-02: one producer for the `.kvks`
+
+OWNER RULING 2026-12-02, recorded in [ADR 0005](../../docs/adr/0005-kvks-single-producer.md). The
+`.kvks` is produced by one output-projection step that merges the existing file, the keys the
+rules decide, and the author's saved per-key review choices (per shift and vkey). Preview,
+`.kmp`, `.zip` and PR read that output.
+
+- **Superseded:** Scope's `generateKvksFromIR` as the "base OSK". It no longer yields the whole
+  file; it supplies only the regenerated cells. Whole-file regeneration is rejected.
+- **Superseded:** "Bitmaps/exports are out of scope" (Decisions) and the Out-of-scope bitmap line,
+  as to bitmaps in an existing file: they are now preserved, with font, header flags, per-key
+  font and colour, and special keys. Bitmap *authoring* stays out of scope.
+- **Narrowed:** "Labels are free text" stands. A hand-set label (deadkey, combining mark with a
+  dotted circle, multi-character output, another script, or blank) is kept across rule changes.
+- **Added:** a per-key before/after review, flags for changed, dropped and added keys, "keep old
+  label" per key and "keep all hand-set labels", and explicit confirmation.
+- **Sequence:** codec fidelity first, then generator fixes, then the review UI, then retiring the
+  regex patchers (see the ADR's Consequences). Until then the shipped behaviour is unchanged.
+- **Known gap:** in Track 1 the step's `osk-layout` decision may not reach the `.kvks`; the single
+  producer resolves it.

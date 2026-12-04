@@ -786,6 +786,35 @@ function prepareSnapshotPatch(input: WorkingCopySnapshot): Partial<WorkingCopyDa
 // ---------------------------------------------------------------------------
 
 /**
+ * The ONE restore of the working-copy slice: the working copy itself, plus the
+ * state that is saved inside that slice or tied to it. Shared by the durable
+ * draft restore (its `workingCopy` slice) and the OAuth-return rehydrate, so
+ * the two cannot drift.
+ *
+ *   - the working copy store (Article III: patched in place, never a second copy);
+ *   - the applied-change session (undo log, Removed list, assignment session),
+ *     emptied: a restored project has none of the previous session's changes;
+ *   - the guard intent store (spec 082 FR-020/FR-022), whose dispositions ride
+ *     in this slice. A pre-082 snapshot has none (absent -> empty). Its Narrow
+ *     undo stack is transient and is emptied, never persisted.
+ *
+ * The one fallible step (`prepareWorkingCopySnapshot`, e.g. `atob()` on a
+ * corrupt Base64 entry) runs first, so a throw leaves every store untouched.
+ */
+export function applyWorkingCopySnapshotToStores(snapshot: WorkingCopySnapshot): void {
+  const patch = prepareWorkingCopySnapshot(snapshot);
+  useWorkingCopyStore.setState(patch);
+  clearOpenSession();
+  useGuardIntentStore.setState({
+    keptGuardRuleIds: new Set(snapshot.keptGuardRuleIds ?? []),
+    dismissedMissingGroups: new Set(snapshot.dismissedMissingGroups ?? []),
+    narrowedGuardQuestions: new Set(snapshot.narrowedGuardQuestions ?? []),
+    narrowUndoStack: [],
+  });
+  clearGuardRuleIdsIfModelsChanged(snapshot.startIr, patch);
+}
+
+/**
  * Snapshot the working copy to sessionStorage before an OAuth redirect.
  *
  * Only snapshots when the working copy is actually instantiated
@@ -857,22 +886,8 @@ export function rehydrateWorkingCopyFromSession(): boolean {
       return false;
     }
 
-    // instantiationMode was already checked non-null above — patch directly
-    // into the ONE working-copy store (Article III — restore never
-    // constructs a second working copy).
-    const patch = prepareWorkingCopySnapshot(snapshot);
-    useWorkingCopyStore.setState(patch);
-    // A restored project has none of the previous session's applied changes.
-    clearOpenSession();
-    // spec 082 FR-020/FR-022: guard-intent dispositions live in their own
-    // store; restore them alongside. Tolerate pre-082 snapshots (absent →
-    // empty, never re-ask nothing).
-    useGuardIntentStore.setState({
-      keptGuardRuleIds: new Set(snapshot.keptGuardRuleIds ?? []),
-      dismissedMissingGroups: new Set(snapshot.dismissedMissingGroups ?? []),
-      narrowedGuardQuestions: new Set(snapshot.narrowedGuardQuestions ?? []),
-    });
-    clearGuardRuleIdsIfModelsChanged(snapshot.startIr, patch);
+    // instantiationMode was already checked non-null above.
+    applyWorkingCopySnapshotToStores(snapshot);
 
     return true;
   } catch {

@@ -690,6 +690,56 @@ export interface TouchLayoutIR {
 }
 
 /**
+ * File-level formatting of a .kvks that does not change what the keyboard
+ * shows, recorded so the file can be written back byte for byte.
+ */
+export interface KvksTrivia {
+  /** The source file began with a UTF-8 byte-order mark. */
+  bom?: true;
+  /**
+   * Line terminator of the source file. Absent means LF (the emitter's
+   * default for a KvksIR built from scratch); the parser records "crlf" for
+   * the CRLF files Developer writes.
+   */
+  lineEnding?: "crlf" | "lf";
+  /** The source file did not end with a line terminator. */
+  noFinalNewline?: true;
+  /** Attributes of `<encoding>` other than name / fontname / fontsize, in source order. */
+  encodingExtraAttrs?: Array<[string, string]>;
+  /** The source had no `<encoding>` element at all (a keyboard with no keys drawn). */
+  noEncoding?: true;
+  /** The source header had no `<flags>` element (Developer writes `<flags/>` when empty). */
+  noFlagsElement?: true;
+  /** Verbatim whitespace before `</header>` when non-canonical. */
+  headerCloseWs?: string;
+}
+
+/** Formatting of one `<layer>` element. */
+export interface KvksLayerTrivia {
+  /** Verbatim whitespace before the `<layer>` tag, recorded only when non-canonical. */
+  leadingWs?: string;
+  /** Attributes other than `shift`, in source order. */
+  extraAttrs?: Array<[string, string]>;
+}
+
+/** Formatting of one `<key>` element. */
+export interface KvksKeyTrivia {
+  /** Whitespace before the label text (or before `<bitmap>`), verbatim. */
+  labelPrefix?: string;
+  /** Whitespace after the label text (or after `</bitmap>`), verbatim. */
+  labelSuffix?: string;
+  /** The key was written as `<key .../>` rather than `<key></key>`. */
+  selfClosing?: true;
+  /**
+   * Verbatim whitespace before the `<key>` tag (newline + indent, or a blank
+   * line). Also the indent convention for a key added to the layer.
+   */
+  leadingWs?: string;
+  /** Attributes other than `vkey` / `chars`, in source order. */
+  extraAttrs?: Array<[string, string]>;
+}
+
+/**
  * Parsed .kvks file (visual keyboard XML).
  * `label` is the display text shown on the on-screen keyboard; `chars` is what the
  * key actually emits when activated. Real kvks files commonly use distinct values
@@ -705,14 +755,48 @@ export interface KvksIR {
   fontFamily?: string;
   layers: Array<{
     shift: string;
+    /** File-layout detail for this layer; consumers can ignore it. */
+    trivia?: KvksLayerTrivia;
     keys: Array<{
       vkey: string;
-      /** Display label shown on the on-screen keyboard. */
+      /**
+       * Display label shown on the on-screen keyboard. Whitespace around the
+       * text is not part of the label (it lives in `trivia`).
+       */
       label: string;
-      /** Characters emitted when the key is pressed; absent for label-only keys. */
+      /**
+       * Characters emitted when the key is pressed; absent for label-only keys.
+       * Present-but-empty (`chars=""`) is preserved as the empty string.
+       */
       chars?: string;
+      /**
+       * Base64 payload of a `<bitmap>` child (the key's picture), verbatim
+       * including its line breaks. Content, not layout: such keys carry an
+       * empty `label`.
+       */
+      bitmap?: string;
+      /** File-layout detail for this key; a hand-built key omits it. */
+      trivia?: KvksKeyTrivia;
     }>;
   }>;
+  /**
+   * Second and later `<encoding>` elements (a few Developer files carry an
+   * `ansi` block after the `unicode` one). `layers` / `fontFamily` /
+   * `fontSize` above describe the first encoding only.
+   */
+  extraEncodings?: Array<{
+    name: string;
+    fontFamily?: string;
+    fontSize?: string;
+    extraAttrs?: Array<[string, string]>;
+    layers: KvksIR["layers"];
+  }>;
+  /** The `<encoding name="...">` value; absent means `unicode`. Semantic, like `fontFamily`. */
+  encodingName?: string;
+  /** The `<encoding fontsize="...">` value, verbatim (Developer writes e.g. "-12"). Semantic, like `fontFamily`. */
+  fontSize?: string;
+  /** File-layout detail; consumers can ignore it, a hand-built IR omits it. */
+  trivia?: KvksTrivia;
   usealtgr: boolean;
   /** Include the 102nd (ISO extra) key. Maps to `<key102/>` in the .kvks flags. */
   key102?: boolean;

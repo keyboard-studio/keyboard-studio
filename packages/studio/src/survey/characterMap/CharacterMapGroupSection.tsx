@@ -8,7 +8,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { toUPlusNotation } from "@keyboard-studio/contracts";
 import type { CharacterMapGroup } from "../../lib/services.ts";
-import { prefixCombiningMark } from "../../lib/irToCarveNodes.ts";
+import { prefixCombiningMark } from "../../lib/keyDisplayLabels.ts";
 import { TriangleIcon } from "../../editors/assignLoop/parts/carveShared.tsx";
 import {
   TEXT_DIM,
