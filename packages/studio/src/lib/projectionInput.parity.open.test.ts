@@ -17,8 +17,9 @@ import { readVfsText } from "./vfsText.ts";
 import { useOpenRemovalStore } from "../stores/openRemovalStore.ts";
 import { clearOpenSession, useOpenUndoStore } from "../stores/openUndoStore.ts";
 import { undoLastOpenApply } from "./openApply.ts";
-import { commitDescriptorOnOpen } from "./descriptorOpenCommit.ts";
-import { commitStylesheetOnOpen } from "./cssOpenCommit.ts";
+import { createEditPort } from "./editPort/createEditPort.ts";
+import { buildDescriptorChange } from "./openApply/descriptor.ts";
+import { buildStylesheetChange } from "./openApply/stylesheet.ts";
 import { commitDocPagesThroughSeam } from "./docsOpenCommit.ts";
 import { applyDocRegeneration } from "./docRegenerationFix.ts";
 import { useDocRegenerationFixes } from "../hooks/useDocRegenerationFixes.ts";
@@ -340,6 +341,7 @@ describe("SC-010: a mixed session of live-file edits on Open reads the same on e
   ].join("");
   const kpsNoVersion = (s: string): string => s.replace(/<Version[^>]*>[^<]*<\/Version>/g, "<Version/>");
   const host = (c: Parameters<typeof applyOpenChange>[0]) => Promise.resolve(applyOpenChange(c));
+  const updatePort = (applyOnOpen: typeof host) => createEditPort({ applyOnOpen, isUpdate: () => true });
 
   it("code view, preview and download agree on the .kps, .css, .kmn and the page", async () => {
     const original = [
@@ -359,8 +361,8 @@ describe("SC-010: a mixed session of live-file edits on Open reads the same on e
     wc.setFallbackPolicy("pass-through");
     wc.setStartHelpPhpText(HELP_ORIGINAL);
 
-    expect(await commitDescriptorOnOpen({ languages: [{ tag: "bkm" }, { tag: "bas" }] }, host)).toBe("written");
-    expect(await commitStylesheetOnOpen(".kmw-key { color: red; }", host)).toBe("written");
+    expect(await updatePort(host).apply({ update: () => buildDescriptorChange({ languages: [{ tag: "bkm" }, { tag: "bas" }] }), copy: () => "applied" })).toBe("applied");
+    expect(await updatePort(host).apply({ update: () => buildStylesheetChange(".kmw-key { color: red; }")?.change ?? null, copy: () => "applied" })).toBe("applied");
     const s = useWorkingCopyStore.getState();
     const edited = HELP_ORIGINAL.replace("Mine.", "Mine, edited.");
     expect(commitDocPagesThroughSeam({ edits: { "help-php": edited }, keyboardId: ID, startVfs: s.startVfs, convention: s.startWelcomeConvention }).written).toEqual(["help-php"]);

@@ -50,6 +50,15 @@ describe("MissingLettersByLanguage", () => {
     expect(recorded.map((l) => l.tag)).toEqual(["en", "ht"]);
   });
 
+  it("on copy, the click leaves both the decision and identity set synchronously (no tick between them)", () => {
+    render(<MissingLettersByLanguage missing={["è", "ā"]} sourcesByChar={sources} />);
+    fireEvent.click(screen.getByRole("button", { name: /Remove Tongan \(to\)/ }));
+    // No waitFor: both writes happened inside the click.
+    expect((useWorkingCopyStore.getState().identity?.languages ?? []).map((l) => l.tag)).toEqual(["en", "ht"]);
+    const recorded = useDecisionStore.getState().decisions["language-list"]?.value as { tag: string }[];
+    expect(recorded.map((l) => l.tag)).toEqual(["en", "ht"]);
+  });
+
   it("offers an Add button per letter when the host routes adds, and none otherwise", () => {
     const added: string[] = [];
     const { unmount } = render(<MissingLettersByLanguage missing={["è", "ā"]} sourcesByChar={sources} onAdd={(c) => added.push(c)} />);

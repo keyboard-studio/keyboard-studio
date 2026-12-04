@@ -22,8 +22,9 @@ import { emitKvks, parseKvks } from "@keyboard-studio/engine";
 import type { KvksIR } from "@keyboard-studio/contracts";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import { isLiveOpen, isOpenMode } from "../../lib/openMode.ts";
-import { useApplyOnOpen } from "../../components/OpenApplyHost.tsx";
-import { buildOskCodeChange, commitKvksOnOpen } from "../../lib/kvksOpenCommit.ts";
+import { useEditPort } from "../../hooks/useEditPort.ts";
+import { isHeld } from "../../lib/editPort/outcome.ts";
+import { buildOskCodeChange } from "../../lib/openApply/kvks.ts";
 import { useUnappliedText } from "../../hooks/useUnappliedText.ts";
 import { readVfsText } from "../../lib/vfsText.ts";
 import {
@@ -60,7 +61,6 @@ export function OskCodePane({
   onApply: (kvks: KvksIR) => void;
 }) {
   const { t } = useLingui();
-  const applyOnOpen = useApplyOnOpen();
 
   const mode = useWorkingCopyStore((s) => s.instantiationMode);
   const startVfs = useWorkingCopyStore((s) => s.startVfs);
@@ -77,6 +77,10 @@ export function OskCodePane({
 
   // The canonical text for the current KvksIR (Open: the file's text).
   const canonical = kvks === null ? null : (openText ?? emitKvks(kvks));
+  // Narrower than "open for update": the Apply goes to the file only when this keyboard has a .kvks to write; an older, descriptor-less draft stays on the copy adapter.
+  const port = useEditPort(
+    () => openText !== undefined && openPath !== null && isLiveOpen({ instantiationMode: mode, startVfs, startKeyboard }),
+  );
   // The canonical text as a ref: an apply moves it ahead of the next render, and the leave guard reads it then.
   const canonicalRef = useRef<string | null>(canonical);
   canonicalRef.current = canonical;
@@ -241,39 +245,40 @@ export function OskCodePane({
       // whenever it is). The text is already the file's: nothing left unapplied.
       return true;
     }
-    if (openText !== undefined && openPath !== null && isLiveOpen({ instantiationMode: mode, startVfs, startKeyboard })) {
-      // Live files (spec 111 FR-041/FR-045): the author's text goes into the file through
-      // the apply seam, as typed: one undo step, the host's consent and notices. A refused,
-      // declined or failed apply leaves the file as it was and the text unapplied. Only once
-      // written is the draft snapped to what the file holds (the canonical-text effect may
-      // already have run for the new file text, and keeps a dirty draft).
-      const { outcome, result } = await commitKvksOnOpen(() => buildOskCodeChange(openPath, current), applyOnOpen);
-      if (outcome === "written") {
+    // Update (live files, spec 111 FR-041/FR-045): the author's text goes into the file through
+    // the apply seam, as typed: one undo step, the host's consent and notices. A refused,
+    // declined or failed apply leaves the file as it was and the text unapplied. Only once
+    // written is the draft snapped to what the file holds (the canonical-text effect may
+    // already have run for the new file text, and keeps a dirty draft).
+    // Copy: the store takes the edit (an older, descriptor-less Open draft also re-points the file).
+    const outcome = await port.apply({
+      update: () => (openPath === null ? null : buildOskCodeChange(openPath, current)),
+      afterWrite: () => {
         canonicalRef.current = current;
         lastAppliedRef.current = current;
         textRef.current = current;
         setText(current);
         setApplyError(null);
         runLint(current);
-        return true;
-      }
-      if (outcome === "unchanged") return true;
-      if (result?.status === "failed") setApplyError(result.reason);
-      return false;
-    }
-    onApply(after);
-    if (openText !== undefined && openPath !== null) {
-      // Not live (an older draft): after onApply so the author's text, not a re-emit, is what the file holds.
-      const result = useWorkingCopyStore.getState().replaceStartingPointFromText(openPath, current);
-      if (!result.ok) {
-        setApplyError(result.error);
-        return false;
-      }
-    }
-    justAppliedRef.current = true;
-    canonicalRef.current = current;
-    setApplyError(null);
-    return true;
+      },
+      onFailed: setApplyError,
+      copy: () => {
+        onApply(after);
+        if (openText !== undefined && openPath !== null) {
+          // Not live (an older draft): after onApply so the author's text, not a re-emit, is what the file holds.
+          const result = useWorkingCopyStore.getState().replaceStartingPointFromText(openPath, current);
+          if (!result.ok) {
+            setApplyError(result.error);
+            return "failed";
+          }
+        }
+        justAppliedRef.current = true;
+        canonicalRef.current = current;
+        setApplyError(null);
+        return "applied";
+      },
+    });
+    return isHeld(outcome);
   };
 
   applyForLeaveRef.current = handleApply;
