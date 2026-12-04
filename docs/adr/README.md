@@ -18,6 +18,7 @@ change.
 | [0002](0002-touch-grid-renders-the-last-key-stretched.md) | accepted | The touch key grid absorbs row slack into the last key, as KeymanWeb does, instead of drawing it as a hatch (reverses spec 063 FR-039). |
 | [0003](0003-rules-hardware-layout-touch-layout.md) | accepted | A keyboard has rules (the `.kmn`, Keyman Developer's "Layout" tab), a hardware layout, and a touch layout; "desktop layout" is retired, and "desktop" names a form factor only. |
 | [0004](0004-step-declared-once.md) | accepted | A step's id and flags are declared once, on the step; every other step list is derived from that declaration or checked against it (extends 0001). |
+| [0005](0005-kvks-single-producer.md) | accepted | The `.kvks` has one producer, a merge of the existing file, the keys the rules decide, and the author's saved per-key review choices; whole-file regeneration and regex patching of the shipped file are rejected. |
 
 Add a row in the same PR that adds an ADR. When an ADR is superseded, change its status here
 to `superseded by NNNN`; don't delete the row.

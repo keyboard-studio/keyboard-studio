@@ -412,6 +412,25 @@ The Layout tab is reachable on Open. Its edits are recorded in a decision and re
 - OWNER RULING 2026-11-14: on Open, placing a letter on the desktop keyboard does not write a touch key. The touch step offers it as a suggestion, as on the Copy path. (Key labels and layers that mirror a desktop change are still part of the same applied change, per the earlier ruling.)
 - OWNER RULING 2026-11-14: "Reseed touch from desktop" stays available on Open but understated (a secondary action, not the step's lead). The studio's reseed (with a symbols layer and working Caps) may be cleaner than an existing touch layout. Using it replaces the touch file as one applied change: the author sees what will change and agrees first (FR-009), and it can be undone (FR-045). When the keyboard has no touch file, the same action creates one (FR-017).
 
+### Amendment 2026-12-02: the on-screen keyboard file on Open
+
+OWNER RULING 2026-12-02, recorded in [ADR 0005](../../docs/adr/0005-kvks-single-producer.md). On
+Open the `.kvks` is produced by one merge of the existing file (the current released `.kvks`),
+the keys the rules decide, and the author's saved per-key review choices. Nothing is written
+until the author accepts a per-key before/after review (write-on-apply, FR-041).
+
+- **Refines FR-017:** the editor edits the existing file; generation from the rules fills only
+  keys the file lacks and never replaces the whole file.
+- **Refines FR-041 (on-screen keyboard editor):** a rules change that moves key labels is part of
+  the same applied change (open question 1) and is shown in that review. Hand-set labels, fonts,
+  header flags, bitmaps and special keys are kept; "keep old label" is available per key.
+- **Superseded:** the regex patchers in `openApply/kvks.ts`, once the merge covers their cases
+  (ADR 0005, Consequences step 4).
+- **Not changed:** FR-042..FR-050. The saved review choices are a record of the author's choices
+  and are not replayed onto the files except through the merge's apply step.
+- **Out-of-scope list above:** the Copy-path gap "on-screen keyboard edits are recorded but
+  nothing writes them to the output" is resolved for Copy by the same producer (ADR 0005).
+
 ### Notes for planning
 
 - Finding 1 comes first. Until the preview and the criteria read the working copy's files, writing more changes to those files makes more views disagree, not fewer.
