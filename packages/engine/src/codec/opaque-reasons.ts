@@ -50,6 +50,9 @@ export const OPAQUE_REASONS = {
   // first element and warns, so the rule is preserved verbatim rather than
   // typed with a guess (spec 116).
   MULTI_ELEMENT_KEYSTROKE: "multi-element-keystroke",
+  // A session-assignment fragment the codec could not read as a whole: its
+  // text is applied verbatim as one opaque fragment rather than dropped.
+  ASSIGNMENT_FRAGMENT_UNMODELLED: "assignment-fragment-unmodelled",
 } as const;
 
 export type OpaqueReason = (typeof OPAQUE_REASONS)[keyof typeof OPAQUE_REASONS];
