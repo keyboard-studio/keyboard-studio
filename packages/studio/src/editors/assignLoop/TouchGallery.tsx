@@ -5416,6 +5416,40 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layoutForLintAndGate, inventoryKey, desktopDirectProducedSet]);
 
+  // LIVE touch-layout-only covered set — signal (a)'s source once a real
+  // touch edit exists (#2536). Same `computeTouchCoverage(layoutForLintAndGate,
+  // inventory)` traversal `directTouchProducedSet` runs, but WITHOUT its
+  // `desktopDirectProducedSet` union: the desktop set contains every
+  // character the BASE desktop keyboard already produces (e.g. Cameroon
+  // QWERTY's en-dash and ellipsis via RALT rules), so unioning it into
+  // signal (a) exposed every desktop-produced-but-touch-unplaced character
+  // as touch-covered the moment the first touch edit switched signal (a)
+  // from the frozen `baseTouchCoveredSet` to the live set — accepting the
+  // em-dash's suggested touch location turned the en-dash and ellipsis
+  // chips green although neither was approved nor placed. Desktop-mirrored
+  // characters lose nothing here: a Phase C desktop assignment is replayed
+  // into `layoutForLintAndGate` itself (mods via buildTouchLayoutJson), so
+  // it stays covered through the layout alone. Feeds ONLY
+  // `touchBaseDirectSet` below — `directTouchProducedSet` is untouched and
+  // stays signal (c)'s composition input, whose desktop union is
+  // documented intent there.
+  const liveTouchCoveredSet = useMemo<ReadonlySet<string>>(() => {
+    if (layoutForLintAndGate === null) return baseTouchCoveredSet;
+    try {
+      const { uncovered } = computeTouchCoverage(layoutForLintAndGate, inventory);
+      const uncoveredSet = new Set(uncovered);
+      return new Set<string>(
+        inventory.filter((c) => !uncoveredSet.has(c)).map((c) => c.normalize("NFC")),
+      );
+    } catch (err) {
+      devLog.error("[TouchGallery] liveTouchCoveredSet coverage failed", err);
+      return baseTouchCoveredSet;
+    }
+    // inventoryKey is the stable primitive proxy for `inventory` — same
+    // precedent as detectedChars/baseTouchCoveredSet above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutForLintAndGate, inventoryKey, baseTouchCoveredSet]);
+
   // Own-session TOUCH-modality direct targets — characters `charTouchAssignments`
   // (THIS session's own charTouch map) already targets with at least one REAL
   // (non-`touch_inherited`) mechanism, individual scope. Subtracted out of
@@ -5456,33 +5490,40 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // deliberately, not just as an optimization: with zero `charTouch` edits,
   // NOTHING has happened yet that could make `baseTouchCoveredSet` stale, so
   // it is still exactly correct — and staying on it here avoids leaning on
-  // `directTouchProducedSet`/`layoutForLintAndGate` for a case they were
+  // `liveTouchCoveredSet`/`layoutForLintAndGate` for a case they were
   // never contracted to carry alone (a base whose only in-scope signal is a
   // desktop-mods replay with zero Phase E edits — see `layoutForLintAndGate`'s
   // own R11-matrix-driven null/non-null split above).
   //
-  // Once a real edit exists, `directTouchProducedSet` (derived from
+  // Once a real edit exists, `liveTouchCoveredSet` (derived from
   // `layoutForLintAndGate`, which DOES bake in every `charTouch` edit —
   // replace, delete, and brand-new key assignments alike, via
   // `buildTouchLayoutJson`'s `appliedEdits`) is genuinely live, so a
   // replaced-away character is correctly absent from it and a desktop-mirrored
-  // character stays present (it unions `desktopDirectProducedSet`). Subtracting
-  // `touchOwnDirectTargets` keeps this DISJOINT from signal (b) SESSION-DIRECT:
-  // without the subtraction, a character assigned a BRAND-NEW touch key this
-  // session would double-count (once via this now-live signal (a), once via
-  // signal (b)), regressing the "0 -> 1" (not "0 -> 2") badge contract the
-  // "Producer-count badge" integration suite pins. A character covered only
-  // via the seed, a desktop-mirror replay, or a since-restored/undeleted
-  // method (none of which are `touchOwnDirectTargets` members) is unaffected
-  // by the subtraction and stays correctly counted here.
+  // character stays present (the mods replay bakes it into the layout
+  // itself). It deliberately does NOT union `desktopDirectProducedSet`:
+  // that set contains every character the base desktop keyboard already
+  // produces, so the union exposed desktop-produced-but-touch-unplaced
+  // characters as touch-covered the moment the first edit switched signal
+  // (a) to the live set (#2536 — accepting the em-dash's suggested location
+  // turned the en-dash and ellipsis chips green although neither was
+  // approved). Subtracting `touchOwnDirectTargets` keeps this DISJOINT from
+  // signal (b) SESSION-DIRECT: without the subtraction, a character
+  // assigned a BRAND-NEW touch key this session would double-count (once
+  // via this now-live signal (a), once via signal (b)), regressing the
+  // "0 -> 1" (not "0 -> 2") badge contract the "Producer-count badge"
+  // integration suite pins. A character covered only via the seed, a
+  // desktop-mirror replay, or a since-restored/undeleted method (none of
+  // which are `touchOwnDirectTargets` members) is unaffected by the
+  // subtraction and stays correctly counted here.
   const touchBaseDirectSet = useMemo<Set<string>>(() => {
     if (touchOwnDirectTargets.size === 0) return baseTouchCoveredSet;
     const out = new Set<string>();
-    for (const ch of directTouchProducedSet) {
+    for (const ch of liveTouchCoveredSet) {
       if (!touchOwnDirectTargets.has(ch)) out.add(ch);
     }
     return out;
-  }, [baseTouchCoveredSet, directTouchProducedSet, touchOwnDirectTargets]);
+  }, [baseTouchCoveredSet, liveTouchCoveredSet, touchOwnDirectTargets]);
 
   // The current character's 3-signal producer badge (charMechanisms.ts's
   // getProducerBadge) — the SAME computation CharScrollStrip's own badge and
