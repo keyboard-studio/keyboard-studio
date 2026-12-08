@@ -71,6 +71,18 @@ describe("buildKpsContent — packaged fonts (generate)", () => {
   });
 });
 
+describe("buildKpsContent — descriptor font entries in release/shared spelling", () => {
+  it("emits the canonical shared spelling and dedupes across spellings", () => {
+    const kps = buildKpsContent("ewondo", IDENTITY, KMN, "1.0", [], [
+      { ref: "../../../../release/shared/fonts/sil/andika_subsets/AndikaAfr-R.ttf", isOskFont: false },
+      { ref: "../../../shared/fonts/sil/andika_subsets/AndikaAfr-R.ttf", isOskFont: true },
+    ]);
+    expect(kps).not.toContain("release\\shared");
+    expect(parseKpsFiles(kps).filter((f) => f.name === FONT_REF)).toHaveLength(1);
+    expect(parseKpsFontRefs(kps)).toMatchObject({ oskFont: FONT_REF, displayFont: FONT_REF });
+  });
+});
+
 describe("applyIdentityToKps — packaged fonts", () => {
   it("generates a descriptor that declares the fonts (the adapt track)", () => {
     const vfs = createVirtualFS();
@@ -99,6 +111,90 @@ describe("applyIdentityToKps — packaged fonts", () => {
     const result = applyIdentityToKps(vfs, "ewondo", IDENTITY, KMN, "1.0", [], "ewondo", FONTS);
     expect(textAt(vfs, "source/ewondo.kps")).toBe(before);
     expect(result.warnings).toEqual([]);
+  });
+
+  // nrc_makah: preserved refs in the over-climbing `release/shared/…`
+  // spelling resolve against the VFS to `release/shared/…`, a key the
+  // loader never stages (it strips `release/`) — KM04003 at packaging.
+  // Canonicalise the preserved spelling; do not append a correct duplicate
+  // beside the broken entry.
+  it("canonicalises release/shared refs instead of appending duplicates", () => {
+    const releaseRef = "..\\..\\..\\..\\release\\shared\\fonts\\sil\\andika_subsets\\AndikaAfr-R.ttf";
+    const releaseOfl = "..\\..\\..\\..\\release\\shared\\fonts\\sil\\andika_subsets\\OFL.txt";
+    const vfs = createVirtualFS();
+    const start = buildKpsContent("ewondo", IDENTITY, KMN, "1.0", [], FONTS)
+      .replaceAll(FONT_REF, releaseRef)
+      .replaceAll(OFL_REF, releaseOfl);
+    vfs.set("source/ewondo.kps", start, false);
+    const result = applyIdentityToKps(vfs, "ewondo", IDENTITY, KMN, "1.0", [], "ewondo", FONTS);
+    const kps = textAt(vfs, "source/ewondo.kps");
+    expect(kps).not.toContain("release\\shared");
+    // Exactly one <File> per font — no appended duplicate beside the
+    // canonicalised entry.
+    expect(parseKpsFiles(kps).filter((f) => f.name === FONT_REF)).toHaveLength(1);
+    expect(parseKpsFiles(kps).filter((f) => f.name === OFL_REF)).toHaveLength(1);
+    expect(parseKpsFontRefs(kps)).toMatchObject({ oskFont: FONT_REF, displayFont: FONT_REF });
+    // The shared entries exist and every one resolves to the staged VFS key.
+    const shared = parseKpsFiles(kps).filter((f) => f.name.includes("shared"));
+    expect(shared.map((f) => f.name)).toEqual(expect.arrayContaining([FONT_REF, OFL_REF]));
+    for (const file of shared) {
+      expect(resolveFilename("source/ewondo.kps", file.name)).toMatch(/^shared\//);
+    }
+    expect(result.warnings.some((w) => w.includes("canonicalised"))).toBe(true);
+    expect(result.warnings.some((w) => w.includes("appended"))).toBe(false);
+  });
+
+  it("removes a duplicate created by canonicalising both spellings of one font", () => {
+    const releaseRef = "..\\..\\..\\..\\release\\shared\\fonts\\sil\\andika_subsets\\AndikaAfr-R.ttf";
+    const vfs = createVirtualFS();
+    const start = buildKpsContent("ewondo", IDENTITY, KMN, "1.0", [], FONTS).replace(
+      "</Files>",
+      `    <File>\n      <Name>${releaseRef}</Name>\n      <FileType>.ttf</FileType>\n    </File>\n  </Files>`,
+    );
+    vfs.set("source/ewondo.kps", start, false);
+    applyIdentityToKps(vfs, "ewondo", IDENTITY, KMN, "1.0", [], "ewondo", FONTS);
+    const kps = textAt(vfs, "source/ewondo.kps");
+    expect(kps).not.toContain("release\\shared");
+    expect(parseKpsFiles(kps).filter((f) => f.name === FONT_REF)).toHaveLength(1);
+  });
+
+  // Regression (nrc_makah sweep): the projection passes
+  // `input.packageFonts`, which can be undefined — canonicalisation of
+  // preserved refs must not be gated on a font set being passed.
+  it("canonicalises preserved release/shared refs with no font set passed", () => {
+    const releaseRef = "..\\..\\..\\..\\release\\shared\\fonts\\sil\\andika_subsets\\AndikaAfr-R.ttf";
+    const vfs = createVirtualFS();
+    const start = buildKpsContent("ewondo", IDENTITY, KMN, "1.0", [], FONTS)
+      .replaceAll(FONT_REF, releaseRef)
+      .replace(
+        "</Files>",
+        `    <File>\n      <Name>${FONT_REF}</Name>\n      <FileType>.ttf</FileType>\n    </File>\n  </Files>`,
+      );
+    vfs.set("source/ewondo.kps", start, false);
+    const result = applyIdentityToKps(vfs, "ewondo", IDENTITY, KMN, "1.0", [], "ewondo");
+    const kps = textAt(vfs, "source/ewondo.kps");
+    expect(kps).not.toContain("release\\shared");
+    // The two spellings of the one font dedupe to a single <File> entry;
+    // the selections canonicalise too. Nothing is appended.
+    expect(parseKpsFiles(kps).filter((f) => f.name === FONT_REF)).toHaveLength(1);
+    expect(parseKpsFontRefs(kps)).toMatchObject({ oskFont: FONT_REF, displayFont: FONT_REF });
+    expect(result.warnings.some((w) => w.includes("canonicalised"))).toBe(true);
+    expect(result.warnings.some((w) => w.includes("appended"))).toBe(false);
+  });
+
+  it("canonicalises an uppercase RELEASE\\SHARED spelling to the staged key", () => {
+    const releaseRef = "..\\..\\..\\..\\RELEASE\\SHARED\\fonts\\sil\\andika_subsets\\AndikaAfr-R.ttf";
+    const vfs = createVirtualFS();
+    const start = buildKpsContent("ewondo", IDENTITY, KMN, "1.0", [], FONTS).replaceAll(
+      FONT_REF,
+      releaseRef,
+    );
+    vfs.set("source/ewondo.kps", start, false);
+    applyIdentityToKps(vfs, "ewondo", IDENTITY, KMN, "1.0", [], "ewondo");
+    const kps = textAt(vfs, "source/ewondo.kps");
+    expect(kps.toLowerCase()).not.toContain("release\\shared");
+    expect(parseKpsFiles(kps).filter((f) => f.name === FONT_REF)).toHaveLength(1);
+    expect(parseKpsFontRefs(kps)).toMatchObject({ oskFont: FONT_REF, displayFont: FONT_REF });
   });
 
   it("keeps a selection the descriptor already makes", () => {

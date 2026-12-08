@@ -222,6 +222,11 @@ export function resolveKpsFontPath(rawPath: string, kbPath: string): string | nu
  * The VFS key for a release-relative `.kps` asset. Keyboard-local assets use
  * `source/…` so the scaffolder can rename them; shared assets retain their
  * release-relative path for the package descriptor's `..\..\..\` references.
+ * The `release/` strip here is why an over-climbing
+ * `..\..\..\..\release\shared\…` descriptor reference dangles: its
+ * descriptor-side counterpart is `canonicalKpsMemberKey` in
+ * package-descriptor/build.ts, which drops that prefix when comparing and
+ * rewriting preserved references.
  */
 export function releasePathToVfsKey(releasePath: string, kbPath: string): string {
   const ownSource = `${kbPath}/source/`;

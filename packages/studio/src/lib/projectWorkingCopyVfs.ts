@@ -1692,7 +1692,7 @@ export function projectWorkingCopyVfs(
     }
     // Still under the pre-rename path, which is where the tap reads.
     tapKmn("id-rename");
-    renameFilesInVfs(vfs, keyboardId, targetKeyboardId);
+    warnings.push(...renameFilesInVfs(vfs, keyboardId, targetKeyboardId));
   }
 
   // Step 4b: Custom CSS repair pass (#2578) — re-apply the author's CSS

@@ -86,9 +86,14 @@ export function loadVfs(kb: { id: string; group: string }): VirtualFS {
     .map((f) => f.content as string)
     .join("\n");
   const have = new Set(files.map((f) => f.path));
-  const sharedRef = /(?:\.\.[\\/]){3}(shared[\\/][^'"<>\r\n]+)/g;
+  // Two spellings reach release/shared/ from source/: the corpus form
+  // `..\..\..\shared\…` and the over-climbing `..\..\..\..\release\shared\…`
+  // (nrc_makah). The product loader resolves both to the same staged
+  // `shared/…` VFS key; stage both here too.
+  const sharedRef =
+    /(?:\.\.[\\/]){3}(shared[\\/][^'"<>\r\n]+)|(?:\.\.[\\/]){4}release[\\/](shared[\\/][^'"<>\r\n]+)/g;
   for (const m of refText.matchAll(sharedRef)) {
-    const rel = m[1]!.replaceAll("\\", "/").trim();
+    const rel = (m[1] ?? m[2])!.replaceAll("\\", "/").trim();
     const abs = join(CORPUS, rel);
     if (have.has(rel) || !existsSync(abs)) continue;
     have.add(rel);
