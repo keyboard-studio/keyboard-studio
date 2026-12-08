@@ -614,7 +614,8 @@ const OPAQUE_REASON_LANGUAGE: Record<string, string> = {
  * `nomatch > nul` idiom (spec 082 US-4).
  */
 export function explainFragment(frag: RawKmnFragment): string {
-  if (/nomatch\s*>\s*nul/i.test(frag.sourceText)) {
+  // Optional empty parens cover the legacy `nomatch() > nul` spelling — don't simplify away.
+  if (/nomatch\s*(?:\(\s*\))?\s*>\s*nul/i.test(frag.sourceText)) {
     return "This swallows every unmatched keystroke — including Backspace and Enter. " +
       "Several released keyboards use this idiom; prefer the “Closed keyboard” behaviour card, " +
       "which blocks keys without swallowing editing keys.";

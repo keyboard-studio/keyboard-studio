@@ -154,6 +154,11 @@ describe("explainFragment", () => {
     expect(text).toContain("Closed keyboard");
   });
 
+  it("warns on the legacy parenthesised `nomatch() > nul` spelling too", () => {
+    const text = explainFragment(frag("nomatch() > nul", "unknown"));
+    expect(text).toContain("swallows every unmatched keystroke");
+  });
+
   it("names opaque reasons in author language", () => {
     expect(explainFragment(frag("if(opt = '1') + [K_E] > nul", "if-option-store")))
       .toContain("keyboard option");

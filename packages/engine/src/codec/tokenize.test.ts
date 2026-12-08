@@ -152,6 +152,25 @@ describe("tokenize", () => {
     expect(tokens.filter(t => t.kind === "nomatch")).toHaveLength(1);
   });
 
+  // Legacy parenthesised spelling (sil_senegal_* tail: `nomatch()   >   beep`).
+  // kmcmplib accepts the empty parens; classifying it as a rule made emit
+  // prepend `+ ` in a using-keys group, which kmcmplib rejects (5251082).
+  it.each([
+    ["nomatch()   >   beep\n", "nomatch"],
+    ["match() > use(deadkeys)\n", "match"],
+    ["nomatch ( ) > beep\n", "nomatch"],
+    ["match ( ) > use(deadkeys)\n", "match"],
+    ["match()> use(g)\n", "match"],
+    ["NOMATCH() > beep\n", "nomatch"],
+    // Boundary: only EMPTY parens are legacy spelling — a non-empty
+    // argument or a longer keyword stays an ordinary rule.
+    ["nomatch(x) > beep\n", "rule"],
+    ["nomatchx > beep\n", "rule"],
+  ] as const)("classifies legacy-parenthesised boundary %s as %s", (src, kind) => {
+    const tokens = tokenize(src);
+    expect(tokens.find(t => t.kind !== "blank")?.kind).toBe(kind);
+  });
+
   it("strips BOM from input", () => {
     const withBom = "﻿store(&NAME) 'X'\n";
     const tokens = tokenize(withBom);
