@@ -898,7 +898,7 @@ export interface WorkingCopyData {
    * untouched (the start keyboard's own icon file, if any, ships as-is).
    * Projected into the VFS by projectWorkingCopyVfs step 4c, so the OSK
    * preview and the zip carry the edited icon. Copy only: on Open the
-   * icon is written to its file when applied (lib/iconOpenCommit) and
+   * icon is written to its file when applied (lib/openApply/icon via the write port) and
    * this field stays null.
    */
   iconIcoBase64: string | null;

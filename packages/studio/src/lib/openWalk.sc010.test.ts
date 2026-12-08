@@ -19,8 +19,9 @@ import { useOpenRemovalStore } from "../stores/openRemovalStore.ts";
 import { useOpenAssignStore, assignmentFingerprint } from "../stores/openAssignStore.ts";
 import { applyOpenChange, undoLastOpenApply } from "./openApply.ts";
 import type { OpenApplyResult, OpenChange } from "./openApply/types.ts";
-import { commitDescriptorOnOpen } from "./descriptorOpenCommit.ts";
-import { commitStylesheetOnOpen } from "./cssOpenCommit.ts";
+import { createEditPort } from "./editPort/createEditPort.ts";
+import { buildDescriptorChange } from "./openApply/descriptor.ts";
+import { buildStylesheetChange } from "./openApply/stylesheet.ts";
 import { commitDocPagesThroughSeam } from "./docsOpenCommit.ts";
 import { applyDocRegeneration } from "./docRegenerationFix.ts";
 import { useDocRegenerationFixes } from "../hooks/useDocRegenerationFixes.ts";
@@ -67,6 +68,7 @@ let fetched: VirtualFS;
 let ctx: Sc010Context;
 const startVfs = (): VirtualFS => useWorkingCopyStore.getState().startVfs!;
 const host = (c: OpenChange): Promise<OpenApplyResult> => Promise.resolve(applyOpenChange(c));
+const updatePort = (applyOnOpen: typeof host) => createEditPort({ applyOnOpen, isUpdate: () => true });
 const ruleFor = (needle: string) =>
   useWorkingCopyStore.getState().startIr!.groups.flatMap((g) => g.rules).find((r) => JSON.stringify(r.context).includes(needle))!;
 
@@ -177,14 +179,14 @@ describe("Open walk on bambara: SC-010 after every applied change", () => {
   // --- language list (.kps)
   {
     await walkStep("language list", async () => {
-      expect(await commitDescriptorOnOpen({ languages: [{ tag: "bm" }, { tag: "dyu" }] }, host)).toBe("written");
+      expect(await updatePort(host).apply({ update: () => buildDescriptorChange({ languages: [{ tag: "bm" }, { tag: "dyu" }] }), copy: () => "applied" })).toBe("applied");
     }, [KPS]);
   }
 
   // --- stylesheet
   {
     await walkStep("stylesheet", async () => {
-      expect(await commitStylesheetOnOpen(".kmw-key { color: red; }", host)).toBe("written");
+      expect(await updatePort(host).apply({ update: () => buildStylesheetChange(".kmw-key { color: red; }")?.change ?? null, copy: () => "applied" })).toBe("applied");
     }, [CSS]);
   }
 
