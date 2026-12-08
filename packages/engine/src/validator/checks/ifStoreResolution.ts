@@ -4,7 +4,7 @@ import { collectDeclaredStores, forEachMatch, stripNonCodeSource } from "./_shar
 // if() store resolution — lint.md check #9 (Compiler.cpp:2833-2906).
 // Every store name referenced in an if() condition must be declared somewhere
 // in the source (either as a user store or as a recognised system store such as
-// &platform, &layer, &baselayout, &mnemoniclayout, &bitmap).
+// &platform, &layer, &baselayout, &mnemoniclayout, &bitmap, &newLayer, &oldLayer).
 // Unresolved references are errors.
 
 // Recognised system stores that are always available without a store() declaration.
@@ -14,6 +14,8 @@ const SYSTEM_STORES = new Set([
   "&baselayout",
   "&mnemoniclayout",
   "&bitmap",
+  "&newlayer",
+  "&oldlayer",
 ]);
 
 // Matches an if() condition and captures the store name (first arg before = or ,).

@@ -27,6 +27,21 @@ describe("checkIfStoreResolution", () => {
     expect(checkIfStoreResolution(source)).toEqual([]);
   });
 
+  it("accepts an if() referencing &newLayer", () => {
+    const source = 'if(&newLayer = "default") + "a" > "b"';
+    expect(checkIfStoreResolution(source)).toEqual([]);
+  });
+
+  it("accepts an if() referencing &oldLayer", () => {
+    const source = 'if(&oldLayer = "default") + "a" > "b"';
+    expect(checkIfStoreResolution(source)).toEqual([]);
+  });
+
+  it("accepts an if() referencing &NEWLAYER (mixed case)", () => {
+    const source = 'if(&NEWLAYER = "default") + "a" > "b"';
+    expect(checkIfStoreResolution(source)).toEqual([]);
+  });
+
   it("accepts when there are no if() conditions at all", () => {
     const source = 'store(s) "x"\n+ "a" > "b"';
     expect(checkIfStoreResolution(source)).toEqual([]);
