@@ -1,34 +1,20 @@
 // capsLogic — the pure rules behind the caps-handling decision (spec 112):
 // the casing gate and which modes are offered. React-free.
 
-import { ruleContextElements, storeItemText } from "@keyboard-studio/contracts";
-import { caseCounterpart, isCapsModifier } from "@keyboard-studio/contracts";
+import { ruleContextElements } from "@keyboard-studio/contracts";
+import { caseCounterpart, isCapsModifier, isMnemonicLayout } from "@keyboard-studio/contracts";
 import type { KeyboardIR } from "@keyboard-studio/contracts";
 import type { CapsHandlingValue } from "../../decisions/decisionTypes.ts";
+
+// The mnemonic predicate lives in contracts (ir/casedKeys.ts), shared with
+// keyboard-lint's check 7.28; re-exported here so caps call sites keep one
+// import surface. Contracts-only imports keep the question modules
+// engine-free for the i18n extractor.
+export { isMnemonicLayout };
 
 /** True when at least one character of the alphabet has a case pair. */
 export function isCasedAlphabet(chars: readonly string[], bcp47?: string): boolean {
   return chars.some((c) => caseCounterpart(c, bcp47) !== null);
-}
-
-/**
- * True when the keyboard declares `&MNEMONICLAYOUT = 1` (quoted or bare).
- * kmc rejects `&CasedKeys` alongside it, so the cased-keys mode is never
- * seeded, offered, or projected for such a keyboard. Mirrors the lint
- * check's reading of the store (check 7.28); contracts-only imports keep
- * the question modules engine-free for the i18n extractor.
- */
-export function isMnemonicLayout(ir: KeyboardIR | null): boolean {
-  if (ir === null) return false;
-  const store = ir.stores.find(
-    (s) => s.isSystem && s.name.toUpperCase() === "MNEMONICLAYOUT",
-  );
-  if (store === undefined) return false;
-  const value = store.items
-    .map((item) => storeItemText(item))
-    .join("")
-    .trim();
-  return /^['"]?1['"]?$/.test(value);
 }
 
 /** True when any rule of the keyboard tests CAPS or NCAPS. */

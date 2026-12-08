@@ -365,6 +365,38 @@ describe("Create writes the .kmn store and the .kps entry with the layout, as on
   });
 });
 
+describe("a standing cased-keys answer and the touch caps sync (5251179)", () => {
+  const recordCasedKeys = () => {
+    // capsHandlingFromDecisions also needs the cased alphabet it was asked for.
+    useDecisionStore.getState().record({ id: "character-inventory", value: { chars: ["a", "b"] }, provenance: "asked" } as never);
+    useDecisionStore.getState().record({ id: "caps-handling", value: { mode: "cased-keys" }, provenance: "asked" } as never);
+  };
+  const reseededText = (): string => {
+    const built = buildTouchReseedChange("reseed");
+    if (!built.ok) throw new Error(built.reason);
+    return built.change.files[LAYOUT] as string;
+  };
+
+  it("mnemonic layout: no touch caps sync, exactly as with no answer recorded", () => {
+    openSynthetic(SKMN("store(&MNEMONICLAYOUT) '1'"), SKPS(true));
+    const withoutAnswer = reseededText();
+    recordCasedKeys();
+    // &CasedKeys cannot compile beside &MNEMONICLAYOUT, so the standing
+    // answer is withheld from the reseed too (projection step 2.8 parity);
+    // the record itself is retained, only its application is skipped.
+    expect(reseededText()).toBe(withoutAnswer);
+  });
+
+  it("positional layout: the standing cased-keys answer still syncs the caps layer", () => {
+    openSynthetic(SKMN(""), SKPS(true));
+    const withoutAnswer = reseededText();
+    recordCasedKeys();
+    const withAnswer = reseededText();
+    expect(withAnswer).not.toBe(withoutAnswer);
+    expect(withAnswer).toContain('"caps"');
+  });
+});
+
 describe("the replacement summary", () => {
   const LAYOUT_TEXT = JSON.stringify({ phone: { layer: [{ id: "default", row: [{ key: [{ id: "K_A" }, { id: "T_0301" }, { id: "T_0302", sk: [{ id: "T_0303" }] }] }] }] } });
   const NEW_TEXT = JSON.stringify({ phone: { layer: [{ id: "default", row: [{ key: [{ id: "K_A" }, { id: "T_0302" }] }] }] } });

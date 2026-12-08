@@ -1,6 +1,7 @@
 import type { IRStore, KeyboardIR, OutputElement } from "../keyboard-ir.js";
 import { ruleConditions, ruleHasNulContext, ruleKeystroke, rulePreContext } from "../rule-shape.js";
 import { withoutOutsStores } from "./outsStores.js";
+import { storeItemText } from "./storeItemText.js";
 
 /**
  * caseCounterpart — deterministic case-pair helper for the shift-layer
@@ -139,6 +140,28 @@ export type Plane = "base" | "shift" | "ralt" | "shift-ralt";
 export function isCapsModifier(modifier: string): boolean {
   const m = modifier.toUpperCase();
   return m === "CAPS" || m === "NCAPS";
+}
+
+/**
+ * True when the keyboard declares `&MNEMONICLAYOUT = 1` (quoted or bare,
+ * store name case-insensitive). kmc rejects `&CasedKeys` alongside it
+ * (5251179), so every cased-keys seed/offer/project/lint site exempts such
+ * keyboards; this is the one shared reading of the store for studio and
+ * keyboard-lint (lint cannot import engine, and the engine's own copies
+ * read the value with different semantics, so they stay separate).
+ * A null IR (nothing instantiated yet) is not mnemonic.
+ */
+export function isMnemonicLayout(ir: KeyboardIR | null): ir is KeyboardIR {
+  if (ir === null) return false;
+  const store = ir.stores.find(
+    (s) => s.isSystem && s.name.toUpperCase() === "MNEMONICLAYOUT",
+  );
+  if (store === undefined) return false;
+  const value = store.items
+    .map((item) => storeItemText(item))
+    .join("")
+    .trim();
+  return /^['"]?1['"]?$/.test(value);
 }
 
 function upperVKey(name: string): string {

@@ -80,7 +80,7 @@ export function CapsHandlingView({
   // conflict notice and the remaining modes are re-proposed.
   const mnemonic = isMnemonicLayout(ir);
   const conflict = mnemonic && value?.mode === "cased-keys";
-  if (mnemonic && value === undefined && (ir === null || !hasCapsRules(ir))) return null;
+  if (mnemonic && value === undefined && !hasCapsRules(ir)) return null;
 
   const modes = capsModesOffered(ir);
   const labels: Record<CapsHandlingValue["mode"], { label: string; note: string }> = {
@@ -213,7 +213,7 @@ export const CapsHandlingRenderer: ComponentType<DecisionRendererProps<CapsHandl
     cased &&
     value === undefined &&
     isMnemonicLayout(ir) &&
-    (ir === null || !hasCapsRules(ir));
+    !hasCapsRules(ir);
   useEffect(() => {
     if (inventory === undefined) return;
     if (!cased) {

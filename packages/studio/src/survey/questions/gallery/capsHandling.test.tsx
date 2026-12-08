@@ -113,6 +113,10 @@ describe("capsHandling seed", () => {
       parseKmn(fx("no_caps.kmn").replace("begin Unicode", `${decl}\nbegin Unicode`), "no_caps").ir;
     expect(isMnemonicLayout(withStore("store(&MNEMONICLAYOUT) '1'"))).toBe(true);
     expect(isMnemonicLayout(withStore('store(&mnemoniclayout) "1"'))).toBe(true);
+    // Bare 1 is not the string "1": KMN reads an unquoted number as the
+    // codepoint U+0001, so the shared predicate (lint 7.28's reading, and
+    // the engine copies agree) does not count it. Corpus keyboards quote it.
+    expect(isMnemonicLayout(withStore("store(&MNEMONICLAYOUT) 1"))).toBe(false);
     expect(isMnemonicLayout(withStore("store(&MNEMONICLAYOUT) '0'"))).toBe(false);
     expect(isMnemonicLayout(irOf("no_caps.kmn", "no_caps"))).toBe(false);
     expect(isMnemonicLayout(null)).toBe(false);

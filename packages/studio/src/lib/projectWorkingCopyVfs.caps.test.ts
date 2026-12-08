@@ -187,6 +187,20 @@ describe("projectWorkingCopyVfs step 2.8 - caps handling (spec 112)", () => {
         ),
       ).toBe(true);
     });
+
+    it("none on mnemonic with a pre-existing upstream &CasedKeys pair removes the store (repair)", () => {
+      const upstreamPair = MNEMONIC.replace(
+        "begin Unicode",
+        "store(&CasedKeys) [K_A]..[K_Z]\nbegin Unicode",
+      );
+      const { kmn, warnings } = project(upstreamPair, { mode: "none" });
+      // Unlike the cased-keys skip above, none is the author's repair: the
+      // store kmc rejects beside &MNEMONICLAYOUT is stripped, rules rewritten.
+      expect(store(kmn)).toBeUndefined();
+      expect(kmn).toMatch(/store\(&MNEMONICLAYOUT\) '1'/);
+      expect(kmn).not.toMatch(/\bCAPS\b/);
+      expect(warnings.filter((w) => w.includes("caps handling"))).toEqual([]);
+    });
   });
 
   describe("R6 regression: letters keep typing in every mode", () => {
