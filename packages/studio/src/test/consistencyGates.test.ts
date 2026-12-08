@@ -235,6 +235,33 @@ ${body}`), decisions: eng, point: "caps" });
     const r = await gate("G5", { vfs: vfsOf(`store(&CasedKeys) [K_A]\n${pair}`), decisions: caseless, point: "caps" });
     expect(r.pass).toBe(false);
   });
+  it("passes a mnemonic cased alphabet with no &CasedKeys, answered or not", async () => {
+    // Unanswered reads as the cased-keys default positionally (the failing
+    // case above); on mnemonic the store is impossible, so absence passes --
+    // also under a standing cased-keys record, whose conflict surfaces in
+    // the renderer/projection, not here.
+    const mnemonic = `store(&MNEMONICLAYOUT) '1'\n${pair}`;
+    expect((await gate("G5", { vfs: vfsOf(mnemonic), decisions: cased, point: "caps" })).pass).toBe(true);
+    const standing = setOf(
+      decision("character-inventory", { chars: ["a", "A"] }),
+      decision("caps-handling", { mode: "cased-keys" }),
+    );
+    expect((await gate("G5", { vfs: vfsOf(mnemonic), decisions: standing, point: "caps" })).pass).toBe(true);
+  });
+  it("fails &CasedKeys declared on a mnemonic layout", async () => {
+    const body = `store(&MNEMONICLAYOUT) '1'\nstore(&CasedKeys) [K_A]\n${pair}`;
+    const r = await gate("G5", { vfs: vfsOf(body), decisions: cased, point: "caps" });
+    expect(r.pass).toBe(false);
+    expect(r.detail.join(" ")).toContain("&CasedKeys is not supported with mnemonic layouts");
+  });
+  it("fails an inherited &CasedKeys on a mnemonic caseless alphabet", async () => {
+    // The caseless branch's inherited-store carve-out must not rescue a
+    // store kmc rejects outright alongside &MNEMONICLAYOUT.
+    const body = `store(&MNEMONICLAYOUT) '1'\nstore(&CasedKeys) [K_A]\n${pair}`;
+    const r = await gate("G5", { vfs: vfsOf(body), decisions: caseless, point: "caps", startIr: irOf(body) });
+    expect(r.pass).toBe(false);
+    expect(r.detail.join(" ")).toContain("&CasedKeys is not supported with mnemonic layouts");
+  });
 });
 
 describe("G6: no lost touch letters", () => {
