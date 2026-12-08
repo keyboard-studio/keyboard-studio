@@ -53,6 +53,12 @@ function project(kmn: string, capsHandling: CapsHandlingValue | null, bcp47?: st
 
 const store = (kmn: string) => /^store\(&CasedKeys\)\s*(.*)$/im.exec(kmn)?.[1]?.trim();
 
+// The same copy declared as a mnemonic layout: &CasedKeys cannot compile there.
+const MNEMONIC = UPSTREAM.replace(
+  "begin Unicode",
+  "store(&MNEMONICLAYOUT) '1'\nbegin Unicode",
+);
+
 describe("projectWorkingCopyVfs step 2.8 - caps handling (spec 112)", () => {
   it("cased-keys writes the derived store: floor plus the assigned non-letter and RAlt keys", () => {
     const { kmn, warnings } = project(ASSIGNED, { mode: "cased-keys" });
@@ -105,6 +111,84 @@ describe("projectWorkingCopyVfs step 2.8 - caps handling (spec 112)", () => {
     expect(store(project(declared, { mode: "explicit-rules" }).kmn)).toBeDefined();
   });
 
+  describe("mnemonic layouts: cased-keys cannot compile there", () => {
+    it("cased-keys skips the whole branch: no store, CAPS rules intact, warning", () => {
+      const { kmn, warnings } = project(MNEMONIC, { mode: "cased-keys" });
+      expect(store(kmn)).toBeUndefined();
+      expect(kmn).toMatch(/\[CAPS K_A\]/);
+      expect(kmn).toMatch(/\[NCAPS K_A\]/);
+      expect(
+        warnings.some((w) =>
+          w.includes(
+            "caps handling projection skipped: &CasedKeys is not supported with mnemonic layouts",
+          ),
+        ),
+      ).toBe(true);
+    });
+
+    it("an authored mnemonic keyboard projected with cased-keys compiles for desktop, no 5251179", async () => {
+      // A minimal authored mnemonic keyboard (the positional fixture above
+      // cannot compile as mnemonic for reasons unrelated to caps).
+      const authored = [
+        "store(&VERSION) '14.0'",
+        `store(&NAME) '${KBID}'`,
+        "store(&TARGETS) 'desktop'",
+        "store(&MNEMONICLAYOUT) '1'",
+        "begin Unicode > use(main)",
+        "group(main) using keys",
+        "+ 'a' > 'a'",
+        "+ [SHIFT 'a'] > 'A'",
+        "+ [CAPS 'a'] > 'A'",
+        "+ 'b' > 'b'",
+        "+ [SHIFT 'b'] > 'B'",
+        "",
+      ].join("\n");
+      const { vfs, kmn } = project(authored, { mode: "cased-keys" });
+      expect(store(kmn)).toBeUndefined();
+      const compiled = await compile(vfs, KBID);
+      expect(
+        compiled.diagnostics?.filter((d) => d.code.includes("5251179")),
+      ).toEqual([]);
+      // compile() always runs the web pass too, where mnemonic character
+      // keys are unsupported for reasons unrelated to caps; the desktop
+      // pass is the one &CasedKeys would have broken.
+      expect(
+        compiled.diagnostics?.filter(
+          (d) => d.severity === "error" && d.platform === "desktop",
+        ),
+      ).toEqual([]);
+    });
+
+    it("none and explicit-rules on mnemonic behave exactly as on positional", () => {
+      const none = project(MNEMONIC, { mode: "none" });
+      expect(store(none.kmn)).toBeUndefined();
+      expect(none.kmn).not.toMatch(/\bCAPS\b/);
+      expect(none.warnings.filter((w) => w.includes("caps handling"))).toEqual([]);
+
+      const explicit = project(MNEMONIC, { mode: "explicit-rules" });
+      expect(store(explicit.kmn)).toBeUndefined();
+      expect(explicit.kmn).toMatch(/\[CAPS K_A\]/);
+      expect(explicit.warnings.filter((w) => w.includes("caps handling"))).toEqual([]);
+    });
+
+    it("a pre-existing upstream &CasedKeys + mnemonic pair is not masked by stripping", () => {
+      const upstreamPair = MNEMONIC.replace(
+        "begin Unicode",
+        "store(&CasedKeys) [K_A]..[K_Z]\nbegin Unicode",
+      );
+      const { kmn, warnings } = project(upstreamPair, { mode: "cased-keys" });
+      // The upstream store stays: the compile failure remains upstream's.
+      expect(store(kmn)).toBe("[K_A]..[K_Z]");
+      expect(
+        warnings.some((w) =>
+          w.includes(
+            "caps handling projection skipped: &CasedKeys is not supported with mnemonic layouts",
+          ),
+        ),
+      ).toBe(true);
+    });
+  });
+
   describe("R6 regression: letters keep typing in every mode", () => {
     const key = (vkey: string, shift: boolean, caps: boolean): SimKeyInput => ({
       vkey,
@@ -144,14 +228,14 @@ describe("projectWorkingCopyVfs step 2.8 - touch caps layer (spec 112 R8)", () =
   }
   const TOUCH = JSON.stringify(rawTouch, null, 2);
 
-  function projectTouch(capsHandling: CapsHandlingValue | null) {
+  function projectTouch(capsHandling: CapsHandlingValue | null, kmn: string = ASSIGNED) {
     const vfs = createVirtualFS();
-    vfs.set(`source/${KBID}.kmn`, ASSIGNED, false);
+    vfs.set(`source/${KBID}.kmn`, kmn, false);
     vfs.set(TOUCH_PATH, TOUCH, false);
     projectWorkingCopyVfs({
       vfs,
       keyboardId: KBID,
-      startIr: parseKmn(ASSIGNED, KBID).ir,
+      startIr: parseKmn(kmn, KBID).ir,
       deletedNodeIds: new Set(),
       assignments: [],
       getPattern: () => undefined,
@@ -179,6 +263,16 @@ describe("projectWorkingCopyVfs step 2.8 - touch caps layer (spec 112 R8)", () =
       expect(projectTouch({ mode })).toEqual(projectTouch(null));
     });
   }
+
+  it("cased-keys on a mnemonic layout leaves the touch layout untouched", () => {
+    const mnemonicAssigned = ASSIGNED.replace(
+      "begin Unicode",
+      "store(&MNEMONICLAYOUT) '1'\nbegin Unicode",
+    );
+    expect(projectTouch({ mode: "cased-keys" }, mnemonicAssigned)).toEqual(
+      projectTouch(null, mnemonicAssigned),
+    );
+  });
 
   it("null (not asked): no Shift double-tap is added", () => {
     const shift = projectTouch(null).tablet.layer.find((l) => l.id === "default")!.row.flatMap((r) => r.key).find((k) => k.id === "K_SHIFT") as

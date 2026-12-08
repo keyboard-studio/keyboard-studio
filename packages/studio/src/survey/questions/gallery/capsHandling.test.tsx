@@ -8,7 +8,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseKmn } from "@keyboard-studio/engine";
 import { render } from "../../../test/renderWithI18n.tsx";
-import capsHandling, { capsModesOffered, isCasedAlphabet } from "./capsHandling.ts";
+import capsHandling, {
+  capsModesOffered,
+  isCasedAlphabet,
+  isMnemonicLayout,
+} from "./capsHandling.ts";
 import { CapsHandlingView } from "../../caps/CapsHandlingRenderer.tsx";
 import { runLiveExtraction, type LiveExtractionStore } from "../../../decisions/liveExtraction.ts";
 import type { QuestionModule } from "../../types.ts";
@@ -40,6 +44,13 @@ function fakeStore(initial: DecisionSet): LiveExtractionStore & { decisions: Dec
 }
 
 const CTX: ExtractContext = { ir: null, catalog: null };
+
+/** A fixture keyboard re-declared as a mnemonic layout (&CasedKeys cannot compile there). */
+const mnemonicIrOf = (p: string, id: string) =>
+  parseKmn(
+    fx(p).replace("begin Unicode", "store(&MNEMONICLAYOUT) '1'\nbegin Unicode"),
+    id,
+  ).ir;
 
 // Providers of the module's requires, so the derived order resolves.
 const stub = (id: string, provides: DecisionId): QuestionModule => ({
@@ -80,6 +91,33 @@ describe("capsHandling seed", () => {
     expect(store.decisions["caps-handling"]).toBeUndefined();
   });
 
+  it("a mnemonic layout seeds nothing, even for a cased alphabet", () => {
+    const store = fakeStore({ "character-inventory": inventory(["a", "b", "ŋ", "Ŋ"]) });
+    const ctx: ExtractContext = { ir: mnemonicIrOf("no_caps.kmn", "no_caps"), catalog: null };
+    runLiveExtraction({ modules: [...PROVIDERS, capsHandling], ctx, store });
+    expect(store.decisions["caps-handling"]).toBeUndefined();
+  });
+
+  it("a positional layout still seeds cased-keys", () => {
+    const store = fakeStore({ "character-inventory": inventory(["a", "b", "ŋ", "Ŋ"]) });
+    const ctx: ExtractContext = { ir: irOf("no_caps.kmn", "no_caps"), catalog: null };
+    runLiveExtraction({ modules: [...PROVIDERS, capsHandling], ctx, store });
+    expect(store.decisions["caps-handling"]).toMatchObject({
+      value: { mode: "cased-keys" },
+      provenance: "default",
+    });
+  });
+
+  it("isMnemonicLayout reads the store quoted, bare, or off", () => {
+    const withStore = (decl: string) =>
+      parseKmn(fx("no_caps.kmn").replace("begin Unicode", `${decl}\nbegin Unicode`), "no_caps").ir;
+    expect(isMnemonicLayout(withStore("store(&MNEMONICLAYOUT) '1'"))).toBe(true);
+    expect(isMnemonicLayout(withStore('store(&mnemoniclayout) "1"'))).toBe(true);
+    expect(isMnemonicLayout(withStore("store(&MNEMONICLAYOUT) '0'"))).toBe(false);
+    expect(isMnemonicLayout(irOf("no_caps.kmn", "no_caps"))).toBe(false);
+    expect(isMnemonicLayout(null)).toBe(false);
+  });
+
   it("isCasedAlphabet reads case pairs, locale-aware", () => {
     expect(isCasedAlphabet(["ŋ"])).toBe(true);
     expect(isCasedAlphabet(["1", "-", "ก"])).toBe(false);
@@ -94,6 +132,16 @@ describe("capsHandling modes offered", () => {
     const without = irOf("no_caps.kmn", "no_caps");
     expect(capsModesOffered(withRules)).toEqual(["cased-keys", "explicit-rules", "none"]);
     expect(capsModesOffered(without)).toEqual(["cased-keys", "none"]);
+  });
+
+  it("cased-keys is never offered on a mnemonic layout", () => {
+    const withRules = mnemonicIrOf("upstream_basic_kbdus/basic_kbdus.kmn", "basic_kbdus");
+    const without = mnemonicIrOf("no_caps.kmn", "no_caps");
+    expect(capsModesOffered(withRules)).toEqual(["explicit-rules", "none"]);
+    expect(capsModesOffered(without)).toEqual(["none"]);
+    for (const offered of [capsModesOffered(withRules), capsModesOffered(without)]) {
+      expect(offered).not.toContain("cased-keys");
+    }
   });
 });
 
@@ -161,5 +209,61 @@ describe("CapsHandlingView", () => {
       />,
     );
     expect(screen.getAllByRole("radio")).toHaveLength(2);
+  });
+
+  it("mnemonic with CAPS rules: no cased-keys radio, a visible note, honest none copy", () => {
+    render(
+      <CapsHandlingView
+        value={undefined}
+        onChange={() => {}}
+        ir={mnemonicIrOf("upstream_basic_kbdus/basic_kbdus.kmn", "basic_kbdus")}
+        alphabet={["a"]}
+        floor={AZ}
+      />,
+    );
+    expect(screen.queryByRole("radio", { name: /cased keys/i })).toBeNull();
+    expect(screen.getByRole("radio", { name: /explicit/i })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /no caps lock/i })).toBeTruthy();
+    expect(screen.getByTestId("caps-mnemonic-note").textContent).toMatch(
+      /not supported with mnemonic layouts/i,
+    );
+    // Caps Lock is not inert on a mnemonic layout; the copy must not claim it is.
+    expect(screen.getByTestId("caps-handling").textContent).not.toMatch(/does nothing/i);
+    expect(screen.getByTestId("caps-handling").textContent).toMatch(/host layout/i);
+  });
+
+  it("mnemonic with no CAPS rules and no standing answer renders nothing (not asked)", () => {
+    const { container } = render(
+      <CapsHandlingView
+        value={undefined}
+        onChange={() => {}}
+        ir={mnemonicIrOf("no_caps.kmn", "no_caps")}
+        alphabet={["a"]}
+        floor={AZ}
+      />,
+    );
+    expect(container.textContent).toBe("");
+  });
+
+  it("a standing cased-keys answer on mnemonic is retained, disabled, and re-proposed", () => {
+    const onChange = vi.fn();
+    render(
+      <CapsHandlingView
+        value={{ mode: "cased-keys" }}
+        onChange={onChange}
+        ir={mnemonicIrOf("upstream_basic_kbdus/basic_kbdus.kmn", "basic_kbdus")}
+        alphabet={["a"]}
+        floor={AZ}
+      />,
+    );
+    const retained = screen.getByRole("radio", { name: /cased keys/i }) as HTMLInputElement;
+    expect(retained.checked).toBe(true);
+    expect(retained.disabled).toBe(true);
+    expect(screen.getByTestId("caps-mnemonic-conflict").textContent).toMatch(
+      /kept as recorded/i,
+    );
+    // The remaining modes stay pickable; picking one is the author's change.
+    fireEvent.click(screen.getByRole("radio", { name: /explicit/i }));
+    expect(onChange).toHaveBeenCalledWith({ mode: "explicit-rules" });
   });
 });

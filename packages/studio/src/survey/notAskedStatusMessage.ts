@@ -33,6 +33,10 @@ const REASON_MESSAGE: Record<string, ReturnType<typeof msg>> = {
     id: "survey.caps.notAsked.reason.caseless",
     message: "the alphabet has no uppercase and lowercase pairs",
   }),
+  "caps-mnemonic": msg({
+    id: "survey.caps.notAsked.reason.mnemonic",
+    message: "cased keys are not supported with mnemonic layouts",
+  }),
   "convenience-signal-unknown": msg({
     id: "survey.convenience.notAsked.reason.signalUnknown",
     message: "the orthography signal is not yet known",
