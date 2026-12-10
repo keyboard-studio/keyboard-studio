@@ -29,23 +29,16 @@ import {
   touchDoubleTapTarget,
   unshiftedTouchLayerId,
 } from "@keyboard-studio/contracts";
-import { emitTouchLayout, parseTouchLayout, TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
+import { emitTouchLayout, parseTouchLayout } from "../codec/parse-touch.js";
+import {
+  spliceTouchLayoutText,
+  touchLayerKeys,
+  touchPlatforms,
+  type RawKey,
+  type RawLayer,
+} from "../touch-layout/touchLayoutDocument.js";
 
-interface RawKey {
-  id?: string;
-  text?: string;
-  nextlayer?: string | null;
-  multitap?: Array<Record<string, unknown>>;
-  [k: string]: unknown;
-}
-interface RawLayer {
-  id: string;
-  row?: Array<{ key?: RawKey[]; [k: string]: unknown }>;
-  [k: string]: unknown;
-}
-
-const keysOf = (layer: RawLayer | undefined): RawKey[] =>
-  (layer?.row ?? []).flatMap((r) => r.key ?? []);
+const keysOf = (layer: RawLayer | undefined): RawKey[] => (layer === undefined ? [] : touchLayerKeys(layer));
 
 function cloneLayer(layer: RawLayer, id: string): RawLayer {
   return { ...(JSON.parse(JSON.stringify(layer)) as RawLayer), id };
@@ -187,20 +180,13 @@ export function syncTouchCapsLayerRaw(
   rawJson: string,
   opts: { bcp47?: string },
 ): { json: string; changed: boolean } {
-  let layout: Record<string, unknown>;
-  try {
-    layout = JSON.parse(rawJson) as Record<string, unknown>;
-  } catch {
-    return { json: rawJson, changed: false };
-  }
-  if (layout === null || typeof layout !== "object") return { json: rawJson, changed: false };
-  let changed = false;
-  for (const platform of Object.values(layout)) {
-    const layers = (platform as { layer?: unknown } | null)?.layer;
-    if (Array.isArray(layers) && syncPlatform(layers as RawLayer[], opts.bcp47)) changed = true;
-  }
-  if (!changed) return { json: rawJson, changed: false };
-  return { json: JSON.stringify(layout, null, TOUCH_LAYOUT_JSON_INDENT), changed: true };
+  return spliceTouchLayoutText(rawJson, (doc) => {
+    let changed = false;
+    for (const [, platform] of touchPlatforms(doc)) {
+      if (syncPlatform(platform.layer, opts.bcp47)) changed = true;
+    }
+    return changed;
+  });
 }
 
 /** IR form: returns a synced copy; the input is not mutated. */

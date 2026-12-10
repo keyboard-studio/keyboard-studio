@@ -20,28 +20,15 @@
  */
 
 import { isTouchCapsLayerId, isTouchOneShotKey } from "@keyboard-studio/contracts";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
+import {
+  spliceTouchLayoutText,
+  touchLayerKeys,
+  touchPlatforms,
+  type RawKey,
+  type RawLayer,
+  type RawRow,
+} from "../touch-layout/touchLayoutDocument.js";
 import { SYMBOLS_LAYER } from "./symbolsLayerData.js";
-
-interface RawKey {
-  id?: string;
-  text?: string;
-  sp?: string | number;
-  width?: string | number;
-  pad?: string | number;
-  nextlayer?: string | null;
-  [k: string]: unknown;
-}
-interface RawRow {
-  id?: number | string;
-  key?: RawKey[];
-  [k: string]: unknown;
-}
-interface RawLayer {
-  id?: string;
-  row?: RawRow[];
-  [k: string]: unknown;
-}
 
 const DEFAULT_KEY_WIDTH = 100;
 const DEFAULT_PAD = 15;
@@ -56,7 +43,7 @@ const num = (v: string | number | undefined): number | undefined => {
   const n = Number(v);
   return Number.isFinite(n) ? n : undefined;
 };
-const keysOf = (layer: RawLayer): RawKey[] => (layer.row ?? []).flatMap((r) => r.key ?? []);
+const keysOf = (layer: RawLayer): RawKey[] => touchLayerKeys(layer);
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const rowTotal = (row: RawRow): number =>
   (row.key ?? []).reduce(
@@ -173,18 +160,11 @@ function fixPlatform(layers: RawLayer[]): boolean {
 }
 
 export function addTouchSymbolsLayerRaw(rawJson: string): { json: string; changed: boolean } {
-  let layout: Record<string, unknown>;
-  try {
-    layout = JSON.parse(rawJson) as Record<string, unknown>;
-  } catch {
-    return { json: rawJson, changed: false };
-  }
-  if (layout === null || typeof layout !== "object") return { json: rawJson, changed: false };
-  let changed = false;
-  for (const platform of Object.values(layout)) {
-    const layers = (platform as { layer?: unknown } | null)?.layer;
-    if (Array.isArray(layers) && fixPlatform(layers as RawLayer[])) changed = true;
-  }
-  if (!changed) return { json: rawJson, changed: false };
-  return { json: JSON.stringify(layout, null, TOUCH_LAYOUT_JSON_INDENT), changed: true };
+  return spliceTouchLayoutText(rawJson, (doc) => {
+    let changed = false;
+    for (const [, platform] of touchPlatforms(doc)) {
+      if (fixPlatform(platform.layer)) changed = true;
+    }
+    return changed;
+  });
 }

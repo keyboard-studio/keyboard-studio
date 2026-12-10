@@ -1,6 +1,6 @@
 // Icon writes on an opened keyboard (spec 111 FR-041, #2927): the edited
 // `.ico` as a precomputed `files` change (one undo record). This module
-// only BUILDS the change; applying it is `lib/iconOpenCommit.ts`.
+// only BUILDS the change; applying it is the write port (`lib/editPort`).
 //
 // The change is worked out with the same helper the Copy projection step
 // uses (`lib/iconWrite.ts`, run on a clone and diffed — the stylesheet

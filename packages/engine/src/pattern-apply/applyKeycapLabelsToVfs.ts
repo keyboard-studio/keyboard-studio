@@ -68,7 +68,7 @@ import {
   parseKeySpec,
   type ModifierToken,
 } from "./modifierCombos.js";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
+import { serializeTouchLayoutDocument, tryParseTouchLayoutDocument } from "../touch-layout/touchLayoutDocument.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -394,15 +394,9 @@ function patchTouchLayout(
   const raw = readVfsText(vfs, touchPath);
   if (raw === undefined) return;
 
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    // Malformed JSON — skip silently.
-    return;
-  }
-
-  if (!data || typeof data !== "object") return;
+  // Malformed JSON (or not an object) — skip silently.
+  const data = tryParseTouchLayoutDocument(raw);
+  if (data === undefined) return;
 
   // Build a lookup: touchLayer → vkey → char
   // touchLayer is never actually null for a target this module constructs
@@ -480,7 +474,7 @@ function patchTouchLayout(
   // applyCarveKeycapRemovalsToVfs. A no-op re-serialize would also needlessly
   // reformat the JSON (2-space) even when nothing matched.
   if (changed) {
-    vfs.set(touchPath, JSON.stringify(data, null, TOUCH_LAYOUT_JSON_INDENT), false);
+    vfs.set(touchPath, serializeTouchLayoutDocument(data), false);
   }
 }
 

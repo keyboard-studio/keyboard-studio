@@ -32,6 +32,7 @@ import {
 } from "./applyTouchKeycapRemovalsToVfs.js";
 import { applyCarveKeycapRemovalsToVfs } from "./applyCarveKeycapRemovalsToVfs.js";
 import { createVirtualFS } from "@keyboard-studio/contracts";
+import { emitTouchLayout, parseTouchLayout } from "../codec/parse-touch.js";
 import type { TouchLayoutIR, TouchKeyIR } from "@keyboard-studio/contracts";
 import {
   irGroup,
@@ -542,5 +543,32 @@ describe("applyTouchKeycapRemovalsToVfs", () => {
     expect(vfs.get("source/test.keyman-touch-layout")!.content).toBe(
       afterCascade,
     );
+  });
+});
+
+describe("applyTouchKeycapRemovalsToLayout address index", () => {
+  const text = JSON.stringify({
+    phone: {
+      layer: [
+        {
+          id: "default",
+          row: [{ id: 1, key: [{ id: "K_A", text: "a", sk: [{ id: "T_alt", text: "ä" }] }, { id: "K_B", text: "b" }] }],
+        },
+      ],
+    },
+  });
+  const addresses = (l: TouchLayoutIR) => l.nodeIds.map(([a]) => a);
+
+  it("keeps `nodeIds` equal to the addresses a re-parse of the result derives", () => {
+    const { layout: next } = applyTouchKeycapRemovalsToLayout(parseTouchLayout(text), new Set(["phone:default:K_A"]));
+    expect(addresses(next)).toEqual(addresses(parseTouchLayout(emitTouchLayout(next))));
+    expect(addresses(next)).not.toContain("phone:default:K_A");
+  });
+
+  it("drops a deleted sub-key's address, and returns the same layout when nothing matched", () => {
+    const layout = parseTouchLayout(text);
+    const { layout: next } = applyTouchKeycapRemovalsToLayout(layout, new Set(["phone:default:K_A:sk:T_alt"]));
+    expect(addresses(next)).not.toContain("phone:default:K_A:sk:T_alt");
+    expect(applyTouchKeycapRemovalsToLayout(layout, new Set(["phone:default:K_NOPE"])).layout).toBe(layout);
   });
 });

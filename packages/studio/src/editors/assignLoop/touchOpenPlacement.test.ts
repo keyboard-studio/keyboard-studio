@@ -23,8 +23,10 @@ import { findTouchLayoutPath } from "../../lib/findTouchLayoutPath.ts";
 import { pendingTouchDeletions } from "../../lib/openApply/touchRestore.ts";
 import { readVfsText } from "../../lib/vfsText.ts";
 import { sampleKeyboardRelativePath } from "../../test/openSampleKeyboards.ts";
-import { commitTouchEditOnOpen, commitTouchOpOnOpen } from "./touchOpenCommit.ts";
-import { buildTouchMechanismRef } from "./TouchGallery.tsx";
+import { commitTouchOpOnOpen } from "./touchOpenCommit.ts";
+import { createEditPort } from "../../lib/editPort/createEditPort.ts";
+import type { OpenChange } from "../../lib/openApply/types.ts";
+import { buildTouchMechanismRef } from "./touchAssignmentDraft.ts";
 import { completeTouchStep } from "../../lib/touchStepCompletion.ts";
 
 vi.mock("../../lib/services.ts", async () => ({
@@ -41,6 +43,18 @@ const TOUCH =
   '{"id":"K_A","text":"a","sk":[{"id":"U_00E1","text":"á"},{"id":"U_00E0","text":"à"}]},\r\n{"id":"K_B","text":"b"},\r\n{"id":"K_C","text":"c"}\r\n' +
   ']}]}]\r\n\t}\r\n}\r\n';
 const LABEL = "touch layout edit";
+
+/** A touch edit through the update adapter's synchronous transport (the real seam and host hand-over). */
+function commitTouch(
+  edit: Extract<OpenChange, { kind: "touch" }>["edit"],
+  label: string,
+  onApplied?: () => void,
+): ReturnType<ReturnType<typeof createEditPort>["applyNow"]> {
+  return createEditPort({ applyOnOpen: () => Promise.reject(new Error("unused")), isUpdate: () => true }).applyNow(
+    { update: () => ({ kind: "touch", edit, label }), copy: () => "applied" },
+    onApplied,
+  );
+}
 
 function resetStores(): void {
   setOpenApplyNotifier(null);
@@ -105,13 +119,13 @@ describe("a character placement on Open", () => {
     openTiny(TOUCH);
     const before = touchText();
     let applied = 0;
-    expect(commitTouchEditOnOpen({ assignments: [placement("ɛ", "K_B")] }, LABEL, () => applied++)).toBe("applied");
+    expect(commitTouch({ assignments: [placement("ɛ", "K_B")] }, LABEL, () => applied++)).toBe("applied");
     expect(applied).toBe(1);
     const after = touchText();
     expect(count(after, "ɛ")).toBe(1);
-    // The key's own line, and the platform's default hint the placement sets (its closing line).
+    // The key's own line only: the placement no longer sets the platform's default hint.
     const lost = missingLines(before, after);
-    expect(lost).toHaveLength(2);
+    expect(lost).toHaveLength(1);
     expect(lost[0]).toBe('{"id":"K_B","text":"b"},\r\n');
     expect(lost.join("")).not.toMatch(/K_A|K_C/);
     expect(records()).toHaveLength(1);
@@ -126,7 +140,7 @@ describe("a character placement on Open", () => {
     openTiny(TOUCH);
     const op: PendingKeyEditOperation = { kind: "set", address: touchKeyAddress("phone", "default", "K_C"), fields: { text: "ç" } };
     expect(commitTouchOpOnOpen({ op }, LABEL)).toBe("applied");
-    expect(commitTouchEditOnOpen({ assignments: [placement("ɛ", "K_B")] }, LABEL)).toBe("applied");
+    expect(commitTouch({ assignments: [placement("ɛ", "K_B")] }, LABEL)).toBe("applied");
     expect(touchText()).toContain("ç");
     expect(count(touchText(), "ɛ")).toBe(1);
     expect(records()).toHaveLength(2);
@@ -150,7 +164,7 @@ describe("a character placement on Open", () => {
       item = i;
     });
     let applied = 0;
-    expect(commitTouchEditOnOpen({ assignments: [placement("ɛ", "K_A")] }, LABEL, () => applied++)).toBe("pending");
+    expect(commitTouch({ assignments: [placement("ɛ", "K_A")] }, LABEL, () => applied++)).toBe("pending");
     expect(touchText()).toBe(before);
     expect(applied).toBe(0);
     expect(records()).toHaveLength(0);
@@ -168,7 +182,7 @@ describe("a character placement on Open", () => {
       declined++;
     });
     applied = 0;
-    expect(commitTouchEditOnOpen({ assignments: [placement("ɛ", "K_A")] }, LABEL, () => applied++)).toBe("pending");
+    expect(commitTouch({ assignments: [placement("ɛ", "K_A")] }, LABEL, () => applied++)).toBe("pending");
     expect(declined).toBe(1);
     expect(applied).toBe(0);
     expect(touchText()).toBe(again);
@@ -180,11 +194,11 @@ describe("a deletion and a restore on Open", () => {
   it("restore finds the key by its id: an insertion before it does not lose it; a changed key is refused", () => {
     openTiny(TOUCH);
     const idB = touchKeyAddress("phone", "default", "K_B");
-    expect(commitTouchEditOnOpen({ removeIds: [idB] }, LABEL)).toBe("applied");
+    expect(commitTouch({ removeIds: [idB] }, LABEL)).toBe("applied");
     const entries = pendingTouchDeletions(records()).get(idB)!;
     const add: PendingKeyEditOperation = { kind: "add", address: touchKeyAddress("phone", "default", "K_A"), position: "before", key: { id: "K_Z", text: "z", sp: 0 } };
     expect(commitTouchOpOnOpen({ op: add }, LABEL)).toBe("applied");
-    expect(commitTouchEditOnOpen({ restoreKeys: entries, ids: [idB] }, LABEL)).toBe("applied");
+    expect(commitTouch({ restoreKeys: entries, ids: [idB] }, LABEL)).toBe("applied");
     const keys = JSON.parse(touchText()).phone.layer[0].row[0].key;
     expect(keys.map((k: { id: string }) => k.id)).toEqual(["K_Z", "K_A", "K_B", "K_C"]);
     expect(keys[2]).toEqual({ id: "K_B", text: "b" });
@@ -194,14 +208,14 @@ describe("a deletion and a restore on Open", () => {
     const DUP = TOUCH.replace('{"id":"K_C","text":"c"}', '{"id":"K_B","text":"b2"}');
     openTiny(DUP);
     const idB = touchKeyAddress("phone", "default", "K_B");
-    expect(commitTouchEditOnOpen({ removeIds: [idB] }, LABEL)).toBe("applied");
+    expect(commitTouch({ removeIds: [idB] }, LABEL)).toBe("applied");
     const entries = pendingTouchDeletions(records()).get(idB)!;
     expect(entries.length).toBeGreaterThan(0);
     // Both are neutralised or blanked alike; restoring puts each back at its own place.
-    expect(commitTouchEditOnOpen({ restoreKeys: entries, ids: [idB] }, LABEL)).toBe("applied");
+    expect(commitTouch({ restoreKeys: entries, ids: [idB] }, LABEL)).toBe("applied");
     expect(JSON.parse(touchText())).toEqual(JSON.parse(DUP));
     // One of the two changed by hand since the deletion: refused, nothing written.
-    expect(commitTouchEditOnOpen({ removeIds: [idB] }, LABEL)).toBe("applied");
+    expect(commitTouch({ removeIds: [idB] }, LABEL)).toBe("applied");
     const again = pendingTouchDeletions(records()).get(idB)!;
     const layout = JSON.parse(touchText());
     layout.phone.layer[0].row[0].key[2].text = "changed";
@@ -216,37 +230,37 @@ describe("a deletion and a restore on Open", () => {
     openTiny(TOUCH);
     const a = sk("U_00E1");
     const b = sk("U_00E0");
-    expect(commitTouchEditOnOpen({ removeIds: [a, b] }, LABEL)).toBe("applied");
+    expect(commitTouch({ removeIds: [a, b] }, LABEL)).toBe("applied");
     const pending = pendingTouchDeletions(records());
     expect([...pending.keys()].sort()).toEqual([a, b].sort());
-    expect(commitTouchEditOnOpen({ restoreKeys: pending.get(a)!, ids: [a] }, LABEL)).toBe("applied");
+    expect(commitTouch({ restoreKeys: pending.get(a)!, ids: [a] }, LABEL)).toBe("applied");
     expect(pendingTouchDeletions(records()).size).toBe(0);
     expect(touchText()).toContain("à");
   });
 
   it("a refused restore reaches the host: applying the handed-over change reports touch-key-changed", () => {
     openTiny(TOUCH);
-    expect(commitTouchEditOnOpen({ removeIds: [sk("U_00E1")] }, LABEL)).toBe("applied");
+    expect(commitTouch({ removeIds: [sk("U_00E1")] }, LABEL)).toBe("applied");
     const entries = pendingTouchDeletions(records()).get(sk("U_00E1"))!;
     commitTouchOpOnOpen({ op: { kind: "set", address: touchKeyAddress("phone", "default", "K_A"), fields: { text: "A!" } } }, LABEL);
     let item: Parameters<NonNullable<Parameters<typeof setOpenApplyNotifier>[0]>>[0] | undefined;
     setOpenApplyNotifier((i) => {
       item = i;
     });
-    commitTouchEditOnOpen({ restoreKeys: entries, ids: [sk("U_00E1")] }, LABEL);
+    commitTouch({ restoreKeys: entries, ids: [sk("U_00E1")] }, LABEL);
     expect(applyOpenChange(item!.build()!)).toMatchObject({ status: "failed", refused: true, code: "touch-key-changed" });
   });
 
-  it("a placement sets the platform's defaultHint, as the Copy path does", () => {
+  it("a placement leaves the platform's defaultHint alone (absent already means dot)", () => {
     openTiny(TOUCH);
-    commitTouchEditOnOpen({ assignments: [placement("ɛ", "K_B")] }, LABEL);
-    expect(JSON.parse(touchText()).phone.defaultHint).toBe("dot");
+    commitTouch({ assignments: [placement("ɛ", "K_B")] }, LABEL);
+    expect(JSON.parse(touchText()).phone.defaultHint).toBeUndefined();
   });
 
   it("delete is a removeIds change with one undo record; restore puts the saved key back; both undo byte-identically", async () => {
     openTiny(TOUCH);
     const before = touchText();
-    expect(commitTouchEditOnOpen({ removeIds: [sk("U_00E1")] }, LABEL)).toBe("applied");
+    expect(commitTouch({ removeIds: [sk("U_00E1")] }, LABEL)).toBe("applied");
     expect(touchText()).not.toContain("á");
     expect(touchText()).toContain("à");
     expect(records()).toHaveLength(1);
@@ -256,7 +270,7 @@ describe("a deletion and a restore on Open", () => {
     const pending = pendingTouchDeletions(records());
     expect([...pending.keys()]).toEqual([sk("U_00E1")]);
 
-    expect(commitTouchEditOnOpen({ restoreKeys: pending.get(sk("U_00E1"))!, ids: [sk("U_00E1")] }, LABEL)).toBe("applied");
+    expect(commitTouch({ restoreKeys: pending.get(sk("U_00E1"))!, ids: [sk("U_00E1")] }, LABEL)).toBe("applied");
     expect(touchText()).toContain("á");
     expect(pendingTouchDeletions(records()).size).toBe(0);
     expect(records()).toHaveLength(2);
@@ -275,17 +289,17 @@ describe("a deletion and a restore on Open", () => {
   it("a main-key delete is restored over the neutralised key", () => {
     openTiny(TOUCH);
     const before = touchText();
-    expect(commitTouchEditOnOpen({ removeIds: [touchKeyAddress("phone", "default", "K_B")] }, LABEL)).toBe("applied");
+    expect(commitTouch({ removeIds: [touchKeyAddress("phone", "default", "K_B")] }, LABEL)).toBe("applied");
     expect(touchText()).not.toContain('"text":"b"');
     const entries = pendingTouchDeletions(records()).get(touchKeyAddress("phone", "default", "K_B"))!;
     expect(entries).toHaveLength(1);
-    expect(commitTouchEditOnOpen({ restoreKeys: entries, ids: [touchKeyAddress("phone", "default", "K_B")] }, LABEL)).toBe("applied");
+    expect(commitTouch({ restoreKeys: entries, ids: [touchKeyAddress("phone", "default", "K_B")] }, LABEL)).toBe("applied");
     expect(JSON.parse(touchText())).toEqual(JSON.parse(before));
   });
 
   it("a restore is refused, with nothing written, when the key changed since the deletion", () => {
     openTiny(TOUCH);
-    expect(commitTouchEditOnOpen({ removeIds: [sk("U_00E1")] }, LABEL)).toBe("applied");
+    expect(commitTouch({ removeIds: [sk("U_00E1")] }, LABEL)).toBe("applied");
     const entries = pendingTouchDeletions(records()).get(sk("U_00E1"))!;
     const op: PendingKeyEditOperation = { kind: "set", address: touchKeyAddress("phone", "default", "K_A"), fields: { text: "A!" } };
     expect(commitTouchOpOnOpen({ op }, LABEL)).toBe("applied");
@@ -301,7 +315,7 @@ describe("a deletion and a restore on Open", () => {
       handed++;
     });
     let applied = 0;
-    expect(commitTouchEditOnOpen({ restoreKeys: entries, ids: [sk("U_00E1")] }, LABEL, () => applied++)).toBe("failed");
+    expect(commitTouch({ restoreKeys: entries, ids: [sk("U_00E1")] }, LABEL, () => applied++)).toBe("failed");
     expect(handed).toBe(1);
     expect(applied).toBe(0);
     expect(touchText()).toBe(changed);
@@ -313,7 +327,7 @@ describe("a deletion and a restore on Open", () => {
     const before = touchText();
     setOpenApplyNotifier((i) => i.onNotApplied());
     let applied = 0;
-    expect(commitTouchEditOnOpen({ removeIds: [sk("U_00E1")] }, LABEL, () => applied++)).toBe("pending");
+    expect(commitTouch({ removeIds: [sk("U_00E1")] }, LABEL, () => applied++)).toBe("pending");
     expect(applied).toBe(0);
     expect(touchText()).toBe(before);
     expect(records()).toHaveLength(0);
@@ -361,7 +375,7 @@ describe.skipIf(!existsSync(RELEASE))("one placement and one delete over the cor
       const fresh = "ʬ";
       expect(before).not.toContain(fresh);
       const a: TouchAssignment = placement(fresh, host.id);
-      expect(commitTouchEditOnOpen({ assignments: [a] }, LABEL), `${id}: written without asking`).toBe("applied");
+      expect(commitTouch({ assignments: [a] }, LABEL), `${id}: written without asking`).toBe("applied");
       const afterPlace = touchText();
       expect(afterPlace).toContain(fresh);
       expect(missingLines(before, afterPlace).length).toBeLessThanOrEqual(14);
@@ -373,13 +387,13 @@ describe.skipIf(!existsSync(RELEASE))("one placement and one delete over the cor
       const method = enumerateTouchMethodsForChar(placed, fresh).find((m) => m.deletable)!;
       expect(method, `${id}: the placement is a deletable method`).toBeDefined();
       const nPlaced = count(afterPlace, fresh);
-      expect(commitTouchEditOnOpen({ removeIds: [method.id] }, LABEL), `${id}: delete`).toBe("applied");
+      expect(commitTouch({ removeIds: [method.id] }, LABEL), `${id}: delete`).toBe("applied");
       expect(count(touchText(), fresh)).toBe(nPlaced - 1);
       expect(missingLines(afterPlace, touchText()).length).toBeLessThanOrEqual(14);
       expect(records()).toHaveLength(2);
       await expectOneText(id);
       const entries = pendingTouchDeletions(records()).get(method.id)!;
-      expect(commitTouchEditOnOpen({ restoreKeys: entries, ids: [method.id] }, LABEL)).toBe("applied");
+      expect(commitTouch({ restoreKeys: entries, ids: [method.id] }, LABEL)).toBe("applied");
       expect(count(touchText(), fresh)).toBe(nPlaced);
       expect(JSON.parse(touchText().replace(/^﻿/, ""))).toEqual(JSON.parse(afterPlace.replace(/^﻿/, "")));
       expect(undoLastOpenApply().ok).toBe(true);

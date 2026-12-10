@@ -6,7 +6,7 @@
 // the base key, Ù Ú Û Ü on its shift layer). This module derives that
 // placement set; TouchGallery decides when to offer it (propose-then-confirm,
 // spec v1.3.1 §3c — never a silent auto-insert) and applies it on one Accept
-// via the SAME appendMechanismToChar/buildTouchMechanismRef idiom every other
+// via the SAME appendMechanism/buildTouchMechanismRef rules (touchAssignmentDraft.ts) every other
 // touch placement uses.
 //
 // INVENTORY-DRIVEN (the author asked: "only add characters that the user put

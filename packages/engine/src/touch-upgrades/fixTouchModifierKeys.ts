@@ -12,22 +12,12 @@
  */
 
 import { touchModifierKeyPatch } from "@keyboard-studio/contracts";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
-
-interface RawKey {
-  id?: string;
-  text?: string;
-  sp?: string | number;
-  nextlayer?: string | null;
-  sk?: RawKey[];
-  multitap?: RawKey[];
-  [k: string]: unknown;
-}
-interface RawLayer {
-  id?: string;
-  row?: Array<{ key?: RawKey[]; [k: string]: unknown }>;
-  [k: string]: unknown;
-}
+import {
+  spliceTouchLayoutText,
+  touchLayerKeys,
+  touchPlatforms,
+  type RawKey,
+} from "../touch-layout/touchLayoutDocument.js";
 
 function patchKey(layerId: string, key: RawKey, ids: ReadonlySet<string>): boolean {
   let changed = false;
@@ -38,33 +28,23 @@ function patchKey(layerId: string, key: RawKey, ids: ReadonlySet<string>): boole
   if (patch.nextlayer !== undefined) key.nextlayer = patch.nextlayer;
   if (Object.keys(patch).length > 0) changed = true;
   for (const sub of [...(key.sk ?? []), ...(key.multitap ?? [])]) {
-    if (patchKey(layerId, sub, ids)) changed = true;
+    if (patchKey(layerId, sub as RawKey, ids)) changed = true;
   }
   return changed;
 }
 
 export function fixTouchModifierKeysRaw(rawJson: string): { json: string; changed: boolean } {
-  let layout: Record<string, unknown>;
-  try {
-    layout = JSON.parse(rawJson) as Record<string, unknown>;
-  } catch {
-    return { json: rawJson, changed: false };
-  }
-  if (layout === null || typeof layout !== "object") return { json: rawJson, changed: false };
-  let changed = false;
-  for (const platform of Object.values(layout)) {
-    const layers = (platform as { layer?: unknown } | null)?.layer;
-    if (!Array.isArray(layers)) continue;
-    const ids = new Set((layers as RawLayer[]).flatMap((l) => (typeof l.id === "string" ? [l.id] : [])));
-    for (const layer of layers as RawLayer[]) {
-      if (typeof layer.id !== "string") continue;
-      for (const row of layer.row ?? []) {
-        for (const key of row.key ?? []) {
+  return spliceTouchLayoutText(rawJson, (doc) => {
+    let changed = false;
+    for (const [, platform] of touchPlatforms(doc)) {
+      const ids = new Set(platform.layer.flatMap((l) => (typeof l.id === "string" ? [l.id] : [])));
+      for (const layer of platform.layer) {
+        if (typeof layer.id !== "string") continue;
+        for (const key of touchLayerKeys(layer)) {
           if (patchKey(layer.id, key, ids)) changed = true;
         }
       }
     }
-  }
-  if (!changed) return { json: rawJson, changed: false };
-  return { json: JSON.stringify(layout, null, TOUCH_LAYOUT_JSON_INDENT), changed: true };
+    return changed;
+  });
 }

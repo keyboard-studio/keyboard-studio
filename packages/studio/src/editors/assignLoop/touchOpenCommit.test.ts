@@ -294,6 +294,20 @@ describe("the working IR follows the files, never runs ahead of them", () => {
     expect(recorded).toBe(1);
   });
 
+  it("on \"unchanged\" a rules install still runs its record; a key-grid op runs nothing and records nothing", () => {
+    openTiny(TOUCH);
+    let installed = 0;
+    expect(installRulesOnOpen(kmnIrOf(), LABEL, () => installed++)).toBe("unchanged");
+    expect(installed).toBe(1);
+    expect(useOpenUndoStore.getState().records).toHaveLength(0);
+
+    let applied = 0;
+    expect(commitTouchOpOnOpen({ op: set("K_NOPE", "x"), onApplied: () => applied++ }, LABEL)).toBe("unchanged");
+    expect(applied).toBe(0);
+    expect(overlay()).toHaveLength(0);
+    expect(useOpenUndoStore.getState().records).toHaveLength(0);
+  });
+
   it("a group's failure is returned, not swallowed", () => {
     openTiny(TOUCH);
     const bad = '{"phone": {"layer": [';

@@ -1,4 +1,4 @@
-// commitDescriptorOnOpen: the language list on Open is a live write into the keyboard's own .kps
+// The descriptor write on Open (through the write port): the language list on Open is a live write into the keyboard's own .kps
 // (spec 111 FR-041/FR-012, SC-010 for the descriptor): one undo record per
 // commit, identity follows the file, preview and download read the same text.
 
@@ -12,7 +12,9 @@ import { projectWorkingCopyForOutput } from "./serializeWorkingCopy.ts";
 import { applyOpenChange, undoLastOpenApply } from "./openApply.ts";
 import { readVfsText } from "./vfsText.ts";
 import { clearOpenSession, useOpenUndoStore } from "../stores/openUndoStore.ts";
-import { commitDescriptorOnOpen } from "./descriptorOpenCommit.ts";
+import { createEditPort } from "./editPort/createEditPort.ts";
+import { buildDescriptorChange } from "./openApply/descriptor.ts";
+import type { OpenKpsInfoPatch } from "@keyboard-studio/engine";
 
 vi.mock("./services.ts", () => ({
   getToZip: vi.fn(async () => vi.fn(async () => new Uint8Array())),
@@ -54,14 +56,19 @@ function open(mode: "open" | "copy" = "open"): void {
 }
 
 const host = (c: Parameters<typeof applyOpenChange>[0]) => Promise.resolve(applyOpenChange(c));
-const commit = (languages: { tag: string; name?: string }[]) => commitDescriptorOnOpen({ languages }, host);
+let copied = false;
+const commitWith = (patch: OpenKpsInfoPatch, applyOnOpen: typeof host) => {
+  copied = false;
+  return createEditPort({ applyOnOpen }).apply({ update: () => buildDescriptorChange(patch), copy: () => ((copied = true), "applied") });
+};
+const commit = (languages: { tag: string; name?: string }[]) => commitWith({ languages }, host);
 const kpsNow = (): string => readVfsText(useWorkingCopyStore.getState().startVfs!, KPS_PATH)!;
 const tags = (): string[] => (useWorkingCopyStore.getState().identity?.languages ?? []).map((l) => l.tag);
 
 describe("language list on Open writes the .kps now", () => {
   it("a no-op commit changes nothing and records no undo step", async () => {
     open();
-    expect(await commit([{ tag: "bas" }, { tag: "bkm" }])).toBe("written");
+    expect(await commit([{ tag: "bas" }, { tag: "bkm" }])).toBe("unchanged");
     expect(kpsNow()).toBe(KPS);
     expect(useOpenUndoStore.getState().records).toHaveLength(0);
   });
@@ -69,7 +76,7 @@ describe("language list on Open writes the .kps now", () => {
   it("a reorder writes the file, follows into identity, and undo is byte-identical", async () => {
     open();
     expect(tags()).toEqual(["bas", "bkm"]);
-    expect(await commit([{ tag: "bkm" }, { tag: "bas" }])).toBe("written");
+    expect(await commit([{ tag: "bkm" }, { tag: "bas" }])).toBe("applied");
     expect(useOpenUndoStore.getState().records).toHaveLength(1);
     expect(useOpenUndoStore.getState().records[0]?.labelKey).toBe("languages");
     expect(kpsNow()).not.toBe(KPS);
@@ -81,7 +88,7 @@ describe("language list on Open writes the .kps now", () => {
 
   it("removing a language (the MissingLetters path) writes the same way", async () => {
     open();
-    expect(await commit([{ tag: "bas" }])).toBe("written");
+    expect(await commit([{ tag: "bas" }])).toBe("applied");
     expect(kpsNow()).not.toContain("bkm");
     expect(tags()).toEqual(["bas"]);
     expect(undoLastOpenApply().ok).toBe(true);
@@ -104,35 +111,37 @@ describe("language list on Open writes the .kps now", () => {
     expect(withoutVersion(String(dl))).toBe(withoutVersion(code));
   });
 
-  it("off Open it is not handled here (Copy keeps its identity path)", async () => {
+  it("off Open the copy adapter runs and nothing is written (Copy keeps its identity path)", async () => {
     open("copy");
-    expect(await commit([{ tag: "bkm" }])).toBe("off-open");
+    expect(await commit([{ tag: "bkm" }])).toBe("applied");
+    expect(copied).toBe(true);
     expect(kpsNow()).toBe(KPS);
   });
 
-  it("on Open with no readable .kps it is no-descriptor: nothing written, identity untouched", async () => {
+  it("on Open with no readable .kps it fails with no change to build: nothing written, identity untouched", async () => {
     open();
     const vfs = createVirtualFS([
       { path: KMN_PATH, content: KMN, isBinary: false },
       { path: KPS_PATH, content: new Uint8Array([1, 2, 3]), isBinary: true },
     ]);
     useWorkingCopyStore.setState({ startVfs: vfs });
-    expect(await commit([{ tag: "bkm" }])).toBe("no-descriptor");
+    expect(await commit([{ tag: "bkm" }])).toBe("failed");
+    expect(copied).toBe(false);
     expect(useOpenUndoStore.getState().records).toHaveLength(0);
     expect(tags()).toEqual(["bas", "bkm"]);
   });
 
-  it("a failed apply is not-applied and leaves the file and identity as they were", async () => {
+  it("a failed apply is failed and leaves the file and identity as they were", async () => {
     open();
     const failed = () => Promise.resolve({ status: "failed" as const, reason: "no" });
-    expect(await commitDescriptorOnOpen({ languages: [{ tag: "bkm" }] }, failed)).toBe("not-applied");
+    expect(await commitWith({ languages: [{ tag: "bkm" }] }, failed)).toBe("failed");
     expect(kpsNow()).toBe(KPS);
     expect(tags()).toEqual(["bas", "bkm"]);
   });
 
   it("removing the last language empties the block, follows into identity, and undoes", async () => {
     open();
-    expect(await commit([])).toBe("written");
+    expect(await commit([])).toBe("applied");
     expect(tags()).toEqual([]);
     expect(kpsNow()).not.toContain("<Language ");
     expect(undoLastOpenApply().ok).toBe(true);

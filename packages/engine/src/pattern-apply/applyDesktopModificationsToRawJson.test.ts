@@ -318,12 +318,21 @@ describe("applyDesktopModificationsToRawJson — primary-key removal produces an
     expect(placeholder["pad"]).toBe("15");
     expect(placeholder["nextlayer"]).toBe("shift");
     // `sp` is deliberately overwritten with the non-interactive spacer class —
-    // see the IR twin's version of this assertion for why. Written as a NUMBER
-    // even though the source key spelled it `"0"`: every raw writer in this
-    // package sets `sp` numerically (`applyKeyEditsToRawJson.ts`'s
-    // `writeFieldsToRawKey`/`newRawKeyFromSpec`), and the wire format's own
-    // reader coerces either spelling.
-    expect(placeholder["sp"]).toBe(10);
+    // see the IR twin's version of this assertion for why. The spelling already
+    // on the key is kept (owner ruling 2026-12-03): the source wrote `"0"`, so
+    // the blank is the string `"10"`.
+    expect(placeholder["sp"]).toBe("10");
+  });
+
+  it("keeps a numeric `sp` spelling, and writes a number where the key had none", () => {
+    const json = makePhoneOnlyJson([
+      { id: "K_A", text: "a", sp: 0 },
+      { id: "K_B", text: "b" },
+    ]);
+    const { json: out } = applyDesktopModificationsToRawJson(json, { removals: ["a", "b"], placements: [] });
+    const parsed = JSON.parse(out) as { phone: { layer: Array<{ row: Array<{ key: Array<Record<string, unknown>> }> }> } };
+    const keys = parsed.phone.layer.flatMap((l) => l.row.flatMap((r) => r.key));
+    expect(keys.filter((k) => k["id"] === BLANK_KEY_ID).map((k) => k["sp"])).toEqual([10, 10]);
   });
 
   // The raw twin's half of the retired `T_removed_<n>` mint — see the IR
@@ -833,5 +842,98 @@ describe("applyDesktopModificationsToRawJson \u2014 removals match ruled T_ keys
     const parsed = JSON.parse(out);
     const keys = parsed.phone.layer[0].row.flatMap((r) => r.key);
     expect(keys.some((k) => k.id === "T_0300")).toBe(true);
+  });
+});
+
+// A tablet-only layout (the reseed seed is tablet-styled) is a valid placement
+// target: the IR twin falls back to `tablet` when there is no `phone`, so the raw
+// twin must too, or the placed longpress is silently dropped.
+describe("applyDesktopModificationsToRawJson — placement on a tablet-only layout", () => {
+  const tabletOnly = JSON.stringify({
+    tablet: {
+      layer: [{ id: "default", row: [{ id: 1, key: [{ id: "K_S", text: "s", output: "s" }] }] }],
+    },
+  });
+
+  it("lands the placed char as a longpress on the tablet host key", () => {
+    const { json, warnings } = applyDesktopModificationsToRawJson(tabletOnly, {
+      removals: [],
+      placements: [{ char: "ś", baseKey: "K_S" }],
+    });
+    const parsed = JSON.parse(json) as { tablet: { layer: Array<{ row: Array<{ key: Array<{ sk?: Array<{ text: string }> }> }> }> } };
+    expect(parsed.tablet.layer[0]!.row[0]!.key[0]!.sk?.map((s) => s.text)).toEqual(["ś"]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("still prefers phone when both platforms exist", () => {
+    const both = JSON.stringify({
+      phone: { layer: [{ id: "default", row: [{ id: 1, key: [{ id: "K_S", text: "s" }] }] }] },
+      tablet: { layer: [{ id: "default", row: [{ id: 1, key: [{ id: "K_S", text: "s" }] }] }] },
+    });
+    const { json } = applyDesktopModificationsToRawJson(both, { removals: [], placements: [{ char: "ś", baseKey: "K_S" }] });
+    const parsed = JSON.parse(json) as { phone: { layer: Array<{ row: Array<{ key: Array<{ sk?: unknown[] }> }> }> }; tablet: { layer: Array<{ row: Array<{ key: Array<{ sk?: unknown[] }> }> }> } };
+    expect(parsed.phone.layer[0]!.row[0]!.key[0]!.sk).toHaveLength(1);
+    expect(parsed.tablet.layer[0]!.row[0]!.key[0]!.sk).toBeUndefined();
+  });
+});
+
+// Spec 035 R9 for a layout that carries provenance tags (any layout the studio exported and
+// the author reopens does): the replay should change only the keys it writes.
+describe("applyDesktopModificationsToRawJson — a provenance-tagged layout: keys the replay does not write", () => {
+  const doc = (untouched: unknown[]) =>
+    JSON.stringify({
+      phone: {
+        layer: [
+          {
+            id: "default",
+            row: [
+              {
+                id: 1,
+                key: [
+                  { id: "K_A", p: "base-derived", text: "a", output: "a", sp: 0 },
+                  { id: "K_B", p: "base-derived", text: "b", output: "b", sk: [{ id: "U_00E8", p: "base-derived", text: "è" }] },
+                  ...untouched,
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+  type Doc = { phone: { layer: Array<{ row: Array<{ key: unknown[] }> }> } };
+  const keysOf = (json: string): unknown[] => (JSON.parse(json) as Doc).phone.layer[0]!.row[0]!.key;
+  /** The ids of the unwritten keys (index 2 on) whose bytes changed. */
+  const changedUnwritten = (input: string): string[] => {
+    const { json } = applyDesktopModificationsToRawJson(input, { removals: ["a", "è"], placements: [{ char: "ś", baseKey: "K_B" }] });
+    const before = keysOf(input);
+    const after = keysOf(json);
+    const changed: string[] = [];
+    for (let i = 2; i < before.length; i++) {
+      if (JSON.stringify(after[i]) !== JSON.stringify(before[i])) changed.push((before[i] as { id: string }).id);
+    }
+    return changed;
+  };
+
+  it("a carve and a placement leave odd-shaped unwritten keys byte-identical (order, spellings, unknown members)", () => {
+    expect(
+      changedUnwritten(
+        doc([
+          { pad: "15", id: "K_C", p: "base-derived", text: "c", width: "100" },
+          { id: "K_E", p: "physical-suggested", output: "e", futureField: { nested: [1, 2] } },
+          { id: "K_G", p: "hand-set", text: "g", flick: { n: { id: "U_00E9", text: "é" } } },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("an unwritten key with an empty sk / multitap array keeps it", () => {
+    expect(
+      changedUnwritten(
+        doc([
+          { id: "K_D", p: "hand-set", text: "d", sk: [], sp: "0", pad: "5" },
+          { id: "K_F", p: "base-derived", text: "f", multitap: [] },
+        ]),
+      ),
+    ).toEqual([]);
   });
 });

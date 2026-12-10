@@ -244,9 +244,28 @@ exactly five byte-compared entries, all downstream of that one change:
 
 - `source/test.keyman-touch-layout`: K_A gains long-press subkeys — 12
   on the default layer (‐ ‑ – — … † ‡ æ œ ◌̀ ◌̂ ◌̈) and 4 on shift
-  (Æ Ç É Œ) — plus a `tablet.defaultHint: "dot"` field.
+  (Æ Ç É Œ). (It briefly also gained a `tablet.defaultHint: "dot"`
+  field; the raw touch applier no longer writes `defaultHint`, since an
+  absent one already behaves as "dot" in KeymanWeb, so the baseline has none.)
 - `build/test.js`: the compiled JS embeds the touch layout, so it gains
-  exactly those same subkey arrays (plus `defaultHint`).
+  exactly those same subkey arrays.
+
+**2026-12-03: the baseline was re-captured from CI (owner ruling, Matthew Lee).** The raw
+touch replay now lands Phase C placements on a tablet-only layout (the shipped
+`basic_kbdfr` touch layout has only `tablet`; they used to be skipped with a warning), and
+the raw touch applier no longer writes `tablet.defaultHint: "dot"`. The walk's output
+therefore changed in five entries, all taken from the golden lane's received archive
+(`golden-walk-received`, not a local run): `source/test.keyman-touch-layout`, `build/test.js`,
+`README.md`, `source/help/test.php` and `source/welcome/welcome.htm`. `HISTORY.md` carries
+the capture day, and `.studio/decision-record.json` its timestamps, which the verify
+normalises or does not byte-compare.
+
+Why the long-press set left K_A ("q") and filled K_Z ("w"): the walk's Phase C answers are
+S-03 sequences (`firstLetterOut "zzq2010"`, `secondLetter "j"`, ...), and a placement's host
+key is the first letter of the sequence, `z`, so K_Z. They now land on tablet K_Z (Ç and É
+on K_C and K_E, Æ and Œ on K_Z), and ’ “ ” « » appear because they were Phase C placements
+that used to be dropped. The characters already on the layout are covered, so the touch
+step no longer walks them, and the driver's fixed host answer, K_A, has nothing to place.
 - `README.md`: the "How to type" sample swaps its touch example from
   `long-press " (touch) | “` to `long-press q (touch) | æ`, and the
   Letters/Marks design-note lines gain "touch long-press or flick".

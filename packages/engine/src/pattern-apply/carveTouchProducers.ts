@@ -432,7 +432,7 @@ function allSubKeys(key: TouchKeyIR): TouchKeyIR[] {
 function blankKey(key: TouchKeyIR): TouchKeyIR {
   const { text: _t, output: _o, ...rest } = key;
   const blanked: TouchKeyIR = { ...rest, id: BLANK_KEY_ID, sp: BLANK_KEY_SP };
-  // Same spWire hygiene as applyDesktopModifications' placeholder: a wire
+  // Same spWire hygiene as the other blanking paths' placeholders: a wire
   // hint encoding the OLD sp must not survive a sp change.
   if (key.sp !== BLANK_KEY_SP) delete blanked.spWire;
   return blanked;
