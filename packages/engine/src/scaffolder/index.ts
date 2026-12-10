@@ -52,6 +52,7 @@ import {
   type PackageDescriptorIdentity,
 } from "../package-descriptor/index.js";
 import { dropUnbackedBitmapStore } from "../compiler/stripDanglingAssetStores.js";
+import { pathUtils } from "../compiler/pathUtils.js";
 
 export { scaffoldIR, resetIdentity } from "./scaffold-ir.js";
 export type { ScaffoldIROptions, ScaffoldIRIdentity } from "./scaffold-ir.js";
@@ -108,26 +109,124 @@ function buildIdTokenRegex(startId: string): RegExp {
 }
 
 /**
- * Rewrite file-path references in .kps XML text.
- * Mirrors kmc-copy's copyKpsSourceFile (../keyman/developer/src/kmc-copy/src/KeymanProjectCopier.ts):
- * only <Name> values that look like file paths (contain "/" or ".") and exact-
- * match <ID> values are rewritten. Free-text fields — <Info><Name>, <Author>,
- * <Copyright>, <Description> — are left untouched because they do not look
- * like file paths. Word-boundary anchors prevent partial-token rewrites.
+ * The rename context reference rewriting is gated on: the ACTUAL old -> new
+ * path set {@link renameFilesInVfs} is about to apply (lowercased old path ->
+ * new path), plus the VFS keys that existed before the rename (lowercased ->
+ * actual key) for retained-member detection.
+ *
+ * Reference-rewrite and file-rename must be the SAME SET. The previous
+ * implementation rewrote the base-id token inside every path-shaped
+ * reference, while only exact `source/<id>.<ext>` siblings were renamed on
+ * disk — so a compound or subdirectory asset (`yo-fl.png`,
+ * `welcome\yo.pdf`, `acute-ho_latin.png`) had its descriptor reference
+ * rewritten to a `bafut-…` name no file ever took, and kmc-package failed
+ * the package build with KM04003 ("File '…' does not exist"). Now a
+ * reference is rewritten only when it RESOLVES to a file in the renamed
+ * set; compound/subdirectory assets keep their base names and their
+ * references stay pointing at them (renaming the files instead would break
+ * unrewritten referrers — `<img src>`, CSS `url()` — inside those assets).
  */
-function rewriteKpsFilePaths(xml: string, startId: string, keyboardId: string): string {
-  const escaped = escapeForRegex(startId);
-  const tokenRe = buildIdTokenRegex(startId);
+interface RenameContext {
+  startId: string;
+  keyboardId: string;
+  /** Lowercased old VFS path -> new VFS path, for every file being renamed. */
+  renamedByKey: ReadonlyMap<string, string>;
+  /** Lowercased pre-rename VFS key -> actual key. */
+  existingByKey: ReadonlyMap<string, string>;
+  /** Resolved VFS paths of base-named members retained unrenamed. */
+  retained: Set<string>;
+}
+
+/**
+ * Rewrite one path reference iff it resolves to a renamed file, preserving
+ * the reference's own spelling (directory part, separator style, extension
+ * case, surrounding whitespace) — only the basename's id changes, which is
+ * the only part a rename ever changes. `baseDir` is the VFS directory the
+ * reference is relative to (`source` for a `.kps`, `""` for a `.kpj`); a
+ * root-relative spelling is also tried, since descriptors in the wild (and
+ * older fixtures) write `source/<id>.kmn` from inside `source/`.
+ *
+ * A reference that resolves to an existing file NOT in the renamed set but
+ * still carrying the base-id token is a retained base-named member: left
+ * untouched, and recorded on the context so the caller can warn.
+ *
+ * Resolution here (`pathUtils.normalize` against `baseDir`, plus the
+ * root-relative spelling) must agree with `resolveFilename` in
+ * output/kmpPaths.ts, which is how the `.kmp` build later resolves the
+ * same reference — if the two disagreed, a reference rewritten here could
+ * still dangle there. The extra root-relative candidate is the one
+ * deliberate widening: descriptors that write `source/<id>.kmn` from
+ * inside `source/` name the same file either way.
+ */
+function rewriteResolvedRef(value: string, baseDir: string, ctx: RenameContext): string {
+  const match = /^(\s*)(.*?)(\s*)$/s.exec(value);
+  if (match === null) return value;
+  const [, lead = "", ref = "", trail = ""] = match;
+  if (ref === "") return value;
+
+  const candidates = [
+    pathUtils.normalize(baseDir === "" ? ref : `${baseDir}/${ref}`),
+    pathUtils.normalize(ref),
+  ];
+  for (const candidate of candidates) {
+    const newPath = ctx.renamedByKey.get(candidate.toLowerCase());
+    if (newPath === undefined) continue;
+    // A case-variant of the renamed file (e.g. `source/BASE_ID.css` where
+    // the rename candidate is `source/base_id.css`) is NOT renamed — the
+    // rename pass matches exact paths — so rewriting its reference would
+    // dangle it exactly like a compound asset. Retain + warn instead.
+    const ext = pathUtils.basename(newPath).slice(ctx.keyboardId.length);
+    const oldExact = `${newPath.slice(0, newPath.length - pathUtils.basename(newPath).length)}${ctx.startId}${ext}`;
+    const actual = ctx.existingByKey.get(candidate.toLowerCase());
+    if (actual !== undefined && actual !== oldExact) {
+      ctx.retained.add(actual);
+      return value;
+    }
+    const sep = Math.max(ref.lastIndexOf("/"), ref.lastIndexOf("\\"));
+    // Extension spelling comes from the renamed file, not the reference:
+    // a `BASE_ID.CSS` reference to the renamed `base_id.css` must land on
+    // `my_keyboard.css`, the key the file actually takes (VFS lookup is
+    // exact-case).
+    return `${lead}${ref.slice(0, sep + 1)}${ctx.keyboardId}${ext}${trail}`;
+  }
+
+  if (buildIdTokenRegex(ctx.startId).test(ref)) {
+    for (const candidate of candidates) {
+      const actual = ctx.existingByKey.get(candidate.toLowerCase());
+      if (actual !== undefined) {
+        ctx.retained.add(actual);
+        break;
+      }
+    }
+  }
+  return value;
+}
+
+/**
+ * Rewrite file-path references in .kps XML text: `<Name>` values and the
+ * path-bearing `<Options>`/font-selection elements, each gated on resolving
+ * to a renamed file (see {@link RenameContext}), plus exact-match `<ID>`
+ * values. Free-text fields — <Info><Name>, <Author>, <Copyright>,
+ * <Description> — practically never resolve to a renamed file (one that
+ * literally spelled a renamed path would be rewritten, which is the
+ * correct outcome for a value that is a path in all but element name),
+ * so they are preserved verbatim without needing a path-shape heuristic.
+ */
+function rewriteKpsFilePaths(xml: string, ctx: RenameContext): string {
+  const escaped = escapeForRegex(ctx.startId);
   let out = xml.replace(
     /(<Name\b[^>]*>)([^<]*)(<\/Name>)/gi,
-    (m, open: string, value: string, close: string) => {
-      if (!value.includes("/") && !value.includes(".")) return m;
-      return `${open}${value.replace(tokenRe, keyboardId)}${close}`;
-    }
+    (_m, open: string, value: string, close: string) =>
+      `${open}${rewriteResolvedRef(value, "source", ctx)}${close}`
+  );
+  out = out.replace(
+    /(<(GraphicFile|WelcomeFile|ReadMeFile|LicenseFile|OSKFont|DisplayFont)\b[^>]*>)([^<]*)(<\/\2>)/gi,
+    (_m, open: string, _tag: string, value: string, close: string) =>
+      `${open}${rewriteResolvedRef(value, "source", ctx)}${close}`
   );
   out = out.replace(
     new RegExp(`(<ID\\b[^>]*>)${escaped}(<\\/ID>)`, "gi"),
-    `$1${keyboardId}$2`
+    `$1${ctx.keyboardId}$2`
   );
   return out;
 }
@@ -149,21 +248,92 @@ function rewriteKvksKbdname(xml: string, startId: string, keyboardId: string): s
 
 /**
  * Rewrite a Keyman project file (.kpj) so its per-file <Filename>/<Filepath>
- * references to the id-basename source files (e.g. `<startId>.kmn`,
- * `source\<startId>.kps`) point at the new id after a rename. Only the base-id
- * *token* inside <Filename>/<Filepath> element text is rewritten (word-boundary
- * anchored), so file GUIDs (<ID>id_…</ID>), display <Name>s, and files that do
- * not use the id as their basename (HISTORY.md, LICENSE.md, README.md) are left
- * untouched. The compiler flags the loader/compiler actually read
- * (parseKpjFlags) are content-independent of this; the rewrite exists so the
- * emitted project stays coherent when opened in Keyman Developer.
+ * references to renamed files point at the new id after a rename, gated on
+ * the same renamed set as the `.kps` rewrite (see {@link RenameContext}) —
+ * a compound asset (`yo-fl.png`) keeps its name here too. <Filepath> is
+ * relative to the project root; <Filename> is a bare basename, matched
+ * exactly against the renamed files' basenames — but gated on its sibling
+ * <Filepath> when that names an existing retained file: a bare
+ * `base_id.css` whose <Filepath> is `source\welcome\base_id.css` is the
+ * retained welcome asset, not the renamed sibling, and rewriting it would
+ * point the project at a file that does not exist (the KM04003 bug in
+ * miniature). A compound/token-bearing bare <Filename> that is not
+ * renamed is recorded as retained so it warns like any other retained
+ * member. File GUIDs (<ID>id_…</ID>), display <Name>s, and files that do
+ * not use the id as their basename (HISTORY.md, LICENSE.md, README.md)
+ * are left untouched. The compiler flags the loader/compiler actually
+ * read (parseKpjFlags) are content-independent of this; the rewrite
+ * exists so the emitted project stays coherent when opened in Keyman
+ * Developer.
  */
-function rewriteKpjFilePaths(xml: string, startId: string, keyboardId: string): string {
-  const tokenRe = buildIdTokenRegex(startId);
+function rewriteKpjFilePaths(xml: string, ctx: RenameContext): string {
+  const renamedBasenames = new Set(
+    [...ctx.renamedByKey.keys()].map((p) => pathUtils.basename(p)),
+  );
+
+  const rewriteBareFilename = (value: string, siblingFilepath: string | undefined): string => {
+    const trimmed = value.trim();
+    const siblingResolved =
+      siblingFilepath === undefined ? undefined : pathUtils.normalize(siblingFilepath.trim());
+    const siblingActual =
+      siblingResolved === undefined
+        ? undefined
+        : ctx.existingByKey.get(siblingResolved.toLowerCase());
+    if (renamedBasenames.has(trimmed.toLowerCase())) {
+      if (
+        siblingResolved !== undefined &&
+        siblingActual !== undefined &&
+        !ctx.renamedByKey.has(siblingResolved.toLowerCase())
+      ) {
+        ctx.retained.add(siblingActual);
+        return value;
+      }
+      // Extension from the renamed basename, not the reference's case
+      // spelling — the file lands at `<keyboardId><ext>` exact-case.
+      const ext = trimmed.toLowerCase().slice(ctx.startId.length);
+      return value.replace(trimmed, `${ctx.keyboardId}${ext}`);
+    }
+    if (buildIdTokenRegex(ctx.startId).test(trimmed)) {
+      ctx.retained.add(siblingActual ?? trimmed);
+    }
+    return value;
+  };
+
+  const rewriteElement = (
+    open: string,
+    tag: string,
+    value: string,
+    close: string,
+    siblingFilepath: string | undefined,
+  ): string => {
+    if (tag.toLowerCase() === "filename" && !/[/\\]/.test(value.trim())) {
+      return `${open}${rewriteBareFilename(value, siblingFilepath)}${close}`;
+    }
+    return `${open}${rewriteResolvedRef(value, "", ctx)}${close}`;
+  };
+
+  // Per-<File> blocks first (so a bare <Filename> can see its sibling
+  // <Filepath>); a stray <Filename>/<Filepath> outside any block falls
+  // through to the same element rewrite with no sibling.
   return xml.replace(
-    /(<(Filename|Filepath)\b[^>]*>)([^<]*)(<\/\2>)/gi,
-    (_m, open: string, _tag: string, value: string, close: string) =>
-      `${open}${value.replace(tokenRe, keyboardId)}${close}`
+    /<File\b[^>]*>[\s\S]*?<\/File\s*>|(<(Filename|Filepath)\b[^>]*>)([^<]*)(<\/\2>)/gi,
+    (
+      m: string,
+      open: string | undefined,
+      tag: string | undefined,
+      value: string | undefined,
+      close: string | undefined,
+    ) => {
+      if (open === undefined || tag === undefined || value === undefined || close === undefined) {
+        const siblingFilepath = /<Filepath\b[^>]*>([^<]*)<\/Filepath\s*>/i.exec(m)?.[1];
+        return m.replace(
+          /(<(Filename|Filepath)\b[^>]*>)([^<]*)(<\/\2>)/gi,
+          (_mm: string, o: string, t: string, v: string, c: string) =>
+            rewriteElement(o, t, v, c, siblingFilepath),
+        );
+      }
+      return rewriteElement(open, tag, value, close, undefined);
+    },
   );
 }
 
@@ -182,8 +352,17 @@ export function rewriteKmwKeyboardSelectors(css: string, fromId: string, toId: s
   return css.replace(re, `kmw-keyboard-${toId}`);
 }
 
-/** @internal Exported for unit testing only. */
-export function renameFilesInVfs(vfs: VirtualFS, startId: string, keyboardId: string): void {
+/**
+ * Rename the base keyboard's id-named files to the new id, rewriting
+ * descriptor/project references to exactly the files renamed (see
+ * {@link RenameContext}). Returns warnings naming retained base-named
+ * package members (compound/subdirectory assets that ship under their
+ * base names) so callers can surface them instead of the retention being
+ * silent.
+ *
+ * @internal Exported for unit testing and the studio projection.
+ */
+export function renameFilesInVfs(vfs: VirtualFS, startId: string, keyboardId: string): string[] {
   // Sibling-file extensions that conventionally use the keyboard id as
   // their basename in keymanapp/keyboards. The rename is gated on the
   // path actually existing at `source/<startId><ext>` so unrelated files
@@ -195,46 +374,63 @@ export function renameFilesInVfs(vfs: VirtualFS, startId: string, keyboardId: st
   // the canonical siblingAssetStores table; `.kmn`/`.kps` are the keyboard's
   // own source/project files, not asset-store entries, and stay separate.
   const extensions = [".kmn", ".kps", ...assetFileExtensions()];
-  for (const ext of extensions) {
-    const oldPath = `source/${startId}${ext}`;
-    const entry = vfs.get(oldPath);
-    if (entry !== undefined) {
-      vfs.delete(oldPath);
-      const newPath = `source/${keyboardId}${ext}`;
-      let content = entry.content;
-      if (!entry.isBinary && typeof content === "string") {
-        if (ext === ".kps") {
-          content = rewriteKpsFilePaths(content, startId, keyboardId);
-        } else if (ext === ".kvks") {
-          content = rewriteKvksKbdname(content, startId, keyboardId);
-        }
-      }
-      vfs.set(newPath, content, entry.isBinary);
-    }
-  }
-
-  const oldHelp = `source/help/${startId}.php`;
-  const helpEntry = vfs.get(oldHelp);
-  if (helpEntry !== undefined) {
-    vfs.delete(oldHelp);
-    vfs.set(`source/help/${keyboardId}.php`, helpEntry.content, helpEntry.isBinary);
-  }
-
   // The .kpj project file lives at the VFS ROOT (`<startId>.kpj`), not under
-  // source/, so the extension loop above never sees it. compile() looks it up
-  // as `<keyboardId>.kpj`; without this rename the file keeps the old id,
+  // source/, so the extension loop never sees it. compile() looks it up as
+  // `<keyboardId>.kpj`; without this rename the file keeps the old id,
   // compile() misses it, and the base keyboard's compiler flags are silently
-  // dropped (falls back to defaults). Rename it and rewrite its internal
-  // <Filename>/<Filepath> references so the emitted project stays coherent.
-  const oldKpj = `${startId}.kpj`;
-  const kpjEntry = vfs.get(oldKpj);
-  if (kpjEntry !== undefined) {
-    vfs.delete(oldKpj);
-    let content = kpjEntry.content;
-    if (!kpjEntry.isBinary && typeof content === "string") {
-      content = rewriteKpjFilePaths(content, startId, keyboardId);
+  // dropped (falls back to defaults).
+  const candidates: Array<readonly [string, string]> = [
+    ...extensions.map(
+      (ext) => [`source/${startId}${ext}`, `source/${keyboardId}${ext}`] as const,
+    ),
+    [`source/help/${startId}.php`, `source/help/${keyboardId}.php`],
+    [`${startId}.kpj`, `${keyboardId}.kpj`],
+  ];
+
+  // Compute the renamed set FIRST: reference rewriting is gated on it, so
+  // the two can never drift apart again. Files are renamed only when they
+  // exist, but the reference set carries every exact-sibling candidate.
+  // For an absent candidate the argument differs by extension: `.kmn` /
+  // `.kvks` / touch layout / `help/<id>.php` are stub-generated under the
+  // new id after the rename, so the rewritten reference lands on a real
+  // file; `.css` / `.js` / `.ico` / `.htm` are NOT stub-generated, but a
+  // reference to an absent exact sibling is already dangling under the
+  // old name, so rewriting it creates no NEW dangling reference — it
+  // stays exactly as broken as it was, under the name a later fix would
+  // create. Compound/subdirectory names are never candidates.
+  const renamed = candidates.filter(([oldPath]) => vfs.get(oldPath) !== undefined);
+  const renamedByKey = new Map(candidates.map(([o, n]) => [o.toLowerCase(), n]));
+  // Compiled artifacts are renamed by construction — compile() emits them
+  // under the new id and buildKmp stages `build/<keyboardId>.*` — even
+  // though no `build/<startId>.*` file exists in the VFS at rename time.
+  // Without these, `..\build\<startId>.kmx` would keep the base id and
+  // dangle exactly like the compound assets did.
+  for (const ext of [".kmx", ".kvk", ".js"]) {
+    renamedByKey.set(`build/${startId}${ext}`.toLowerCase(), `build/${keyboardId}${ext}`);
+  }
+  const ctx: RenameContext = {
+    startId,
+    keyboardId,
+    renamedByKey,
+    existingByKey: new Map(vfs.list("").map((p) => [p.toLowerCase(), p])),
+    retained: new Set(),
+  };
+
+  for (const [oldPath, newPath] of renamed) {
+    const entry = vfs.get(oldPath);
+    if (entry === undefined) continue;
+    vfs.delete(oldPath);
+    let content = entry.content;
+    if (!entry.isBinary && typeof content === "string") {
+      if (oldPath.endsWith(".kps")) {
+        content = rewriteKpsFilePaths(content, ctx);
+      } else if (oldPath.endsWith(".kvks")) {
+        content = rewriteKvksKbdname(content, startId, keyboardId);
+      } else if (oldPath.endsWith(".kpj")) {
+        content = rewriteKpjFilePaths(content, ctx);
+      }
     }
-    vfs.set(`${keyboardId}.kpj`, content, kpjEntry.isBinary);
+    vfs.set(newPath, content, entry.isBinary);
   }
 
   // Rewrite `.kmw-keyboard-<startId>` selectors in every *.css entry.
@@ -248,6 +444,14 @@ export function renameFilesInVfs(vfs: VirtualFS, startId: string, keyboardId: st
       vfs.set(cssPath, rewritten, false);
     }
   }
+
+  return [...ctx.retained]
+    .sort()
+    .map(
+      (path) =>
+        `retained base-named package member '${path}' — it ships under its ` +
+        `'${startId}' name because only exact '${startId}'-named sibling files are renamed`,
+    );
 }
 
 /**
@@ -807,7 +1011,7 @@ export function createScaffolderService(opts?: ScaffolderServiceOptions): Scaffo
         applyIrAndEmit(scaffoldOpts.ir, actualStartId);
       }
 
-      renameFilesInVfs(vfs, actualStartId, keyboardId);
+      warnings.push(...renameFilesInVfs(vfs, actualStartId, keyboardId));
       applyTouchLayoutCleanup(vfs, keyboardId);
       const kpsStylesheets = loaderStylesheets
         .filter((sheet) => !/^source\/(welcome|help)\//i.test(sheet.vfsPath))

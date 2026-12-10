@@ -13,6 +13,7 @@
 // to preserve.
 
 import type { PackageFontSet } from "@keyboard-studio/contracts";
+import { pathUtils } from "../compiler/pathUtils.js";
 import { escapeHtml } from "../shared/escapeHtml.js";
 
 /**
@@ -160,6 +161,54 @@ export function packageFontKpsRef(vfsPath: string): string {
   return `..\\..\\..\\${vfsPath.replace(/\//g, "\\")}`;
 }
 
+/**
+ * Resolve a `.kps` member reference (relative to `source/`) to the VFS key
+ * it names, with the rootless normaliser's clamping: `..` past the keyboard
+ * root is dropped, exactly as the `.kmp` build's `resolveFilename` does.
+ * Case is preserved; callers lowercase for comparison.
+ */
+function resolveKpsMemberKey(ref: string): string {
+  return pathUtils.normalize(`source/${ref.trim()}`);
+}
+
+/**
+ * The canonical comparison key for a `.kps` member reference. Two spellings
+ * of the same shared font must compare equal: the corpus form
+ * `..\..\..\shared\fonts\…` and the over-climbing form some descriptors
+ * carry, `..\..\..\..\release\shared\fonts\…` (e.g. nrc_makah), which
+ * resolves against the VFS to `release/shared/…` — a key the loader never
+ * stages (its `releasePathToVfsKey` in loader/fetchKeyboardSourceToVfs.ts
+ * strips `release/` when staging; this is the descriptor-side counterpart
+ * of that strip), so the preserved reference dangles and kmc-package
+ * reports KM04003. Canonicalising drops that `release/` so both spellings
+ * name the staged `shared/…` member.
+ *
+ * Exported for `patch.ts` only — deliberately not re-exported from this
+ * module's index; no caller outside package-descriptor should need it.
+ */
+export function canonicalKpsMemberKey(ref: string): string {
+  const key = resolveKpsMemberKey(ref).toLowerCase();
+  return key.startsWith("release/shared/") ? key.slice("release/".length) : key;
+}
+
+/**
+ * The canonical spelling of a member reference: an over-climbing
+ * `release/shared/…` reference rewritten to the `..\..\..\shared\…` form
+ * that resolves against the VFS (preserving the reference's own segment
+ * case); every other reference returned unchanged. Exported for
+ * `patch.ts` only, like {@link canonicalKpsMemberKey}.
+ */
+export function canonicalKpsMemberRef(ref: string): string {
+  const key = resolveKpsMemberKey(ref);
+  if (!key.toLowerCase().startsWith("release/shared/")) return ref;
+  // The `shared` segment is normalised to the staged VFS spelling (a
+  // Windows-authored `RELEASE\SHARED\…` must not canonicalise to a
+  // `SHARED\…` reference the exact-case VFS lookup would miss); deeper
+  // segments keep their case — font filenames are case-significant.
+  const rest = key.slice("release/".length).replace(/^shared/i, "shared");
+  return `..\\..\\..\\${rest.replace(/\//g, "\\")}`;
+}
+
 /** `<File>` entries for a font set, in its order (the base `.kps` order). */
 function fontFileRefs(fonts: PackageFontSet | undefined): string[] {
   return fonts?.files.map(packageFontKpsRef) ?? [];
@@ -237,8 +286,12 @@ export function kpsMemberRef(relPath: string, baseKeyboardPath: string): string 
 
 /**
  * Normalise the caller's font entries: trims refs, drops blanks, dedupes by
- * ref (case-insensitive — a base listing the same font as both a `<File>` and
- * an `<OSKFont>` must yield ONE entry, with the OSK flag winning).
+ * canonical member key (case-insensitive, and the `release/shared/…`
+ * spelling counts as the same member as `shared/…` — a base listing the
+ * same font as both a `<File>` and an `<OSKFont>`, in either spelling,
+ * must yield ONE entry, with the OSK flag winning). Refs are stored in
+ * canonical spelling so a generated descriptor never re-emits the
+ * over-climbing form that does not resolve against the VFS.
  */
 export function normaliseKpsFontEntries(
   fonts: readonly KpsFontDescriptorEntry[],
@@ -246,9 +299,9 @@ export function normaliseKpsFontEntries(
   const out: KpsFontDescriptorEntry[] = [];
   const indexByKey = new Map<string, number>();
   for (const font of fonts) {
-    const ref = font.ref.trim().replace(/\\/g, "/");
+    const ref = canonicalKpsMemberRef(font.ref.trim()).replace(/\\/g, "/");
     if (ref === "") continue;
-    const key = ref.toLowerCase();
+    const key = canonicalKpsMemberKey(ref);
     const existingIdx = indexByKey.get(key);
     if (existingIdx !== undefined) {
       const prev = out[existingIdx];

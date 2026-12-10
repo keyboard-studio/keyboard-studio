@@ -9,6 +9,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  findMissingKpsMembers,
   isAbsolute,
   relative,
   resolve,
@@ -182,5 +183,63 @@ describe("resolveFilename — the welcome-folder convention (spec 080 FR-002)", 
 
   it("accepts the forward-slash spelling of the same reference", () => {
     expect(resolveFilename(KPS, "welcome/welcome.htm")).toBe("source/welcome/welcome.htm");
+  });
+});
+
+describe("findMissingKpsMembers — buildKmp preflight", () => {
+  const KPS_TEXT = [
+    `<Package><Options><WelcomeFile>welcome\\welcome.htm</WelcomeFile></Options>`,
+    `<Files>`,
+    `<File><Name>..\\build\\bambara.kmx</Name></File>`,
+    `<File><Name>welcome\\welcome.htm</Name></File>`,
+    `<File><Name>..\\LICENSE.md</Name></File>`,
+    `<File><Name>..\\..\\..\\shared\\fonts\\sil\\andika\\Andika-Regular.ttf</Name></File>`,
+    `<File><Name>bambara-fl.png</Name></File>`,
+    `<File><Name>welcome\\bambara.pdf</Name></File>`,
+    `</Files></Package>`,
+  ].join("");
+  const staged = new Set([
+    "build/bambara.kmx",
+    "source/welcome/welcome.htm",
+    "LICENSE.md",
+    "shared/fonts/sil/andika/Andika-Regular.ttf",
+  ]);
+
+  it("resolves build/*, ..\\LICENSE.md and shared fonts; names only the absent", () => {
+    const missing = findMissingKpsMembers(KPS_TEXT, KPS, (k) => staged.has(k));
+    expect(missing).toEqual([
+      { ref: "bambara-fl.png", resolved: "source/bambara-fl.png" },
+      { ref: "welcome\\bambara.pdf", resolved: "source/welcome/bambara.pdf" },
+    ]);
+  });
+
+  it("is empty when every member resolves, and ignores non-<Files> references", () => {
+    const all = new Set([...staged, "source/bambara-fl.png", "source/welcome/bambara.pdf"]);
+    expect(findMissingKpsMembers(KPS_TEXT, KPS, (k) => all.has(k))).toEqual([]);
+    // Dangling <Options> references are not preflighted: kmc-package only
+    // loads <Files> members, so hard-failing on these would block packages
+    // kmc builds.
+    const danglingOptions = [
+      `<Package><Options><WelcomeFile>welcome\\missing.htm</WelcomeFile>`,
+      `<GraphicFile>missing.png</GraphicFile></Options>`,
+      `<Files><File><Name>welcome\\welcome.htm</Name></File></Files></Package>`,
+    ].join("");
+    expect(findMissingKpsMembers(danglingOptions, KPS, (k) => staged.has(k))).toEqual([]);
+    // No <Files> block: nothing kmc-package would load, nothing to preflight.
+    expect(findMissingKpsMembers("<Package/>", KPS, () => false)).toEqual([]);
+  });
+
+  it("skips kmc-generated kmp.json/kmp.inf and dedupes repeated members", () => {
+    const text = [
+      `<Package><Files>`,
+      `<File><Name>kmp.json</Name></File>`,
+      `<File><Name>kmp.inf</Name></File>`,
+      `<File><Name>bambara-fl.png</Name></File>`,
+      `<File><Name>bambara-fl.png</Name></File>`,
+      `</Files></Package>`,
+    ].join("");
+    expect(findMissingKpsMembers(text, KPS, () => false)).toEqual([
+      { ref: "bambara-fl.png", resolved: "source/bambara-fl.png" },
+    ]);
   });
 });

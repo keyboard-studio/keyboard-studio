@@ -41,7 +41,14 @@
 // descriptor missing any of them (a copy scaffolded before the fix, or any
 // patched descriptor) has the missing entries APPENDED and the missing
 // selections ADDED, each reported through `warnings`. Existing entries and an
-// existing selection are never rewritten or removed.
+// existing selection are never rewritten or removed — with one exception: a
+// preserved reference in the over-climbing `release/shared/…` spelling
+// (nrc_makah) is canonicalised to the `shared/…` spelling that resolves
+// against the VFS, and a duplicate that canonicalisation creates is
+// removed, each reported. Left alone, that spelling dangles (the loader
+// stages fonts under `shared/…`) and kmc-package fails with KM04003, while
+// literal-key dedupe appended a second, correct entry beside the broken
+// one instead of recognising them as the same member.
 
 import type { PackageFontSet, VirtualFS } from "@keyboard-studio/contracts";
 import {
@@ -49,6 +56,8 @@ import {
   buildKpsContent,
   buildLanguageElement,
   buildLanguagesBlock,
+  canonicalKpsMemberKey,
+  canonicalKpsMemberRef,
   effectiveDescription,
   effectiveDisplayName,
   isKpsFontEntries,
@@ -250,7 +259,17 @@ export function applyIdentityToKps(
   return { warnings, generated: false };
 }
 
-/** A `.kps` member reference as a lowercase POSIX path, for comparison only. */
+/**
+ * A `.kps` member reference as a lowercase POSIX path, for comparison only.
+ *
+ * Boundary vs `canonicalKpsMemberKey` (build.ts): this is the LITERAL
+ * spelling, normalised only for separators/case — it does not resolve `..`
+ * or drop an over-climbing `release/` prefix. That is what the
+ * welcome-path migration wants (it matches the flat `welcome.htm` /
+ * `welcome/…` spellings as written). Font-member identity, where the
+ * `release/shared/…` and `shared/…` spellings are the same member, must
+ * use `canonicalKpsMemberKey` instead; do not unify the two.
+ */
 function memberKey(name: string): string {
   return kpsRefToPosix(name).toLowerCase();
 }
@@ -344,21 +363,34 @@ function migrateWelcomePaths(
 /**
  * The font declaration (see the module header). Pure.
  *
- *   - Each font-set file not already in `<Files>` is appended, with the same
+ *   - Preserved `<File>` / `<OSKFont>` / `<DisplayFont>` references in the
+ *     over-climbing `release/shared/…` spelling are canonicalised to the
+ *     `shared/…` spelling that resolves against the VFS, and duplicates
+ *     that creates are removed. This runs even when `fonts` is undefined —
+ *     it needs no font set, and a caller passing none still ships the
+ *     preserved descriptor.
+ *   - Each font-set file not already in `<Files>` (by canonical member
+ *     key, so either spelling counts as listed) is appended, with the same
  *     entry shape the welcome migration and `buildKpsContent` use.
  *   - A missing `<OSKFont>` / `<DisplayFont>` on the first `<Keyboard>` is added
  *     after its `<Version>` (where the corpus puts it). A selection the
- *     descriptor already makes is kept as it stands.
+ *     descriptor already makes is kept as it stands (canonicalised above).
  *
- * Returns the text, one line per addition, and the files it could not list
- * because the descriptor has no `<Files>` block.
+ * Returns the text, one line per rewrite/addition, and the files it could
+ * not list because the descriptor has no `<Files>` block.
  */
 function ensurePackageFonts(
   text: string,
   fonts: PackageFontSet | readonly KpsFontDescriptorEntry[] | undefined,
 ): { text: string; rewrites: string[]; unlisted: string[] } {
   const rewrites: string[] = [];
-  if (fonts === undefined) return { text, rewrites, unlisted: [] };
+  // No early return on `fonts === undefined`: canonicalising preserved
+  // over-climbing references needs no font set, and callers that pass none
+  // (the sweep/projection path, where `input.packageFonts` can be
+  // undefined) still ship the preserved descriptor — nrc_makah's
+  // `release/shared/…` refs dangled exactly there. With no fonts, `refs`
+  // is empty and the selection-adding step below finds nothing to add, so
+  // only the canonicalisation runs.
   const descriptorFonts = isKpsFontEntries(fonts) ? normaliseKpsFontEntries(fonts) : undefined;
   const packageFonts = isKpsFontEntries(fonts) ? undefined : fonts;
   const refs = descriptorFonts !== undefined
@@ -367,25 +399,60 @@ function ensurePackageFonts(
   let out = text;
   let unlisted: string[] = [];
 
+  // Canonicalise preserved font selections first, so the missing-selection
+  // check below sees the spelling that resolves against the VFS.
+  out = out.replace(
+    /(<(OSKFont|DisplayFont)\b[^>]*>)([^<]*)(<\/\2>)/gi,
+    (m, open: string, tag: string, value: string, close: string) => {
+      const canonical = canonicalKpsMemberRef(value.trim());
+      if (canonical === value.trim()) return m;
+      rewrites.push(`canonicalised <${tag}> ${value.trim()} -> ${canonical}`);
+      return `${open}${escapeHtml(canonical)}${close}`;
+    },
+  );
+
   const filesRe = /(<Files(?:\s[^>]*)?>)([\s\S]*?)(<\/Files\s*>)/i;
   if (refs.length > 0 && !filesRe.test(out)) {
     unlisted = refs;
-  } else if (refs.length > 0) {
+  } else if (filesRe.test(out)) {
     out = out.replace(filesRe, (_m, open: string, body: string, close: string) => {
       const listed = new Set<string>();
-      for (const block of body.match(/<File(?:\s[^>]*)?>[\s\S]*?<\/File\s*>/gi) ?? []) {
-        const name = /<Name(?:\s[^>]*)?>([^<]*)<\/Name\s*>/i.exec(block)?.[1];
-        if (name !== undefined) listed.add(memberKey(name));
+      const canonicalised = new Set<string>();
+      const patched = body.replace(/<File(?:\s[^>]*)?>[\s\S]*?<\/File\s*>/gi, (block) => {
+        const nameMatch = /(<Name(?:\s[^>]*)?>)([^<]*)(<\/Name\s*>)/i.exec(block);
+        if (nameMatch === null) return block;
+        const name = (nameMatch[2] ?? "").trim();
+        const canonical = canonicalKpsMemberRef(name);
+        const key = canonicalKpsMemberKey(name);
+        const wasCanonicalised = canonical !== name;
+        if (listed.has(key) && (wasCanonicalised || canonicalised.has(key))) {
+          rewrites.push(`removed duplicate <File> ${name} (same member as ${canonical})`);
+          return "";
+        }
+        listed.add(key);
+        if (!wasCanonicalised) return block;
+        canonicalised.add(key);
+        rewrites.push(`canonicalised <File> ${name} -> ${canonical}`);
+        return block.replace(
+          nameMatch[0],
+          `${nameMatch[1]}${escapeHtml(canonical)}${nameMatch[3]}`,
+        );
+      });
+      const additions: string[] = [];
+      for (const ref of refs) {
+        const key = canonicalKpsMemberKey(ref);
+        if (listed.has(key)) continue;
+        listed.add(key);
+        additions.push(ref);
       }
-      const additions = refs.filter((ref) => !listed.has(memberKey(ref)));
-      if (additions.length === 0) return `${open}${body}${close}`;
+      if (additions.length === 0) return `${open}${patched}${close}`;
       const entries = additions.map((ref) => {
         rewrites.push(`appended <File> ${ref}`);
         const dot = ref.lastIndexOf(".");
         const ext = dot >= 0 ? ref.slice(dot).toLowerCase() : "";
         return `    <File>\n      <Name>${escapeHtml(ref)}</Name>\n      <FileType>${escapeHtml(ext)}</FileType>\n    </File>`;
       });
-      return `${open}${body.replace(/\s*$/, "\n")}${entries.join("\n")}\n  ${close}`;
+      return `${open}${patched.replace(/\s*$/, "\n")}${entries.join("\n")}\n  ${close}`;
     });
   }
 

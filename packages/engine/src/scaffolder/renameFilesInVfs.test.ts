@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createVirtualFS } from "@keyboard-studio/contracts";
 import { renameFilesInVfs } from "./index.js";
 import { parseKpjFlags } from "../compiler/parseKpjFlags.js";
+import { findMissingKpsMembers } from "../output/kmpPaths.js";
 
 // These tests pin the scoped-rewrite behavior of renameFilesInVfs against the
 // over-rewrite risk in the previous blanket-replaceAll implementation. They
@@ -282,6 +283,197 @@ describe("renameFilesInVfs — scoped content rewriting", () => {
       renameFilesInVfs(vfs, "base_id", "my_keyboard");
       expect(vfs.get("my_keyboard.kpj")).not.toBeUndefined();
       expect(vfs.get("source/base_id.kpj")).not.toBeUndefined();
+    });
+  });
+
+  // KM04003 bucket: reference-rewrite scope must equal file-rename scope.
+  // Compound/subdirectory assets are not renamed, so their descriptor
+  // references must not be rewritten either — the old token rewrite turned
+  // `yo-fl.png` into `bafut-fl.png`, a file nobody staged.
+  describe("compound/subdirectory assets keep their names AND references", () => {
+    const KPS = [
+      `<Package>`,
+      `<Options><WelcomeFile>welcome\\welcome.htm</WelcomeFile><ReadMeFile>base_id-readme.htm</ReadMeFile><GraphicFile>base_id.ico</GraphicFile></Options>`,
+      `<Files>`,
+      `<File><Name>..\\build\\base_id.kmx</Name></File>`,
+      `<File><Name>base_id.css</Name></File>`,
+      `<File><Name>base_id-fl.png</Name></File>`,
+      `<File><Name>welcome\\base_id.pdf</Name></File>`,
+      `<File><Name>welcome\\acute-base_id.png</Name></File>`,
+      `<File><Name>help\\base_id-keyboard_keyman.pdf</Name></File>`,
+      `<File><Name>..\\..\\..\\shared\\fonts\\sil\\andika\\Andika-Regular.ttf</Name></File>`,
+      `<File><Name>..\\LICENSE.md</Name></File>`,
+      `</Files>`,
+      `<Keyboards><Keyboard><ID>base_id</ID></Keyboard></Keyboards>`,
+      `</Package>`,
+    ].join("");
+
+    function fixture() {
+      const vfs = createVirtualFS();
+      vfs.set("source/base_id.kps", KPS);
+      vfs.set("source/base_id.kmn", "store(&NAME) 'x'");
+      vfs.set("source/base_id.css", ".kmw-keyboard-base_id {}");
+      vfs.set("source/base_id.ico", new Uint8Array([7]), true);
+      vfs.set("source/base_id-fl.png", new Uint8Array([1]), true);
+      vfs.set("source/welcome/base_id.pdf", new Uint8Array([2]), true);
+      vfs.set("source/welcome/acute-base_id.png", new Uint8Array([3]), true);
+      vfs.set("source/help/base_id-keyboard_keyman.pdf", new Uint8Array([4]), true);
+      vfs.set("source/welcome/welcome.htm", "<html>welcome</html>");
+      vfs.set("source/base_id-readme.htm", "<html>readme</html>");
+      vfs.set("shared/fonts/sil/andika/Andika-Regular.ttf", new Uint8Array([5]), true);
+      vfs.set("LICENSE.md", "MIT");
+      // Staged by buildKmp under the new id, as compile() produces it.
+      return vfs;
+    }
+
+    it("rewrites only references that resolve to a renamed file", () => {
+      const vfs = fixture();
+      renameFilesInVfs(vfs, "base_id", "my_keyboard");
+      const out = vfs.get("source/my_keyboard.kps")!.content as string;
+      // Renamed by construction / exact sibling: rewritten, spelling kept.
+      expect(out).toContain("..\\build\\my_keyboard.kmx");
+      expect(out).toContain("<Name>my_keyboard.css</Name>");
+      expect(out).toContain("<ID>my_keyboard</ID>");
+      // Retained assets: reference and file both keep the base name.
+      expect(out).toContain("<Name>base_id-fl.png</Name>");
+      expect(out).toContain("<Name>welcome\\base_id.pdf</Name>");
+      expect(out).toContain("<Name>welcome\\acute-base_id.png</Name>");
+      expect(out).toContain("<Name>help\\base_id-keyboard_keyman.pdf</Name>");
+      expect(out).not.toContain("my_keyboard-fl");
+      expect(out).not.toContain("acute-my_keyboard");
+      expect(vfs.get("source/base_id-fl.png")).not.toBeUndefined();
+      expect(vfs.get("source/welcome/base_id.pdf")).not.toBeUndefined();
+      expect(vfs.get("source/welcome/acute-base_id.png")).not.toBeUndefined();
+      expect(vfs.get("source/help/base_id-keyboard_keyman.pdf")).not.toBeUndefined();
+      // Path-bearing <Options>: compound readme retained, welcome untouched,
+      // exact-sibling GraphicFile rewritten with its file.
+      expect(out).toContain("<ReadMeFile>base_id-readme.htm</ReadMeFile>");
+      expect(out).toContain("<WelcomeFile>welcome\\welcome.htm</WelcomeFile>");
+      expect(out).toContain("<GraphicFile>my_keyboard.ico</GraphicFile>");
+      expect(vfs.get("source/my_keyboard.ico")).not.toBeUndefined();
+    });
+
+    it("invariant: every <Files><Name> resolves to a VFS entry after rename", () => {
+      const vfs = fixture();
+      renameFilesInVfs(vfs, "base_id", "my_keyboard");
+      vfs.set("build/my_keyboard.kmx", new Uint8Array([6]), true);
+      const out = vfs.get("source/my_keyboard.kps")!.content as string;
+      // The production preflight resolver, not a test-local reimplementation.
+      expect(
+        findMissingKpsMembers(out, "source/my_keyboard.kps", (key) => vfs.get(key) !== undefined),
+      ).toEqual([]);
+    });
+
+    it("rewrites references to absent exact siblings (already dangling, no new dangling)", () => {
+      const vfs = createVirtualFS();
+      vfs.set(
+        "source/base_id.kps",
+        `<Package><Files><File><Name>base_id.css</Name></File><File><Name>base_id.htm</Name></File></Files></Package>`,
+      );
+      const warnings = renameFilesInVfs(vfs, "base_id", "my_keyboard");
+      const out = vfs.get("source/my_keyboard.kps")!.content as string;
+      expect(out).toContain("<Name>my_keyboard.css</Name>");
+      expect(out).toContain("<Name>my_keyboard.htm</Name>");
+      expect(warnings).toEqual([]);
+    });
+
+    it("case-variant reference lands on the renamed file's exact-case key", () => {
+      const vfs = createVirtualFS();
+      vfs.set(
+        "source/base_id.kps",
+        `<Package><Files><File><Name>BASE_ID.CSS</Name></File></Files></Package>`,
+      );
+      vfs.set("source/base_id.css", ".kmw-keyboard-base_id {}");
+      renameFilesInVfs(vfs, "base_id", "my_keyboard");
+      const out = vfs.get("source/my_keyboard.kps")!.content as string;
+      expect(out).toContain("<Name>my_keyboard.css</Name>");
+      expect(vfs.get("source/my_keyboard.css")).not.toBeUndefined();
+    });
+
+    it("case-variant file is retained, not renamed, and its reference stays", () => {
+      const vfs = createVirtualFS();
+      vfs.set(
+        "source/base_id.kps",
+        `<Package><Files><File><Name>BASE_ID.css</Name></File></Files></Package>`,
+      );
+      vfs.set("source/BASE_ID.css", ".kmw-keyboard-base_id {}");
+      const warnings = renameFilesInVfs(vfs, "base_id", "my_keyboard");
+      const out = vfs.get("source/my_keyboard.kps")!.content as string;
+      expect(out).toContain("<Name>BASE_ID.css</Name>");
+      expect(vfs.get("source/BASE_ID.css")).not.toBeUndefined();
+      expect(warnings.some((w) => w.includes("source/BASE_ID.css"))).toBe(true);
+    });
+
+    it("warns about each retained base-named member", () => {
+      const vfs = fixture();
+      const warnings = renameFilesInVfs(vfs, "base_id", "my_keyboard");
+      for (const path of [
+        "source/base_id-fl.png",
+        "source/welcome/base_id.pdf",
+        "source/welcome/acute-base_id.png",
+        "source/help/base_id-keyboard_keyman.pdf",
+        "source/base_id-readme.htm",
+      ]) {
+        expect(warnings.some((w) => w.includes(path)), path).toBe(true);
+      }
+      // Renamed files and non-id members produce no retained warning.
+      expect(warnings.some((w) => w.includes("base_id.css"))).toBe(false);
+      expect(warnings.some((w) => w.includes("Andika"))).toBe(false);
+    });
+
+    it("leaves compound <Filename>/<Filepath> in the .kpj untouched", () => {
+      const vfs = createVirtualFS();
+      vfs.set("source/base_id.kmn", "store(&NAME) 'x'");
+      vfs.set("source/base_id-fl.png", new Uint8Array([1]), true);
+      vfs.set(
+        "base_id.kpj",
+        `<KeymanDeveloperProject><Files>` +
+          `<File><Filename>base_id.kmn</Filename><Filepath>source\\base_id.kmn</Filepath></File>` +
+          `<File><Filename>base_id-fl.png</Filename><Filepath>source\\base_id-fl.png</Filepath></File>` +
+          `<File><Filename>base_id.pdf</Filename><Filepath>source\\welcome\\base_id.pdf</Filepath></File>` +
+          `</Files></KeymanDeveloperProject>`,
+      );
+      renameFilesInVfs(vfs, "base_id", "my_keyboard");
+      const out = vfs.get("my_keyboard.kpj")!.content as string;
+      expect(out).toContain("<Filename>my_keyboard.kmn</Filename>");
+      expect(out).toContain("<Filepath>source\\my_keyboard.kmn</Filepath>");
+      expect(out).toContain("<Filename>base_id-fl.png</Filename>");
+      expect(out).toContain("<Filepath>source\\base_id-fl.png</Filepath>");
+      expect(out).toContain("<Filename>base_id.pdf</Filename>");
+      expect(out).toContain("<Filepath>source\\welcome\\base_id.pdf</Filepath>");
+    });
+
+    it("gates bare <Filename> on its sibling <Filepath> naming a retained file", () => {
+      const vfs = createVirtualFS();
+      // No source/base_id.css sibling — the only base_id.css is the
+      // retained welcome asset, so neither element may be rewritten.
+      vfs.set("source/welcome/base_id.css", ".x {}");
+      vfs.set(
+        "base_id.kpj",
+        `<KeymanDeveloperProject><Files>` +
+          `<File><Filename>base_id.css</Filename><Filepath>source\\welcome\\base_id.css</Filepath></File>` +
+          `</Files></KeymanDeveloperProject>`,
+      );
+      const warnings = renameFilesInVfs(vfs, "base_id", "my_keyboard");
+      const out = vfs.get("my_keyboard.kpj")!.content as string;
+      expect(out).toContain("<Filename>base_id.css</Filename>");
+      expect(out).toContain("<Filepath>source\\welcome\\base_id.css</Filepath>");
+      expect(warnings.some((w) => w.includes("source/welcome/base_id.css"))).toBe(true);
+    });
+
+    it("warns about a compound bare <Filename> with no sibling <Filepath>", () => {
+      const vfs = createVirtualFS();
+      vfs.set("source/base_id-fl.png", new Uint8Array([1]), true);
+      vfs.set(
+        "base_id.kpj",
+        `<KeymanDeveloperProject><Files>` +
+          `<File><Filename>base_id-fl.png</Filename></File>` +
+          `</Files></KeymanDeveloperProject>`,
+      );
+      const warnings = renameFilesInVfs(vfs, "base_id", "my_keyboard");
+      const out = vfs.get("my_keyboard.kpj")!.content as string;
+      expect(out).toContain("<Filename>base_id-fl.png</Filename>");
+      expect(warnings.some((w) => w.includes("base_id-fl.png"))).toBe(true);
     });
   });
 });

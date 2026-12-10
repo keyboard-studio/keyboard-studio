@@ -27,7 +27,7 @@ import {
   type LintSeverity,
   type VirtualFS,
 } from "@keyboard-studio/contracts";
-import { kmpPathCallbacks, resolveFilename } from "./kmpPaths.js";
+import { findMissingKpsMembers, kmpPathCallbacks, resolveFilename } from "./kmpPaths.js";
 import { pathUtils } from "../compiler/pathUtils.js";
 
 // ---------------------------------------------------------------------------
@@ -561,13 +561,45 @@ export async function buildKmp(
   if (artifacts.kvk !== undefined) staged.set(`build/${keyboardId}.kvk`, artifacts.kvk, true);
   if (artifacts.js !== undefined) staged.set(`build/${keyboardId}.js`, artifacts.js, true);
 
-  if (staged.get(kpsPath) === undefined) {
+  const descriptorEntry = staged.get(kpsPath);
+  if (descriptorEntry === undefined) {
     diagnostics.push({
       code: "KM_ERROR_KMP_NO_DESCRIPTOR",
       severity: "error",
       layer: "A",
       message: `No package descriptor at "${kpsPath}" — cannot build an installable package.`,
       hint: "The descriptor is written during output projection; this indicates a projection failure.",
+    } as CompilerDiagnostic);
+    return failureResult(keyboardId, diagnostics, t0);
+  }
+
+  // Member-resolution preflight: name every <Files> member that does not
+  // resolve against the staged VFS (build/* artifacts and ..\LICENSE.md
+  // included) in one diagnostic, instead of invoking kmc-package to fail
+  // with KM04003. Nothing is dropped or rewritten — a missing member is a
+  // defect to fix at its source (rename, loader, projection), not to
+  // silently package around.
+  const descriptorText =
+    typeof descriptorEntry.content === "string"
+      ? descriptorEntry.content
+      : new TextDecoder().decode(descriptorEntry.content);
+  const missingMembers = findMissingKpsMembers(
+    descriptorText,
+    kpsPath,
+    (key) => staged.get(key) !== undefined,
+  );
+  if (missingMembers.length > 0) {
+    diagnostics.push({
+      code: "KM_ERROR_KMP_MISSING_MEMBERS",
+      severity: "error",
+      layer: "A",
+      message:
+        `Package descriptor lists ${missingMembers.length} file(s) that are not ` +
+        `present in the working copy: ` +
+        missingMembers.map((m) => `"${m.ref}" (resolves to "${m.resolved}")`).join(", ") +
+        `.`,
+      hint: "Each listed member must exist under the name the descriptor uses; check for a rename or loader step that left the reference pointing at a file nobody staged.",
+      location: { file: kpsPath, line: 1 },
     } as CompilerDiagnostic);
     return failureResult(keyboardId, diagnostics, t0);
   }

@@ -150,7 +150,9 @@ describe("buildKmp() — real kmc-package against the bambara fixture", () => {
       (d) => d.severity === "error" || d.severity === "fatal",
     );
     expect(blocking.length).toBeGreaterThan(0);
-    // Names the actual missing member, not just "build failed".
+    // Names the actual missing member, not just "build failed" — via the
+    // member-resolution preflight, before kmc-package is invoked.
+    expect(result.diagnostics.map((d) => d.code)).toContain("KM_ERROR_KMP_MISSING_MEMBERS");
     expect(JSON.stringify(result.diagnostics)).toContain("bambara.kvk");
   }, 60_000);
 

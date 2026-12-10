@@ -106,6 +106,12 @@ export function relative(from: string, to: string): string {
  * `pathUtils.normalize` to a key that cannot exist in a rootless VFS, which
  * surfaces as a loud lookup miss. That clamp is the traversal safety net —
  * mirroring the `release/` prefix guard in `resolveKpsFontPath`.
+ *
+ * The scaffolder's `rewriteResolvedRef` (scaffolder/index.ts) resolves
+ * descriptor references with the same `pathUtils.normalize` clamping when
+ * deciding whether a reference names a renamed file; the two must agree
+ * on what a reference resolves to, or a rewritten reference could still
+ * dangle here.
  */
 export function resolveFilename(baseFilename: string, filename: string): string {
   const f = toPosix(filename);
@@ -113,6 +119,71 @@ export function resolveFilename(baseFilename: string, filename: string): string 
   if (isAbsolute(f)) return f;
   const dir = pathUtils.dirname(toPosix(baseFilename));
   return pathUtils.normalize(dir === "" ? f : `${dir}/${f}`);
+}
+
+/** One `<Files>` member that does not resolve to a staged VFS key. */
+export interface MissingKpsMember {
+  /** The reference as the descriptor spells it. */
+  ref: string;
+  /** The VFS key it resolves to (and that is absent). */
+  resolved: string;
+}
+
+/**
+ * Member-resolution preflight for `buildKmp`: every `<Files><File><Name>`
+ * in the descriptor, resolved with the SAME {@link resolveFilename}
+ * kmc-package will use, checked against the staged VFS. Returns the
+ * members that would fail packaging with KM04003, so the build can name
+ * them all in one studio diagnostic instead of invoking kmc-package to
+ * fail one opaque member at a time.
+ *
+ * Only `<Files>` members are checked — those are the only references
+ * kmc-package loads (`getMemberFileData`); `<Options>` files and
+ * `<OSKFont>`/`<DisplayFont>` selections are basename-stripped or
+ * warn-only upstream, so hard-failing on them here would block packages
+ * kmc-package builds. That `<Files>` scoping is why this does not reuse
+ * `parseKpsFiles` (start-browser/kps-parser.ts), which walks every
+ * `<File>` block anywhere in the document — the loader wants the full
+ * member list regardless of block, this preflight must not hard-fail on
+ * entries kmc-package never loads. `kmp.json`/`kmp.inf` are skipped
+ * because kmc-package generates and adds them itself. Entries are never
+ * dropped or rewritten here; a missing member is reported, not repaired.
+ *
+ * Regex limits, accepted: a `<Name>` in CDATA is not matched (the
+ * `[^<]*` body cannot span `<![CDATA[…]]>`), so such a member goes
+ * unchecked here and kmc-package still fails on it loudly if missing;
+ * entity decoding covers only `&lt; &gt; &quot; &amp;` — numeric
+ * references and `&apos;` in a member name would resolve to a key that
+ * does not exist and be reported missing. Neither form occurs in the
+ * corpus descriptors this preflight guards.
+ */
+export function findMissingKpsMembers(
+  kpsText: string,
+  kpsPath: string,
+  has: (vfsKey: string) => boolean,
+): MissingKpsMember[] {
+  const filesBlock = /<Files(?:\s[^>]*)?>([\s\S]*?)<\/Files\s*>/i.exec(kpsText)?.[1];
+  if (filesBlock === undefined) return [];
+  const missing: MissingKpsMember[] = [];
+  const seen = new Set<string>();
+  for (const block of filesBlock.match(/<File(?:\s[^>]*)?>[\s\S]*?<\/File\s*>/gi) ?? []) {
+    const raw = /<Name(?:\s[^>]*)?>([^<]*)<\/Name\s*>/i.exec(block)?.[1];
+    if (raw === undefined) continue;
+    const ref = raw
+      .trim()
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, "&");
+    if (ref === "") continue;
+    const basename = pathUtils.basename(ref);
+    if (basename.toLowerCase() === "kmp.json" || basename.toLowerCase() === "kmp.inf") continue;
+    const resolved = resolveFilename(kpsPath, ref);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    if (!has(resolved)) missing.push({ ref, resolved });
+  }
+  return missing;
 }
 
 /**
