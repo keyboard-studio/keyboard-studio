@@ -53,12 +53,13 @@ deadkey(accent) + any(dk_bases) > index(dk_output, 2)
 
 c ---- Double-press: trigger key pressed twice --------------------------------
 c Pressing the trigger key twice produces the bare combining accent.
-c This rule must appear BEFORE the generic notany() fallback so it fires first.
 deadkey(accent) + [K_QUOTE] > '́'
 
-c ---- Fallback: unrecognized key after the trigger ----------------------------
-c notany() matches any key NOT in dk_bases. context(2) restores the unmatched key
-c after the trigger character, implementing the "restore on miss" pattern.
-c This allows the trigger character to fall through to normal output when followed
-c by any non-base letter.
-deadkey(accent) + notany(dk_bases) > '́' context(2)
+c ---- Space escape: trigger then space ---------------------------------------
+c Pressing space after the trigger emits the bare combining accent; the space
+c itself is consumed (it is not in dk_bases, so no resolution rule applies).
+c Other non-base keys have no rule: the key passes through and the pending
+c deadkey is dropped. A general "any key not in dk_bases" fallback is not
+c expressible here: notany() is not allowed in the keystroke part of a rule,
+c so it cannot be written as deadkey(accent) + notany(dk_bases).
+deadkey(accent) + [K_SPACE] > '́'

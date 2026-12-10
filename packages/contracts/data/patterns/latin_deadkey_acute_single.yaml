@@ -20,8 +20,8 @@ questions:
   - id: triggerKey
     prompt: >
       Which key acts as the accent trigger (the deadkey)?
-      This is typically an apostrophe (K_QUOTE), backtick/grave (K_GRAVE),
-      or circumflex (K_CARET). The key must be distinct from the base letters
+      This is typically an apostrophe (K_QUOTE) or backtick/grave (K_BKQUOTE).
+      The key must be distinct from the base letters
       so it does not produce a character on its own when followed by an unrecognized key.
     answerType: key-name
     default: "K_QUOTE"
@@ -71,7 +71,9 @@ kmnFragment: |
   group(main) using keys
 
   c ---- Trigger key arms the deadkey -------------------------------------------
-  c Pressing {{triggerKey}} alone commits nothing; it arms a deadkey state.
+  c Pressing {{triggerKey}} alone already emits the combining accent:
+  c match > use(deadkeys) re-processes the arming keystroke and the
+  c double-press rule self-fires. The key also arms deadkey(accent).
   + [{{triggerKey}}] > deadkey(accent)
 
   match > use(deadkeys)
@@ -86,15 +88,17 @@ kmnFragment: |
 
   c ---- Double-press: trigger key pressed twice --------------------------------
   c Pressing the trigger key twice produces the bare combining accent.
-  c This rule must appear BEFORE the generic notany() fallback so it fires first.
   deadkey(accent) + [{{triggerKey}}] > '{{accentChar}}'
 
-  c ---- Fallback: unrecognized key after the trigger ----------------------------
-  c notany() matches any key NOT in dk_bases. context(2) restores the unmatched key
-  c after the trigger character, implementing the "restore on miss" pattern.
-  c This allows the trigger character to fall through to normal output when followed
-  c by any non-base letter.
-  deadkey(accent) + notany(dk_bases) > '{{accentChar}}' context(2)
+  c ---- Space escape: trigger then space ---------------------------------------
+  c The accent is emitted on the trigger press itself: match > use(deadkeys)
+  c re-processes the arming keystroke and the double-press rule self-fires,
+  c so the space is a plain passthrough — it is emitted as-is, not consumed.
+  c Other non-base keys likewise pass through with the pending
+  c deadkey dropped. A general "any key not in dk_bases" fallback is not
+  c expressible here: notany() is not allowed in the keystroke part of a rule,
+  c so it cannot be written as deadkey(accent) + notany(dk_bases).
+  deadkey(accent) + [K_SPACE] > '{{accentChar}}'
 
 touchLayoutFragment: |
   {
@@ -178,24 +182,27 @@ tests:
   - input: ["K_QUOTE", "K_SPACE"]
     expectedOutput: "́ "
     description: >
-      Apostrophe + space: space is not in dk_bases, so the fallback rule fires.
-      deadkey(accent) + notany(dk_bases) outputs '{{accentChar}}' + context(2).
-      The space (which was consumed by notany()) is restored, producing "́ " (accent + space).
-      This verifies the "restore on miss" behavior for passthrough of unrecognized keys.
+      Apostrophe + space: the combining accent was already emitted on the
+      trigger press (match > use(deadkeys) re-processes the arming keystroke
+      and the double-press rule self-fires), so the space is a plain
+      passthrough. The output is the combining accent followed by the space.
+      Verifies that unrecognized keys pass through instead of being consumed.
 
   - input: ["K_QUOTE", "K_B"]
     expectedOutput: "́b"
     description: >
-      Apostrophe + b: b is not in dk_bases (only aeiouAEIOU are), so the fallback
-      rule fires again. Output is the combining accent + the literal 'b' from context(2).
-      Verifies that non-base consonants fall through correctly.
+      Apostrophe + b: b is not in dk_bases (only aeiouAEIOU are). The accent
+      was already emitted on the trigger press, so 'b' is a plain passthrough.
+      The output is the combining accent followed by 'b'. Verifies that
+      non-base consonants pass through correctly.
 
   - input: ["K_QUOTE", "K_1"]
     expectedOutput: "́1"
     description: >
-      Apostrophe + digit: digits are not in dk_bases. The fallback rule outputs
-      the combining accent + the digit via context(2). Confirms the pattern does not
-      consume digits or other non-alphabetic characters unexpectedly.
+      Apostrophe + digit: digits are not in dk_bases. The accent was already
+      emitted on the trigger press, so the digit is a plain passthrough.
+      The output is the combining accent followed by the digit. Confirms the
+      pattern does not consume digits or other non-alphabetic characters unexpectedly.
 
   - input: ["K_QUOTE", "K_A", "K_B"]
     expectedOutput: "áb"
