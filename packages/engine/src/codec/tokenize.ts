@@ -89,8 +89,13 @@ const COMMENT_TRIMMED_RE = /^c(?:\s|$)/i;
 const BEGIN_RE = /^begin\s/i;
 const GROUP_RE = /^group\s*\(/i;
 const STORE_RE = /^store\s*\(/i;
-const MATCH_RE = /^match\s*>/i;
-const NOMATCH_RE = /^nomatch\s*>/i;
+// Legacy parenthesised spelling `match() > …` / `nomatch() > …` (the
+// sil_senegal_* tail) is accepted by kmcmplib — its lexer discards empty
+// brackets — so the classifier must accept it too, or the line lowers as a
+// rule and emit prepends `+ ` in a using-keys group (5251082 Invalid token).
+// Emit writes the canonical bare keyword; the parens carry no semantics.
+const MATCH_RE = /^match\s*(?:\(\s*\))?\s*>/i;
+const NOMATCH_RE = /^nomatch\s*(?:\(\s*\))?\s*>/i;
 
 /**
  * Tokenize .kmn source text into a flat Token array.

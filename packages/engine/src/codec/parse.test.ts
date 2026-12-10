@@ -558,3 +558,46 @@ describe("CasedKeys system store emission order", () => {
     expect(emitted.match(/store\(&CasedKeys\)/g)?.length).toBe(1);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Legacy parenthesised match()/nomatch() (sil_senegal_* tail, 5251082):
+// kmcmplib accepts the empty parens, so the classifier must too — otherwise
+// the line lowers as a rule with a raw `nomatch()` context element and emit
+// prepends `+ ` in a using-keys group, which kmcmplib rejects as an invalid
+// token. The parens are dropped on emit (canonicalisation of a legacy
+// spelling; semantics identical).
+// ---------------------------------------------------------------------------
+
+describe("parse — legacy parenthesised match()/nomatch()", () => {
+  const HEAD =
+    `store(&VERSION) '10.0'\nstore(&NAME) 'T'\nstore(&TARGETS) 'any'\n` +
+    `begin Unicode > use(main)\ngroup(main) using keys\n+ [K_A] > U+0061\n`;
+
+  it("lowers the sil_senegal tail `nomatch()   >   beep` to a nomatch rule and emits canonical `nomatch > beep`", () => {
+    // Verbatim tail construct from sil_senegal_wo_azerty.kmn (lines 605-608).
+    const { ir } = parse(
+      HEAD + `c mistyped key\n+ [T_null]  >   beep\n+ [SHIFT T_null]    >   beep\nnomatch()   >   beep\n`,
+      "senegal-tail",
+    );
+    const tail = ir.groups[0]?.rules.at(-1);
+    expect(tail?.matchKind).toBe("nomatch");
+    expect(tail?.context).toEqual([]);
+    expect(tail?.output).toEqual([{ kind: "raw", text: "beep" }]);
+    const emitted = emit(ir);
+    expect(emitted).toContain("\nnomatch > beep\n");
+    expect(emitted).not.toContain("nomatch()");
+    expect(emitted).not.toContain("+ nomatch");
+  });
+
+  it("lowers `match() > use(g)` to a match rule and emits canonical `match > use(g)`", () => {
+    const { ir } = parse(HEAD + `match() > use(g)\n\ngroup(g)\n'a' > 'b'\n`, "match-parens");
+    const tail = ir.groups[0]?.rules.at(-1);
+    expect(tail?.matchKind).toBe("match");
+    expect(tail?.context).toEqual([]);
+    expect(tail?.output).toEqual([{ kind: "raw", text: "use(g)" }]);
+    const emitted = emit(ir);
+    expect(emitted).toContain("\nmatch > use(g)\n");
+    expect(emitted).not.toContain("match()");
+    expect(emitted).not.toContain("+ match");
+  });
+});
