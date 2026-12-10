@@ -21,6 +21,7 @@ import { casedKeySet, declaredCasedKeys, keyPlaneOutputs } from "@keyboard-studi
 import { computeContextTolerance, NORMALIZATION_STORE_PREFIX } from "@keyboard-studio/engine/context-tolerance";
 import { lintContextTolerance } from "@keymanapp/keyboard-lint";
 import type { CapsHandlingValue, DecisionSet } from "../decisions/decisionTypes.ts";
+import { isMnemonicLayout } from "../survey/caps/capsLogic.ts";
 import type { MarksTreatmentValue } from "../survey/marks/marksValue.ts";
 import { readVfsText } from "../lib/vfsText.ts";
 import { findTouchLayoutPath } from "../lib/findTouchLayoutPath.ts";
@@ -236,6 +237,18 @@ function g5(input: GateInput, ir: KeyboardIR | undefined): GateResult {
   const alphabet = new Set(confirmedChars(input.decisions));
   const cased = [...alphabet].some((c) => confirmedCaseCounterpart(c, alphabet) !== null);
   const declared = declaredCasedKeys(ir);
+  // Mnemonic first, before the caseless inherited-store carve-out and the
+  // recorded-mode branches: kmc rejects &CasedKeys alongside &MNEMONICLAYOUT
+  // (5251179) whatever the alphabet, mode, or provenance, and lint 7.28
+  // exempts mnemonic layouts from demanding the store -- so absence passes
+  // (even under a standing cased-keys record, whose conflict the renderer
+  // and projection already surface) and presence fails, inherited or not.
+  if (isMnemonicLayout(ir)) {
+    return result(
+      "G5",
+      declared === undefined ? [] : ["&CasedKeys is not supported with mnemonic layouts"],
+    );
+  }
   if (!cased) {
     // A store the copied keyboard already declared is starting content, left as copied.
     const inherited = input.startIr !== undefined && declaredCasedKeys(input.startIr) !== undefined;

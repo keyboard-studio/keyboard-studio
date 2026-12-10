@@ -15,7 +15,7 @@ import { useSurveyAnswerStore } from "../../stores/surveyAnswerStore.ts";
 import { LAYOUT_FAMILY_STEP_ID } from "../../lib/layoutFamily.ts";
 import windowsLayoutModule from "../questions/gallery/windowsLayout.ts";
 import capsHandlingModule from "../questions/gallery/capsHandling.ts";
-import { alphabetOf, isCasedAlphabet } from "../caps/capsLogic.ts";
+import { alphabetOf, isCasedAlphabet, isMnemonicLayout } from "../caps/capsLogic.ts";
 import type { WindowsLayoutValue } from "../questions/gallery/windowsLayout.ts";
 
 /**
@@ -24,11 +24,15 @@ import type { WindowsLayoutValue } from "../questions/gallery/windowsLayout.ts";
  * author confirms the layout before the alphabet exists, so the characters
  * step calls this too; without it the decision (and the companion pre-accept
  * and `&CasedKeys` store that depend on it) would never be recorded there.
+ * A mnemonic layout seeds nothing: `&CasedKeys` is not supported there, and
+ * no other mode may be decided silently in its place — the copy's caps
+ * handling stays exactly as authored until the author answers.
  */
 export function seedCapsHandlingDefault(deps: GalleryHostDeps): void {
   const decisions = deps.getDecisions();
   if (
     decisions["caps-handling"] === undefined &&
+    !isMnemonicLayout(deps.getWorkingIR()) &&
     isCasedAlphabet(alphabetOf(decisions["character-inventory"]?.value))
   ) {
     decideGalleryValue<CapsHandlingValue>(

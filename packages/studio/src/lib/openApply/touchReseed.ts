@@ -13,7 +13,7 @@
 // inserts (everything else in those files is untouched). Nothing here writes a
 // file or holds a timer; the seam is the only writer.
 
-import { ruleContextElements, type KeyboardIR, type TouchAssignment } from "@keyboard-studio/contracts";
+import { isMnemonicLayout, ruleContextElements, type KeyboardIR, type TouchAssignment } from "@keyboard-studio/contracts";
 import { devLog } from "@keyboard-studio/contracts/dev-log";
 import { type DesktopModifications } from "@keyboard-studio/engine";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
@@ -142,7 +142,11 @@ export function buildTouchReseedChange(
   const text = buildTouchLayoutText({
     json: tabulateTouchLayoutJson(built.json),
     ir: startIr,
-    casedKeysCaps: caps?.mode === "cased-keys",
+    // A standing cased-keys answer cannot apply on a mnemonic layout
+    // (&CasedKeys does not compile there, 5251179): no touch caps sync,
+    // matching projection step 2.8's whole-branch skip. The answer itself
+    // is retained as recorded; only its application is withheld.
+    casedKeysCaps: caps?.mode === "cased-keys" && !isMnemonicLayout(startIr),
     bcp47: identity?.bcp47 !== undefined && identity.bcp47 !== "" ? identity.bcp47 : undefined,
     onWarn: (message, err) => devLog.warn(`[touch-reseed] ${message}:`, err),
   });

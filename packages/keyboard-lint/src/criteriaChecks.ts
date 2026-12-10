@@ -33,6 +33,7 @@ import type {
   LintFinding,
   VirtualFS,
 } from "@keyboard-studio/contracts";
+import { isMnemonicLayout } from "@keyboard-studio/contracts";
 import {
   parseTouchLayout,
   touchLayoutPath,
@@ -73,7 +74,7 @@ import { checkStrayScratchFiles } from "./checks/criteria/check-scratch-files.js
 import { checkStoreSyntax } from "./checks/criteria/check-store-syntax.js";
 import { checkDeprecatedNumericFormats } from "./checks/criteria/check-numeric-formats.js";
 import { checkCapsNcapsConsistent } from "./checks/criteria/check-caps-ncaps.js";
-import { checkCasedKeysDeclared, isMnemonicLayout } from "./checks/criteria/check-cased-keys.js";
+import { checkCasedKeysDeclared } from "./checks/criteria/check-cased-keys.js";
 import { checkRawCtrl } from "./checks/criteria/check-raw-ctrl.js";
 import { checkSidedCtrlAdvisory } from "./checks/criteria/check-sided-ctrl-advisory.js";
 import { checkDeprecatedHeaders } from "./checks/criteria/check-deprecated-headers.js";

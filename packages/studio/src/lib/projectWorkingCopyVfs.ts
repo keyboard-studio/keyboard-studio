@@ -164,6 +164,7 @@ import { markAttachmentsFromWorklist } from "./markAttachments.ts";
 import { formViolations, outputFormWarning } from "./outputFormUniformity.ts";
 import { claimedInputRuleIds } from "./claimedInputs.ts";
 import { deriveCasedKeys } from "./casedKeysDerivation.ts";
+import { isMnemonicLayout } from "../survey/caps/capsLogic.ts";
 import type { CapsHandlingValue } from "../decisions/decisionTypes.ts";
 
 /** Violation scan that never throws: an unparseable .kmn is reported elsewhere. */
@@ -1422,41 +1423,54 @@ export function projectWorkingCopyVfs(
     if (kmnTextForCaps !== undefined) {
       try {
         const parsedForCaps = parseKmn(kmnTextForCaps, keyboardId).ir;
-        // Open (spec 111 FR-008): the result is a splice into the file's own
-        // text, never a whole re-emit; `currentIr` is a second parse of the
-        // text the splice starts from, the edits below mutate `parsedForCaps`.
-        const currentIrForCaps = openMode !== undefined ? parseKmn(kmnTextForCaps, keyboardId).ir : undefined;
-        const bcp47 = identity?.bcp47 !== undefined && identity.bcp47 !== "" ? identity.bcp47 : undefined;
-        if (capsHandling.mode === "cased-keys") {
-          const set = deriveCasedKeys(parsedForCaps, { ...(bcp47 !== undefined ? { bcp47 } : {}) });
-          writeCasedKeysStore(parsedForCaps, set.keys);
-          replaceCapsRules(parsedForCaps, new Set(set.keys));
-        } else if (capsHandling.mode === "none") {
-          removeCasedKeysStore(parsedForCaps);
-          replaceCapsRules(parsedForCaps, allCapsRuleKeys(parsedForCaps));
-        }
-        // explicit-rules leaves the copy exactly as it was: nothing to emit.
-        if (capsHandling.mode !== "explicit-rules") {
-          if (currentIrForCaps !== undefined) {
-            writeKmn(kmnPathForCaps, kmnTextForCaps, currentIrForCaps, parsedForCaps);
-          } else {
-            vfs.set(kmnPathForCaps, emitKmn(parsedForCaps), false);
+        // Compile safety: kmc rejects &CasedKeys with mnemonic layouts, so a
+        // cased-keys decision meeting one skips the whole branch — no store
+        // write, no CAPS-rule rewrite, no touch caps sync (the touch-caps
+        // check exempts mnemonic layouts). The warning fails an Open apply
+        // visibly instead of fake-succeeding. A pre-existing upstream
+        // &CasedKeys + mnemonic pair is left exactly as authored: the
+        // failure stays attributed upstream, never masked by stripping it.
+        if (capsHandling.mode === "cased-keys" && isMnemonicLayout(parsedForCaps)) {
+          warnings.push(
+            "[project-working-copy] caps handling projection skipped: &CasedKeys is not supported with mnemonic layouts",
+          );
+        } else {
+          // Open (spec 111 FR-008): the result is a splice into the file's own
+          // text, never a whole re-emit; `currentIr` is a second parse of the
+          // text the splice starts from, the edits below mutate `parsedForCaps`.
+          const currentIrForCaps = openMode !== undefined ? parseKmn(kmnTextForCaps, keyboardId).ir : undefined;
+          const bcp47 = identity?.bcp47 !== undefined && identity.bcp47 !== "" ? identity.bcp47 : undefined;
+          if (capsHandling.mode === "cased-keys") {
+            const set = deriveCasedKeys(parsedForCaps, { ...(bcp47 !== undefined ? { bcp47 } : {}) });
+            writeCasedKeysStore(parsedForCaps, set.keys);
+            replaceCapsRules(parsedForCaps, new Set(set.keys));
+          } else if (capsHandling.mode === "none") {
+            removeCasedKeysStore(parsedForCaps);
+            replaceCapsRules(parsedForCaps, allCapsRuleKeys(parsedForCaps));
           }
-        }
-        // Touch caps: the same decision gives the touch layout its caps layer
-        // (R8). Runs on the projected touch file, after the clean-touch clone
-        // and the assignment propagation, so a letter assigned after
-        // scaffolding is uppercase on caps too.
-        if (capsHandling.mode === "cased-keys") {
-          const touchPathForCaps = findTouchLayoutPath(vfs);
-          const touchEntryForCaps = touchPathForCaps !== undefined ? vfs.get(touchPathForCaps) : undefined;
-          if (
-            touchPathForCaps !== undefined &&
-            touchEntryForCaps !== undefined &&
-            typeof touchEntryForCaps.content === "string"
-          ) {
-            const synced = syncCapsLayer(touchEntryForCaps.content, bcp47);
-            if (synced !== touchEntryForCaps.content) vfs.set(touchPathForCaps, synced, false);
+          // explicit-rules leaves the copy exactly as it was: nothing to emit.
+          if (capsHandling.mode !== "explicit-rules") {
+            if (currentIrForCaps !== undefined) {
+              writeKmn(kmnPathForCaps, kmnTextForCaps, currentIrForCaps, parsedForCaps);
+            } else {
+              vfs.set(kmnPathForCaps, emitKmn(parsedForCaps), false);
+            }
+          }
+          // Touch caps: the same decision gives the touch layout its caps layer
+          // (R8). Runs on the projected touch file, after the clean-touch clone
+          // and the assignment propagation, so a letter assigned after
+          // scaffolding is uppercase on caps too.
+          if (capsHandling.mode === "cased-keys") {
+            const touchPathForCaps = findTouchLayoutPath(vfs);
+            const touchEntryForCaps = touchPathForCaps !== undefined ? vfs.get(touchPathForCaps) : undefined;
+            if (
+              touchPathForCaps !== undefined &&
+              touchEntryForCaps !== undefined &&
+              typeof touchEntryForCaps.content === "string"
+            ) {
+              const synced = syncCapsLayer(touchEntryForCaps.content, bcp47);
+              if (synced !== touchEntryForCaps.content) vfs.set(touchPathForCaps, synced, false);
+            }
           }
         }
       } catch (err: unknown) {

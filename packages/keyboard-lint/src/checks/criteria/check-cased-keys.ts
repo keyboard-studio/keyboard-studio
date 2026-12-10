@@ -16,6 +16,7 @@ import {
   buildProducedSet,
   casedKeySet,
   declaredCasedKeys,
+  isMnemonicLayout,
   keyPlaneOutputs,
 } from "@keyboard-studio/contracts";
 import {
@@ -35,11 +36,6 @@ function systemStoreValue(ir: KeyboardIR, name: string): string | undefined {
     .map((item) => storeItemText(item))
     .join("")
     .trim();
-}
-
-/** True when the keyboard declares &MNEMONICLAYOUT = 1. */
-export function isMnemonicLayout(ir: KeyboardIR): boolean {
-  return /^['"]?1['"]?$/.test(systemStoreValue(ir, "MNEMONICLAYOUT") ?? "");
 }
 
 /** 7.28 — a cased-script keyboard declares store(&CasedKeys). */

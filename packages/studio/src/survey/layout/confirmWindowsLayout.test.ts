@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { parseKmn } from "@keyboard-studio/engine";
 import { confirmWindowsLayout, seedCapsHandlingDefault } from "./confirmWindowsLayout.ts";
 import { buildGalleryHostDeps } from "../../lib/galleryHostDeps.ts";
 import { useDecisionStore } from "../../stores/decisionStore.ts";
@@ -44,6 +45,34 @@ describe("confirmWindowsLayout", () => {
       const record = useDecisionStore.getState().decisions["caps-handling"];
       expect(record?.value).toEqual({ mode: "cased-keys" });
       expect(record?.provenance).toBe("default");
+    });
+
+    it("records nothing on a mnemonic layout, and leaves an author answer untouched there", () => {
+      const mnemonicIr = parseKmn(
+        [
+          "store(&VERSION) '14.0'",
+          "store(&NAME) 'mnemonic_caps'",
+          "store(&TARGETS) 'any'",
+          "store(&MNEMONICLAYOUT) '1'",
+          "begin Unicode > use(main)",
+          "group(main) using keys",
+          "+ 'a' > 'a'",
+          "+ 'A' > 'A'",
+        ].join("\n"),
+        "mnemonic_caps",
+      ).ir;
+      const deps = { ...buildGalleryHostDeps(), getWorkingIR: () => mnemonicIr };
+
+      setInventory(["a", "A", "ŋ", "Ŋ"]);
+      seedCapsHandlingDefault(deps);
+      expect(useDecisionStore.getState().decisions["caps-handling"]).toBeUndefined();
+
+      // A standing author answer is retained exactly as recorded.
+      useDecisionStore.getState().record({ id: "caps-handling", value: { mode: "cased-keys" }, provenance: "asked" });
+      seedCapsHandlingDefault(deps);
+      const record = useDecisionStore.getState().decisions["caps-handling"];
+      expect(record?.value).toEqual({ mode: "cased-keys" });
+      expect(record?.provenance).toBe("asked");
     });
 
     it("records nothing for a caseless alphabet, and never overwrites an author answer", () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { caseCounterpart, casedKeySet, casedKeysStoreText, declaredCasedKeys, keyPlaneOutputs } from "./casedKeys.js";
+import { caseCounterpart, casedKeySet, casedKeysStoreText, declaredCasedKeys, isMnemonicLayout, keyPlaneOutputs } from "./casedKeys.js";
 import type { IRRule, IRStore, KeyboardIR } from "../keyboard-ir.js";
 
 describe("caseCounterpart", () => {
@@ -140,6 +140,28 @@ describe("declaredCasedKeys", () => {
   it("expands ranges", () => {
     const ir = irOf([], [store("&CasedKeys", [{ kind: "vkey", name: "K_A" }, { kind: "raw", text: ".." }, { kind: "vkey", name: "K_C" }, { kind: "vkey", name: "K_LBRKT" }], true)]);
     expect([...(declaredCasedKeys(ir) ?? [])].sort()).toEqual(["K_A", "K_B", "K_C", "K_LBRKT"]);
+  });
+});
+
+describe("isMnemonicLayout", () => {
+  const withStore = (name: string, text: string, isSystem = true) =>
+    irOf([], [store(name, [{ kind: "raw", text }], isSystem)]);
+
+  it("reads the system store quoted, bare, or off, name case-insensitive", () => {
+    expect(isMnemonicLayout(withStore("MNEMONICLAYOUT", "'1'"))).toBe(true);
+    expect(isMnemonicLayout(withStore("mnemoniclayout", '"1"'))).toBe(true);
+    expect(isMnemonicLayout(withStore("MNEMONICLAYOUT", "1"))).toBe(true);
+    // A parsed bare `store(&MNEMONICLAYOUT) 1` arrives as char U+0001, not
+    // the string "1" — not counted (the raw "1" above is hand-built IR).
+    expect(isMnemonicLayout(irOf([], [store("MNEMONICLAYOUT", [{ kind: "char", value: "\u0001" }], true)]))).toBe(false);
+    expect(isMnemonicLayout(withStore("MNEMONICLAYOUT", "'0'"))).toBe(false);
+    expect(isMnemonicLayout(withStore("MNEMONICLAYOUT", "'10'"))).toBe(false);
+  });
+
+  it("a non-system store of the same name does not count; absent and null are false", () => {
+    expect(isMnemonicLayout(withStore("MNEMONICLAYOUT", "'1'", false))).toBe(false);
+    expect(isMnemonicLayout(irOf([]))).toBe(false);
+    expect(isMnemonicLayout(null)).toBe(false);
   });
 });
 
