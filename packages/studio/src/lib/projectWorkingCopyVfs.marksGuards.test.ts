@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from "vitest";
 import { createVirtualFS } from "@keyboard-studio/contracts";
-import { MARKS_GUARD_GROUP, parseKmn } from "@keyboard-studio/engine";
+import { parseKmn } from "@keyboard-studio/engine";
+import { MARKS_GUARD_GROUP } from "../../../engine/src/pattern-apply/mark-guards.ts";
 
 import { projectWorkingCopyVfs, type MarksGuardsInput } from "./projectWorkingCopyVfs.ts";
 import { marksGuardsFromValue } from "./projectionInput.ts";

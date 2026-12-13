@@ -30,7 +30,8 @@
 // established home for registry-wide invariants (research D-07).
 
 import { describe, it, expect } from "vitest";
-import { DESCRIPTOR_CONSUMED_FIELDS } from "@keyboard-studio/engine";
+import { DESCRIPTOR_CONSUMED_FIELDS } from "../../../../engine/src/package-descriptor/index.ts";
+
 import { questionRegistry } from "./registry.ts";
 import { BCP47_SLOTS } from "../../decisions/impact.ts";
 import type { IdentityOverlayField, OutputTargetId } from "../types.ts";

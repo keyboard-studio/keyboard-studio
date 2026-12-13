@@ -1,5 +1,6 @@
 // marksTextSample — the lifted text-sample prompt rules (spec 107 FR-040).
 
+import { createCharacterDiscoveryService } from "../../../engine/src/character-discovery/CharacterDiscoveryServiceImpl.ts";
 import { describe, it, expect, vi } from "vitest";
 import { makeConfirmedAlphabet, confirmedAlphabetKey } from "@keyboard-studio/contracts";
 import type { SourcedInventory } from "@keyboard-studio/engine";
@@ -17,12 +18,11 @@ import {
 const { failing } = vi.hoisted(() => ({ failing: { value: false } }));
 
 vi.mock("../lib/services.ts", async () => {
-  const engine = await import("@keyboard-studio/engine");
   const nullLoader = async (): Promise<string | null> => null;
   const noopCompleter = async (): Promise<string> => {
     throw new Error("not called");
   };
-  const realService = engine.createCharacterDiscoveryService(nullLoader, noopCompleter);
+  const realService = createCharacterDiscoveryService(nullLoader, noopCompleter);
   return {
     getCharacterDiscoveryService: async () => {
       if (failing.value) throw new Error("chunk load failed");

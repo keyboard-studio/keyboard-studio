@@ -8,22 +8,14 @@ export type {
   CompatibilityItem,
   LdmlBaseLayout,
   LdmlBaseLayoutId,
-  LdmlBaseLayoutLayerName,
   LdmlBaseLayoutSource,
   LdmlClassification,
-  LdmlClassifyInput,
   LdmlCode,
   LdmlExportInput,
   LdmlExportMetadata,
-  LdmlExportResult,
   LdmlPackageBinaryFile,
   LdmlPackageFiles,
   LdmlProfileId,
-  LdmlSeverity,
-  LdmlSide,
-  LdmlStatus,
-  LdmlVKey,
-  RowId,
 } from "./index.js";
 export {
   buildLdmlExport,
@@ -32,19 +24,13 @@ export {
   classifyForLdml,
   compareToKeymanGaps,
   compileLdmlInBrowser,
-  initLdmlCompiler,
   listLdmlProfiles,
   renderCompileReport,
-  renderReport,
   resolveLdmlProfile,
 } from "./index.js";
 export type {
-  BuildLdmlKmpOptions,
-  BuildLdmlKmpResult,
-  ExpectedKeymanError,
-  KeymanBuildResult,
   KeymanCompileResult,
   KeymanGapComparison,
   KeymanMessage,
 } from "./index.js";
-export type { ClassifyOptions, ProfileRow, ProfileRowStatus, ReportContext, RowDelta, TargetProfile } from "./index.js";
+export type { ClassifyOptions, TargetProfile } from "./index.js";

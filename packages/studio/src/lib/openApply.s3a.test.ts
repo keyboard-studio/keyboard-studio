@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook } from "@testing-library/react";
 import { createVirtualFS, type StartKeyboard } from "@keyboard-studio/contracts";
-import { MARKS_GUARD_GROUP, parseKmn } from "@keyboard-studio/engine";
+import { parseKmn } from "@keyboard-studio/engine";
+import { MARKS_GUARD_GROUP } from "../../../engine/src/pattern-apply/mark-guards.ts";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { useOpenRemovalStore } from "../stores/openRemovalStore.ts";
 import { useOpenUndoStore } from "../stores/openUndoStore.ts";

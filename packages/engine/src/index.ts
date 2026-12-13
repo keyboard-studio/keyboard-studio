@@ -7,7 +7,9 @@
 export * from "./base-fallback/public.js";
 export * from "./caps/public.js";
 export * from "./character-discovery/public.js";
-export * from "./cldr-import/public.js";
+// cldr-import has no public surface: no production caller outside the
+// engine (public-surface-lint, issue #3063). Re-add its public.ts and this
+// line when a caller lands.
 export * from "./codec/public.js";
 export * from "./compiler/public.js";
 export * from "./deadkey-lifecycle/public.js";

@@ -19,7 +19,8 @@ import {
   type ConfirmedAlphabet,
   type PlacementWorklist,
 } from "@keyboard-studio/contracts";
-import { buildPlacementWorklist, makeMarkTreatmentAnswer } from "@keyboard-studio/engine";
+import { buildPlacementWorklist } from "@keyboard-studio/engine";
+import { makeMarkTreatmentAnswer } from "../../../engine/src/marks/treatment.ts";
 import type { MarkClass } from "@keyboard-studio/engine";
 import {
   derivePlacementInventory,

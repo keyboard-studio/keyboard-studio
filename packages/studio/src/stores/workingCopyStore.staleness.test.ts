@@ -6,7 +6,8 @@ import { useWorkingCopyStore, bindManifest } from "./workingCopyStore.ts";
 import { makeTestIR, makeCharStore } from "@keyboard-studio/contracts/fixtures";
 import { basicKbdus } from "@keyboard-studio/contracts/fixtures";
 import { createVirtualFS, irPath, ARRAY_INDEX } from "@keyboard-studio/contracts";
-import { defaultFillAxes, selectStrategy } from "@keyboard-studio/engine";
+import { defaultFillAxes } from "@keyboard-studio/engine";
+import { selectStrategy } from "../../../engine/src/strategy-selector/index.ts";
 import type { DiscoveryAxisVector, IRGroup, IRStore, KeyboardIR } from "@keyboard-studio/contracts";
 import type { Step, EditorStep } from "../steps/types.ts";
 

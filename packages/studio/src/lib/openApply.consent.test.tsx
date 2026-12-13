@@ -9,7 +9,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createVirtualFS, makePattern, type IRRule, type MechanismAssignment, type StartKeyboard } from "@keyboard-studio/contracts";
-import { MARKS_GUARD_GROUP, parseKmn } from "@keyboard-studio/engine";
+import { parseKmn } from "@keyboard-studio/engine";
+import { MARKS_GUARD_GROUP } from "../../../engine/src/pattern-apply/mark-guards.ts";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { clearOpenSession, useOpenUndoStore } from "../stores/openUndoStore.ts";
 import { useDecisionStore } from "../stores/decisionStore.ts";

@@ -7,51 +7,32 @@
 // that produces it lives behind the `./context-tolerance` subpath.
 export {
   applyContextToleranceOverlay,
-  buildContextToleranceOverlay,
-  buildNormalizationStepOverlay,
   isNormalizationStepBatch,
   NORMALIZATION_STEP_SITE_ID,
-  overlayHasNormalizationStep,
-  presentContextToleranceSites,
   removeContextToleranceOverlay,
 } from "./context-tolerance-overlay.js";
 export type {
   ContextToleranceOverlay,
-  ContextToleranceOverlayBatch,
-  ContextToleranceRulesBatch,
-  NormalizationStepBatch,
-  ContextToleranceOverlayResult,
 } from "./context-tolerance-overlay.js";
 
 // spec 035 — touch coverage guard (FR-008/SC-003).
 export { touchCoverage } from "./touchCoverage.js";
-export type { TouchCoverageResult } from "./touchCoverage.js";
 
 // spec 074 — shared "absent touch `layer` slot === default" rule, plus the
 // shared case->layer placement rule the studio's touch gallery consumes (it
 // used to keep a hand-synced copy — see touchLayer.ts).
 export {
-  DEFAULT_TOUCH_LAYER,
-  SHIFT_TOUCH_LAYER,
   resolveTouchLayerId,
   touchLayerForChar,
 } from "./touchLayer.js";
 export {
   applyMarkGuards,
-  MARKS_GUARD_GROUP,
-  MARKS_ALLOWED_STORE_PREFIX,
-  MARKS_UNWRAP_FROM_STORE,
-  MARKS_UNWRAP_TO_STORE,
-  MARKS_WHOLESTACK_RULE_PREFIX,
 } from "./mark-guards.js";
-export type { MarkGuardsResult } from "./mark-guards.js";
 
 // spec 065 US5 — id and keycap proposals (FR-029…FR-037). The studio's only
 // sanctioned door to the inherit-first proposer and the keycap judgement.
 export {
   proposeTouchKeyId,
-  proposeKeycap,
-  isKeycapRelated,
   isCombiningMark,
 } from "./index.js";
 
@@ -60,31 +41,15 @@ export {
 export {
   severTouchKey,
   relinkTouchKey,
-  applyKeyEditsWithSeverance,
   SEVERANCE_LINE_DESCRIPTOR_ID,
   SEVERANCE_LINE_NO_PHYSICAL_DESCRIPTOR_ID,
 } from "./index.js";
 export type {
-  SeverTouchKeyRequest,
   SeverTouchKeyResult,
-  RelinkTouchKeyMeta,
-  RelinkTouchKeyResult,
-  ApplyKeyEditsWithSeveranceOptions,
-  ApplyKeyEditsWithSeveranceResult,
-  SeveranceApplied,
-  SeveranceRefused,
-  RelinkApplied,
   SeveranceNotice,
 } from "./index.js";
 export type {
-  TouchKeyIdProposalRequest,
   TouchKeyIdProposal,
-  TouchKeyIdProposalReason,
-  NoProposalReason,
-  KeycapProposal,
-  KeycapForm,
-  KeycapConsequence,
-  KeycapRelatednessOptions,
 } from "./index.js";
 
 // spec 063 — key-level touch layout edit overlay: step 1.7 of
@@ -101,12 +66,8 @@ export {
   parseTouchKeyAddress,
 } from "./index.js";
 export type {
-  ApplyKeyEditsToVfsResult,
-  ApplyKeyEditsToRawJsonResult,
-  TouchKeyAddressParts,
   KeyEditOperation,
   RenameKeyOp,
-  RowMetricKey,
   RowMetrics,
 } from "./index.js";
 
@@ -116,7 +77,6 @@ export type {
 // (contracts/key-edit-overlay.md §5).
 export { resolveKeyAddress } from "./index.js";
 export type {
-  AddressableLayoutLike,
   ResolvedKeyLocation,
 } from "./index.js";
 
@@ -127,7 +87,6 @@ export type {
 // carry" for the three op kinds that author `output` directly.
 export {
   resolveSubKeyEntry,
-  declaredOperationOutput,
 } from "./index.js";
 
 // spec 063 T095/T097 — the `suppress` compound derivation (FR-029b). The
@@ -143,13 +102,9 @@ export {
 // id outside RESERVED_SENTINEL_KEY_IDS.
 export {
   proposeSuppressFields,
-  applySuppressSemantics,
 } from "./index.js";
 export type {
   SuppressShapeChoice,
-  SuppressKeyOp,
-  RemoveKeyOp,
-  SuppressSemanticsResult,
 } from "./index.js";
 
 // spec 063 T048/T063 — overlay replay is how a studio-side surface folds the
@@ -159,10 +114,6 @@ export type {
 export {
   applyKeyEditsToLayout,
   replayKeyEditOverlay,
-} from "./index.js";
-export type {
-  ApplyKeyEditsToLayoutResult,
-  ReplayKeyEditOverlayResult,
 } from "./index.js";
 
 // spec 063 T113/T114 — the edit-time touch-key diagnostics (FR-040…FR-045).
@@ -177,7 +128,6 @@ export type {
 export {
   computeAllTouchKeyDiagnostics,
   groupTouchKeyFindingsByAddress,
-  findMixedSuppressRemove,
 } from "./index.js";
 
 // spec 063 T118 — edit-time rejection (FR-045). Studio-facing because the guard
@@ -185,8 +135,6 @@ export {
 export { checkKeyEditRejections } from "./index.js";
 export type {
   KeyEditRejection,
-  KeyEditRejectionReason,
-  KeyEditRejectionVerdict,
 } from "./index.js";
 
 // spec 063 T061 — layer-family decomposition and grouping (FR-063/FR-067).
@@ -205,10 +153,6 @@ export {
 } from "./index.js";
 export type {
   ParsedLayerId,
-  FreeformLayerId,
-  LayerIdDecomposition,
-  LayerFamily,
-  LayerFamilyGrouping,
 } from "./index.js";
 
 // spec 063 T107-T110 — the family-parallelism check itself (FR-064/FR-066/
@@ -226,38 +170,8 @@ export type {
 // owns the dialog, but must not own a second opinion about which properties a
 // family may legitimately differ on (FR-068).
 export {
-  findFamilyParallelismBreaks,
   keyEditAffectsFamilyParallelism,
   classifyPlane,
-  severityForPlane,
-} from "./index.js";
-export type {
-  FamilyParallelismSeverity,
-  FamilyParallelismBreakKind,
-  FamilyParallelismFinding,
-  ReviewFamilyMemberFix,
-  PlaneClass,
-} from "./index.js";
-
-// spec 063 T104/T105 — the pre-commit collateral report (FR-060/FR-061). The
-// removal dialog must name every linked output a suppress/remove would
-// discard — the key's own plus every `sk`/flick/multitap sub-key it hosts —
-// and separate the genuinely unreachable from the still-available-elsewhere,
-// BEFORE the edit commits. `useKeyEditGuards.ts` documented the absence of
-// this export as the reason it reached for `touchCoverage` instead; that
-// choice stands on its own merits (it is the FR-036d shared truth), but
-// RemoveKeyDialog's own collateral section has no such alternative — the
-// per-mechanism enumeration exists nowhere else.
-export {
-  enumerateKeyLinkedOutputs,
-  analyzeKeyEditCollateral,
-} from "./index.js";
-export type {
-  LinkedOutputMechanismKind,
-  LinkedOutput,
-  LinkedOutputReachability,
-  ClassifiedLinkedOutput,
-  KeyEditCollateralReport,
 } from "./index.js";
 
 // spec 063 T079/T080/T081 — key id minting proposal (FR-024/FR-025) and touch
@@ -270,25 +184,12 @@ export type {
 export {
   proposeKeyId,
   validateCandidateKeyId,
-  checkKeyIdSyntax,
-  checkReservedKeyId,
-  RESERVED_KEY_ID_PREFIXES,
-  RESERVED_SENTINEL_KEY_IDS,
-  RESERVED_PRIVATE_USE_KEY_IDS,
 } from "./index.js";
 export type {
-  KeyIdMintingPath,
-  KeyIdMintingRequest,
   KeyIdMintingProposal,
-  KeyIdMintingAlternative,
   KeyIdMintingAlternativeReason,
-  CaseTripleRuleLines,
   NoCaseTripleReason,
-  KeyIdSyntaxRejectionReason,
-  KeyIdSyntaxCheckResult,
-  ReservedKeyIdRejectionReason,
   ExistingKeyIdInScope,
-  KeyIdCandidateContext,
   KeyIdRejectionReason,
   ValidateKeyIdResult,
 } from "./index.js";
@@ -298,58 +199,30 @@ export {
   planGuardSynthesis,
   applyGuardSynthesis,
   checkOpaqueGate,
-  isSingleCombiningMark,
-  isGuardShapedStore,
-  findReusableGuardStore,
-  removeTouchKeyRule,
   planKeyDeletionRuleRemoval,
   applyKeyDeletionRuleRemoval,
-  renameTouchKeyRule,
   renameTouchKey,
-  TOUCH_SYNTH_NODE_ID_PREFIX,
-  TOUCH_SYNTH_STORE_NAME_PREFIX,
-  TOUCH_SYNTH_GUARD_STORE_NAME,
   planCaseTripleSynthesis,
   applyCaseTripleSynthesis,
 } from "./index.js";
 export type {
-  OpaqueGateResult,
-  TouchRuleSynthesisBlocked,
-  EnsureTouchKeyRuleRequest,
-  EnsureTouchKeyRuleResult,
   EnsureTouchKeyRuleOutcome,
-  GuardRuleDescription,
-  GuardSynthesisPlan,
   GuardSynthesisPlanResult,
   ApplyGuardSynthesisResult,
-  RemoveTouchKeyRuleResult,
   KeyDeletionRuleRemovalPlan,
-  RenameTouchKeyRuleResult,
-  RenameTouchKeyResult,
-  CaseTripleRuleDescription,
-  CaseTriplePlan,
   CaseTriplePlanResult,
   ApplyCaseTripleSynthesisResult,
 } from "./index.js";
 
 // Pattern-apply: slot substitution + MechanismAssignment[] to .kmn injection.
 export {
-  substituteSlots,
-  applyAssignments,
   applyAssignmentsToVfs,
-  DEADKEY_PATTERNS,
   OUTPUT_FORM_SEAM_PATTERN_IDS,
-  applyOutputFormSeam,
   applyCarveToVfs,
-  carveFilterIr,
   deriveCarvedIr,
-  partitionCarveItemIds,
   applyKeycapLabelsToVfs,
   applyCarveKeycapRemovalsToVfs,
-  collectCarvedKeycapTexts,
-  scanRemovedTouchKeyIds,
   removedTouchKeyRuleIds,
-  resolveRenderableMechanisms,
   applyTouchAssignments,
   applyTouchAssignmentsToRawJson,
   applyDesktopModifications,
@@ -359,7 +232,6 @@ export {
   classifyStoreSlotEdit,
   describeStorePairing,
   analyzeStores,
-  storeRoleOf,
   parseSlotId,
   makeSlotId,
   collectCharContributors,
@@ -368,7 +240,6 @@ export {
   sliceContributorDescriptors,
   collectCompositionMethod,
   isMnemonicLayout,
-  keyHasCapsHandling,
   buildShiftRuleLines,
   buildStartRuleLines,
   buildCasePairRuleLines,
@@ -378,20 +249,14 @@ export {
   comboToKeySpec,
   parseKeySpec,
   comboToTouchLayerId,
-  comboToKvksShiftToken,
   kvksShiftTokenToLayerId,
-  kvksShiftTokenToHelpLayerId,
   collectModifierTokensInUse,
   collectLayerCombosInUse,
-  buildComboKeyMap,
   addableTouchLayerTokens,
   optionsForTouchLayerSlot,
   isPlusSeparator,
   touchKeyAddress,
-  touchSubKeyAddress,
-  touchFlickAddress,
   PLATFORM_MAX_KEYS_PER_ROW,
-  platformMaxKeysPerRow,
   countInteractiveRowKeys,
   computeRowMetrics,
   DEFAULT_KEY_WIDTH_PCT,
@@ -401,45 +266,21 @@ export {
   applyTouchKeycapRemovalsToRawJson,
   applyTouchKeycapRemovalsToVfs,
   buildSessionProducedSet,
-  findOe2SoleSourceGlyphs,
   findSessionOe2SoleSourceGlyphs,
-  isOe2VkeyName,
 } from "./index.js";
 export type {
-  SubstituteResult,
-  ApplyAssignmentsResult,
-  OutputFormOptions,
-  EmitUnit,
-  ApplyTouchAssignmentsResult,
-  ApplyTouchAssignmentsToRawJsonResult,
   DesktopModifications,
-  ApplyDesktopModificationsResult,
-  ApplyDesktopModificationsToRawJsonResult,
-  PropagateDesktopLayersToTouchResult,
-  ApplyCarveToVfsOpts,
   ApplyCarveToVfsResult,
-  CarvePipelineOpts,
-  CarvePipelineInput,
-  CarvePipelineResult,
-  CarveKeycapRemovalInput,
-  StoreSlotRemovalResult,
-  CascadedSlotRemoval,
   StoreSlotEditMode,
   StoreSlotBlockReason,
-  StorePairingDescription,
   StoreAnalysis,
-  StoreRole,
   CharContributors,
   ContributorDescriptor,
-  SlicedContributorDescriptors,
-  ShiftAssignmentPlan,
   ModifierToken,
   TouchMethodDescriptor,
-  ApplyTouchKeycapRemovalsResult,
-  ApplyTouchKeycapRemovalsToRawJsonResult,
   KeyEditOverlay,
 } from "./index.js";
 
 // Spec 111 - position-faithful .kmn text projection.
-export { diffIrToKmnEdits, spliceKmn, projectKmnText } from "./spliceKmn.js";
-export type { KmnEdit, InsertAnchor, SpliceKmnResult } from "./spliceKmn.js";
+export { spliceKmn, projectKmnText } from "./spliceKmn.js";
+export type { KmnEdit } from "./spliceKmn.js";

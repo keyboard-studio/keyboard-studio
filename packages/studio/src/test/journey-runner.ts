@@ -75,7 +75,8 @@ import {
   nonAlphabetConfirmedInventory,
 } from "@keyboard-studio/contracts";
 import { makeTestIR, basicKbdus, makeStartKeyboard, irGroup, charRule } from "@keyboard-studio/contracts/fixtures";
-import { selectStrategy, deriveCarveNeededSet, generateKvksFromIR, oskContinueResult } from "@keyboard-studio/engine";
+import { deriveCarveNeededSet, generateKvksFromIR, oskContinueResult } from "@keyboard-studio/engine";
+import { selectStrategy } from "../../../engine/src/strategy-selector/index.ts";
 import { completeOskStep } from "../lib/oskStepCompletion.ts";
 import { completeHtmlStep } from "../lib/htmlStepCompletion.ts";
 import { completeFallbackPolicyStep } from "../lib/fallbackPolicyStepCompletion.ts";

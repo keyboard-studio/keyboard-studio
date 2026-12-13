@@ -44,10 +44,10 @@
 // pins the divergence to this single row rather than forbidding it.
 
 import { describe, expect, it } from "vitest";
+import { stripDanglingAssetStores } from "../../../engine/src/compiler/index.ts";
 
 import { createVirtualFS } from "@keyboard-studio/contracts";
 import type { VirtualFS } from "@keyboard-studio/contracts";
-import { stripDanglingAssetStores } from "@keyboard-studio/engine";
 
 import { findKmnPath } from "../lib/findKmnPath.ts";
 import { readVfsText } from "../lib/vfsText.ts";

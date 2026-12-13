@@ -9,12 +9,7 @@ export {
   normaliseKmnEdits,
   replayKmnEdits,
   sameRuleIdentity,
-  supersededChangeIndexes,
 } from "./index.js";
 export type {
-  ApplyLayoutOpResult,
   KmnEditEffect,
-  ReplayMiss,
-  ReplayResult,
-  ReplayScope,
 } from "./index.js";

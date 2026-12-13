@@ -9,11 +9,12 @@
 // combination pre-ticked.
 
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { createCharacterDiscoveryService } from "../../../../engine/src/character-discovery/CharacterDiscoveryServiceImpl.ts";
+import { type CldrLoader } from "../../../../engine/src/character-discovery/cldr.ts";
 import { screen, cleanup, act, fireEvent } from "@testing-library/react";
 import { render } from "../../test/renderWithI18n.tsx";
 import type { StartKeyboard, ConfirmedAlphabet } from "@keyboard-studio/contracts";
-import { createCharacterDiscoveryService } from "@keyboard-studio/engine";
-import type { CldrLoader } from "@keyboard-studio/engine";
+
 import { MarksStepHost } from "./MarksStepHost.tsx";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import { useSurveySessionStore } from "../../stores/surveySessionStore.ts";

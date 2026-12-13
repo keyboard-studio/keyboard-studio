@@ -8,6 +8,7 @@
 // exemplar-lookup half of "../lib/services.ts" is faked, mirroring
 // PhaseBExemplarPrefill.test.tsx.
 
+import { createCharacterDiscoveryService } from "../../../engine/src/character-discovery/CharacterDiscoveryServiceImpl.ts";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -44,7 +45,7 @@ vi.mock("../lib/services.ts", async () => {
   const noopCompleter = async (): Promise<string> => {
     throw new Error("not called");
   };
-  const realService = engine.createCharacterDiscoveryService(nullLoader, noopCompleter);
+  const realService = createCharacterDiscoveryService(nullLoader, noopCompleter);
   return {
     USE_REAL: false,
     suggestMissingChars: async () => null,

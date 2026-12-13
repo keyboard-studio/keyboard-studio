@@ -15,7 +15,8 @@ import {
   makeConfirmedAlphabet,
   type MechanismAssignment,
 } from "@keyboard-studio/contracts";
-import { buildPlacementWorklist, makeMarkTreatmentAnswer } from "@keyboard-studio/engine";
+import { buildPlacementWorklist } from "@keyboard-studio/engine";
+import { makeMarkTreatmentAnswer } from "../../../engine/src/marks/treatment.ts";
 
 // ---------------------------------------------------------------------------
 // Fixtures

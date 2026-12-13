@@ -12,11 +12,12 @@
 // the author removed.
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { ASCII_PUNCTUATION_FLOOR } from "../../../../engine/src/character-discovery/punctuationProposal.ts";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { render, i18n } from "../../test/renderWithI18n.tsx";
 import type { IRGroup, IRRule, RawKmnFragment, SurveyPhaseResult } from "@keyboard-studio/contracts";
 import { makeTestIR } from "@keyboard-studio/contracts/fixtures";
-import { ASCII_PUNCTUATION_FLOOR } from "@keyboard-studio/engine";
+
 import { PunctuationStepHost } from "./PunctuationStepHost.tsx";
 import { getCharacterInventoryValue, getInvisiblesInventoryValue, inventoryOps, resetInventoryDecisions } from "../../survey/useInventoryDraft.ts";
 import { invisibleDecisionsOf } from "../../survey/phaseBDraftOps.ts";

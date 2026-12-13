@@ -22,7 +22,8 @@
 // Test-only: no contracts bump, no write routing, no flag flip (FR-010/FR-011).
 
 import { describe, it, expect } from "vitest";
-import { selectStrategy } from "@keyboard-studio/engine";
+import { selectStrategy } from "../../../engine/src/strategy-selector/index.ts";
+
 import { mergePhaseResults } from "@keyboard-studio/contracts";
 import type { DiscoveryAxisVector, SurveyPhaseResult, StartKeyboard } from "@keyboard-studio/contracts";
 import { getPatternLibraryService } from "./browserPatternLibrary.ts";

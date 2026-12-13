@@ -26,10 +26,10 @@ import {
   parseKmn,
   parseKvks,
   parseTouchLayout,
-  renderReport,
   resolveLdmlProfile,
 } from "@keyboard-studio/engine";
-import type { LdmlBaseLayout, LdmlClassification, LdmlClassifyInput } from "@keyboard-studio/engine";
+import { renderReport, type LdmlClassifyInput } from "../../../../engine/src/ldml-export/index.ts";
+import type { LdmlBaseLayout, LdmlClassification } from "@keyboard-studio/engine";
 import type { DecisionSet } from "../../decisions/decisionTypes.ts";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import { projectWorkingCopyVfs } from "../../lib/projectWorkingCopyVfs.ts";

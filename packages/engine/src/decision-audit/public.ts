@@ -8,24 +8,12 @@
 // `.studio/` sidecar). The recording seam itself is a studio concern
 // (packages/studio/src/decisions/).
 export {
-  addDecisionRecordSidecar,
   buildDecisionSummaryBlock,
-  DECISION_RECORD_VFS_PATH,
   diffLines,
   diffMagnitude,
   normalizeDecisionRecord,
   parseDecisionRecord,
-  PR_SUMMARY_MAX_ENTRIES,
-  serializeDecisionRecord,
-  serializedRecordBytes,
   shedDecisionDetail,
-  STUDIO_METADATA_PREFIX,
-} from "./index.js";
-export type {
-  DecisionSummaryOptions,
-  ParseDecisionRecordResult,
-  PreMigrationDecisionRecord,
-  PreMigrationEntry,
 } from "./index.js";
 
 // spec 080 FR-010..012 — the HISTORY proposal built from the decision record

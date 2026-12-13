@@ -11,15 +11,9 @@ export {
   resolveInheritedHolders,
   packageAttributionFields,
 } from "./index.js";
-export { scaffoldIR, resetIdentity, casedKeysFloor } from "./scaffold-ir.js";
+export { resetIdentity, casedKeysFloor } from "./scaffold-ir.js";
 export {
   scaffoldTouchLayout,
   scaffoldTouchLayoutWithDiagnostics,
-  buildMinimalPhoneTouchLayout,
 } from "./index.js";
-export type { ScaffoldTouchLayoutResult } from "./index.js";
-export type { ScaffolderServiceOptions } from "./index.js";
-export type {
-  ScaffoldIROptions,
-  ScaffoldIRIdentity,
-} from "./scaffold-ir.js";
+

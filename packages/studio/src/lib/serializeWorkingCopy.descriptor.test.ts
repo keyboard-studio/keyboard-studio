@@ -18,13 +18,13 @@
 // Both tracks are covered, which FR-017 also requires.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { buildKpsContent } from "../../../engine/src/package-descriptor/index.ts";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { useDecisionStore } from "../stores/decisionStore.ts";
 import { instantiateFromExistingWithIdentitySeed } from "./confirmRebase.ts";
 import { createVirtualFS } from "@keyboard-studio/contracts";
 import type { Pattern, VirtualFS } from "@keyboard-studio/contracts";
 import { makeTestIR, basicKbdus } from "@keyboard-studio/contracts/fixtures";
-import { buildKpsContent } from "@keyboard-studio/engine";
 
 // ---------------------------------------------------------------------------
 // Only the services boundary is stubbed. The projection is REAL.

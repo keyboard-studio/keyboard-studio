@@ -16,7 +16,8 @@
 // checkout and is out of reach for a unit test.
 
 import { describe, expect, it, beforeEach } from "vitest";
-import { startPunctuationCoverage, glyphCategory, parseKmn, producedGlyphs } from "@keyboard-studio/engine";
+import { startPunctuationCoverage, glyphCategory, parseKmn } from "@keyboard-studio/engine";
+import { producedGlyphs } from "../../../../engine/src/inventory/producedGlyphs.ts";
 import { getCharacterInventoryValue, inventoryOps, resetInventoryDecisions } from "../../survey/useInventoryDraft.ts";
 import { phaseCConfirmedInventory } from "../phaseCInventory.ts";
 

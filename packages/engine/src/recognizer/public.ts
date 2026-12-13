@@ -7,9 +7,5 @@ export {
   recognizePatterns,
   classifyRemovalCapabilities,
 } from "./index.js";
-export type {
-  RecognizerRule,
-  MatchResult,
-  RecognizeResult,
-} from "./index.js";
+
 export { isParallelIndexFanOut } from "./rules/parallel-index-fanout.js";

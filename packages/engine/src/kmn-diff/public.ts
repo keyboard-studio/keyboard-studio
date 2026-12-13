@@ -4,4 +4,4 @@
 
 // Spec 117 US8: the Code tab's structural IR diff (contracts/code-edits.md).
 export { applyIRChanges, diffIR, findOwners, invertChanges } from "./index.js";
-export type { ApplyIRChangesResult } from "./index.js";
+

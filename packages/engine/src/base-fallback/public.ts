@@ -4,4 +4,4 @@
 
 // Spec 109 FR-040: the shared enumerator of unhandled key positions (also used by spec 108's fill).
 export { enumerateUnhandledPositions } from "./unhandledPositions.js";
-export type { PositionState, UnhandledPosition } from "./unhandledPositions.js";
+export type { PositionState } from "./unhandledPositions.js";
