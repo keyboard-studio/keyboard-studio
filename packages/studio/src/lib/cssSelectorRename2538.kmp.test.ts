@@ -176,4 +176,33 @@ describe("issue #2538: .kmw-keyboard-<id> selectors survive the download path", 
     expect(Object.keys(kmpMembers)).toContain(`${NEW_ID}.kvk`);
     expectRenamedCss(strFromU8(kmpMembers[`${NEW_ID}.css`]!));
   });
+
+  it("adapt with a double-quoted &KMW_EMBEDCSS naming a non-id stylesheet: generated descriptor still lists it", async () => {
+    // The stylesheet ref must come from the canonical header-store parser,
+    // not a single-quote regex: a double-quoted store naming a stylesheet
+    // that is NOT the id-named sibling has no fallback to catch a miss.
+    const kmn = kmnFor(OLD_ID).replace(
+      `store(&KMW_EMBEDCSS) '${OLD_ID}.css'`,
+      'store(&KMW_EMBEDCSS) "custom.css"',
+    );
+    const vfs = createVirtualFS([
+      { path: `source/${OLD_ID}.kmn`, content: kmn, isBinary: false },
+      { path: "source/custom.css", content: cssFor(OLD_ID), isBinary: false },
+      { path: `source/${OLD_ID}.kvks`, content: kvksFor(OLD_ID), isBinary: false },
+      { path: "source/welcome/welcome.htm", content: "<html><body>welcome</body></html>", isBinary: false },
+      { path: "source/readme.htm", content: "<html><body>readme</body></html>", isBinary: false },
+      { path: "LICENSE.md", content: "MIT\n", isBinary: false },
+    ]);
+    useWorkingCopyStore.getState().instantiateFromExisting(BASE, {
+      vfs,
+      ir: parseKmn(kmn, OLD_ID).ir,
+    });
+    useWorkingCopyStore.getState().setIdentity({ keyboardId: NEW_ID, displayName: "My Cameroon QWERTY" });
+
+    const kmp = await buildKmpForDownload();
+    expect(kmp).not.toBeNull();
+    const kmpMembers = unzipSync(kmp!.bytes);
+    expect(Object.keys(kmpMembers)).toContain("custom.css");
+    expectRenamedCss(strFromU8(kmpMembers["custom.css"]!));
+  });
 });

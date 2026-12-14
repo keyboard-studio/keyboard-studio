@@ -131,6 +131,7 @@ import {
   applyKeyEditsToVfs,
   parseTouchKeyAddress,
   parseKmn,
+  parseKmnHeaderStores,
   emitKmn,
   projectKmnText,
   resetIdentity,
@@ -1642,9 +1643,9 @@ export function projectWorkingCopyVfs(
     // from the VFS the same way the scaffolder derives it from the loader:
     // the file `&KMW_EMBEDCSS` names, else the id-named sibling. A ref under
     // the pre-rename id is rewritten by step 4 with the other file paths.
-    const embedCssRef = /store\s*\(\s*&KMW_EMBEDCSS\s*\)\s*'([^']+)'/i
-      .exec(kmnTextForKps)?.[1]
-      ?.replace(/\\/g, "/");
+    const embedCssRef = parseKmnHeaderStores(kmnTextForKps)
+      .find((s) => s.storeName === "KMW_EMBEDCSS")
+      ?.path.replace(/\\/g, "/");
     const stylesheetRef =
       embedCssRef !== undefined && vfs.get(`source/${embedCssRef}`) !== undefined
         ? embedCssRef
