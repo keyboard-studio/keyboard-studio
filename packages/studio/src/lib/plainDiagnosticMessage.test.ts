@@ -82,6 +82,32 @@ describe("plainDiagnosticMessage — mapped codes", () => {
     expect(plain.mapped).toBe(true);
     expect(plain.whatHappened).toMatch(/file your keyboard needs is missing/i);
   });
+
+  it("maps a binary member stored as text to damaged-file copy", () => {
+    const plain = plainDiagnosticMessage(
+      diagnostic({
+        code: "KM_ERROR_KMP_MEMBER_NOT_BINARY",
+        message: 'Package descriptor lists 1 binary file(s) stored as text: "x.ico".',
+        hint: "The loader must read them as binary. Report this.",
+      }),
+    );
+    expect(plain.mapped).toBe(true);
+    expect(plain.whatHappened).toMatch(/damaged while it was being loaded/i);
+    expect(plain.whatToTry).toMatch(/load the keyboard again/i);
+    expect(plain.whatToTry).toMatch(/report it/i);
+  });
+
+  it("maps missing package members to missing-files copy", () => {
+    const plain = plainDiagnosticMessage(
+      diagnostic({
+        code: "KM_ERROR_KMP_MISSING_MEMBERS",
+        message: 'Package descriptor lists 2 file(s) that are not present: "a.htm", "b.png".',
+      }),
+    );
+    expect(plain.mapped).toBe(true);
+    expect(plain.whatHappened).toMatch(/files your keyboard's package needs are missing/i);
+    expect(plain.whatToTry).toMatch(/undo the change that removed them/i);
+  });
 });
 
 describe("plainDiagnosticMessage — unmapped fallback", () => {

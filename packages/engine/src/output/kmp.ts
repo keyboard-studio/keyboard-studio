@@ -27,7 +27,7 @@ import {
   type LintSeverity,
   type VirtualFS,
 } from "@keyboard-studio/contracts";
-import { findMissingKpsMembers, kmpPathCallbacks, resolveFilename } from "./kmpPaths.js";
+import { kmpPathCallbacks, listKpsMembers, resolveFilename } from "./kmpPaths.js";
 import { pathUtils } from "../compiler/pathUtils.js";
 
 // ---------------------------------------------------------------------------
@@ -530,6 +530,29 @@ function failureResult(
 }
 
 /**
+ * Binary extensions for the member-content preflight in {@link buildKmp}.
+ * DRIFT PAIR with `isBinaryPath` in packages/studio/src/lib/binaryPath.ts
+ * (the engine cannot import studio): change one list, change the other.
+ * .js is deliberately absent — the product loader treats it as text.
+ */
+const BINARY_MEMBER_EXTENSIONS: ReadonlySet<string> = new Set([
+  "ttf", "otf", "woff", "woff2", "eot", "ttc", // fonts
+  "ico", "png", "jpg", "jpeg", "gif", "bmp", "webp", // images / icons
+  "kmx", "kvk", "kmp", // compiled Keyman artifacts
+  "pdf", "docx", "odt", "doc", "xlsx", "pptx", "ods", "xlsm", "vfc",
+  "thmx", "mso", // documents
+  "psd", "psp", "xcf", // artwork
+  "zip", "dll", "exe", // archives / executables
+]);
+
+function isBinaryMemberPath(path: string): boolean {
+  const basename = path.split(/[\\/]/).pop() ?? "";
+  const dot = basename.lastIndexOf(".");
+  if (dot <= 0 || dot === basename.length - 1) return false;
+  return BINARY_MEMBER_EXTENSIONS.has(basename.slice(dot + 1).toLowerCase());
+}
+
+/**
  * Build `<keyboardId>.kmp` from the descriptor at `source/<keyboardId>.kps`,
  * staging `artifacts` into `build/` first.
  *
@@ -583,11 +606,8 @@ export async function buildKmp(
     typeof descriptorEntry.content === "string"
       ? descriptorEntry.content
       : new TextDecoder().decode(descriptorEntry.content);
-  const missingMembers = findMissingKpsMembers(
-    descriptorText,
-    kpsPath,
-    (key) => staged.get(key) !== undefined,
-  );
+  const members = listKpsMembers(descriptorText, kpsPath);
+  const missingMembers = members.filter((m) => staged.get(m.resolved) === undefined);
   if (missingMembers.length > 0) {
     diagnostics.push({
       code: "KM_ERROR_KMP_MISSING_MEMBERS",
@@ -599,6 +619,36 @@ export async function buildKmp(
         missingMembers.map((m) => `"${m.ref}" (resolves to "${m.resolved}")`).join(", ") +
         `.`,
       hint: "Each listed member must exist under the name the descriptor uses; check for a rename or loader step that left the reference pointing at a file nobody staged.",
+      location: { file: kpsPath, line: 1 },
+    } as CompilerDiagnostic);
+    return failureResult(keyboardId, diagnostics, t0);
+  }
+
+  // Binary-content preflight (defense in depth): a <Files> member with a
+  // binary extension whose VFS content is a string was text-decoded
+  // upstream and its bytes are already corrupted — re-encoding the string
+  // cannot recover them, whatever the isBinary flag claims. Handing it to
+  // kmc-package surfaces only as an opaque throw (getFontFamilySync's
+  // "Unspecified platform … and encoding … for font", fv_hailzaqvla's
+  // .otf, #2974/#2975) or silently ships mangled bytes (.ico/.png/.pdf).
+  // Name every such member instead; none is dropped or substituted to
+  // make the package build.
+  const textMembers = members.filter(
+    (m) =>
+      isBinaryMemberPath(m.resolved) &&
+      typeof staged.get(m.resolved)?.content === "string",
+  );
+  if (textMembers.length > 0) {
+    diagnostics.push({
+      code: "KM_ERROR_KMP_MEMBER_NOT_BINARY",
+      severity: "error",
+      layer: "A",
+      message:
+        `Package descriptor lists ${textMembers.length} binary file(s) stored as text ` +
+        `instead of binary: ` +
+        textMembers.map((m) => `"${m.ref}" (resolves to "${m.resolved}")`).join(", ") +
+        `.`,
+      hint: "The file bytes were text-decoded upstream, which corrupts them; the loader or harness that staged these files must read them as binary. Report this — packaging cannot recover the original bytes.",
       location: { file: kpsPath, line: 1 },
     } as CompilerDiagnostic);
     return failureResult(keyboardId, diagnostics, t0);
@@ -626,12 +676,26 @@ export async function buildKmp(
     return failureResult(keyboardId, diagnostics, t0);
   }
 
-  const callbacks = createKmpCallbacks(staged, kpsPath, diagnostics, misses);
-
-  // Construct into a LOCAL, never a module-scoped instance read back across an
-  // await — the clobbering bug documented in compiler/index.ts. Only the ctor
-  // is cached, so concurrent builds against different VFSes stay independent.
-  const compiler = new _ctor();
+  // Callback construction and the ctor sit under the same never-throws
+  // contract as init/run: a throw here is a named fatal, not an exception
+  // escaping buildKmp.
+  let callbacks: Record<string, unknown>;
+  let compiler: KmpCompilerLike;
+  try {
+    callbacks = createKmpCallbacks(staged, kpsPath, diagnostics, misses);
+    // Construct into a LOCAL, never a module-scoped instance read back across an
+    // await — the clobbering bug documented in compiler/index.ts. Only the ctor
+    // is cached, so concurrent builds against different VFSes stay independent.
+    compiler = new _ctor();
+  } catch (err: unknown) {
+    diagnostics.push({
+      code: "KM_FATAL_KMP_INIT_THREW",
+      severity: "fatal",
+      layer: "A",
+      message: `KmpCompiler setup threw: ${err instanceof Error ? err.message : String(err)}`,
+    } as CompilerDiagnostic);
+    return failureResult(keyboardId, diagnostics, t0);
+  }
 
   let ok: boolean;
   try {

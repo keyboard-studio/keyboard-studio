@@ -206,6 +206,26 @@ const COPY = {
       message: "Build the keyboard again. If it keeps happening, reload the page.",
     }),
   },
+  memberNotBinary: {
+    what: msg({
+      id: "diagnostics.plain.memberNotBinary.what",
+      message: "A file in your keyboard's package was damaged while it was being loaded.",
+    }),
+    try: msg({
+      id: "diagnostics.plain.memberNotBinary.try",
+      message: "Reload the page and load the keyboard again. If it keeps happening, report it — the file can't be repaired from here.",
+    }),
+  },
+  missingMembers: {
+    what: msg({
+      id: "diagnostics.plain.missingMembers.what",
+      message: "Some files your keyboard's package needs are missing.",
+    }),
+    try: msg({
+      id: "diagnostics.plain.missingMembers.try",
+      message: "Undo the change that removed them, or remove the references to them.",
+    }),
+  },
   networkBlocked: {
     what: msg({
       id: "diagnostics.plain.networkBlocked.what",
@@ -254,6 +274,8 @@ const EXACT_COPY: ReadonlyMap<string, PlainCopy> = new Map<string, PlainCopy>([
   ["KM_ERROR_KMP_NO_ARTIFACT", COPY.packageIncomplete],
   ["KM_ERROR_KMP_FILE_MISSING", COPY.missingFile],
   ["KM_ERROR_KMP_NETWORK_BLOCKED", COPY.networkBlocked],
+  ["KM_ERROR_KMP_MEMBER_NOT_BINARY", COPY.memberNotBinary],
+  ["KM_ERROR_KMP_MISSING_MEMBERS", COPY.missingMembers],
   ["KM_ERROR_DUPLICATE_STORE", COPY.duplicateName],
   ["KM_WARN_NCAPS_CONSISTENCY", COPY.capsConsistency],
   ["KM_HINT_UNREACHABLE_RULE", COPY.unreachable],
