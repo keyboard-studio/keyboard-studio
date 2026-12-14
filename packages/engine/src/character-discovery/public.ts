@@ -11,12 +11,6 @@ export {
   createCharacterDiscoveryService,
   isBidiControlCodePoint,
 } from "./CharacterDiscoveryServiceImpl.js";
-export type { LLMCompleter } from "./CharacterDiscoveryServiceImpl.js";
-export type {
-  CldrLoader,
-  CldrFullLoader,
-  ExemplarResult,
-} from "./cldr.js";
 
 // The live-CLDR fetch path. NOT the authoring path since spec 044 — authoring
 // reads the committed offline CLDR+SLDR index via sourceExemplars below. These
@@ -24,17 +18,12 @@ export type {
 // seam every existing test uses.
 export {
   createFetchCldrLoader,
-  createFetchCldrFullLoader,
-  compareCldrVersions,
-  latestStableCldrVersion,
-  LEGACY_FETCH_CLDR_VERSION,
 } from "./cldr.js";
 
 // Opt-in live refresh of exemplar data: author-initiated only,
 // version-guarded, installed inside the single sourcing path above.
 export {
   refreshExemplars,
-  pinnedCldrRelease,
 } from "./exemplarRefresh.js";
 export type { ExemplarRefreshResult } from "./exemplarRefresh.js";
 
@@ -44,15 +33,12 @@ export {
   loadExemplarSource,
   sourceExemplars,
   sourceExemplarsBoth,
-  exemplarLocaleCandidates,
-  isGatedTag,
   charactersInTier,
 } from "./exemplarSource.js";
 export type {
   ExemplarTier,
   ExemplarSource,
   TextSampleSource,
-  ExemplarConfidence,
   SourcedCharacter,
   SourcedInventory,
   ExemplarInventory,
@@ -71,32 +57,23 @@ export type {
 
 // Case-pair proposal helper for the shift-layer studio feature (bidirectional;
 // distinct from suggestMissing's isCovered coverage check — see casePair.ts docstring).
-export { caseCounterpart, confirmedCaseCounterpart } from "./casePair.js";
+export { caseCounterpart } from "./casePair.js";
 
 // Pre-carve "keep these for convenience?" candidates: basic-Latin letters the
 // base produces that the orthography does not use (loanwords / email / URLs).
 export {
   surplusBasicLatinCandidates,
-  candidateChars,
 } from "./convenienceChars.js";
 export type {
   ConvenienceCandidate,
-  SurplusBasicLatinArgs,
 } from "./convenienceChars.js";
 
 // Punctuation defaults (spec 075): the CLDR-tier + base-produced proposal the
 // punctuation step seeds on arrival, and the fixed basic-ASCII floor that
 // stands in for base output when opaque fragments make it unknowable.
 export {
-  ASCII_PUNCTUATION_FLOOR,
   startPunctuationCoverage,
   buildPunctuationProposal,
-} from "./punctuationProposal.js";
-export type {
-  StartPunctuationCoverage,
-  CldrAbsentReason,
-  PunctuationProposalInput,
-  PunctuationProposal,
 } from "./punctuationProposal.js";
 
 // Phase B tiered/browsable character-map candidate builder (right pane).
@@ -109,19 +86,15 @@ export {
   isPrivateUseCodePoint,
 } from "./characterMap.js";
 export type {
-  CharacterMapTier,
-  CharacterMapCell,
   CharacterMapGroup,
 } from "./characterMap.js";
 
 // Whole-grapheme decomposition for the three-store confirmed alphabet (spec 071):
 // one base + ordered combining marks; null for PUA / plain letters / digraphs.
 export { decomposeGrapheme } from "./decompose.js";
-export type { GraphemeDecomposition } from "./decompose.js";
 
 // spec 047 — pure Unicode General-Category classifier for the inventory breakdown.
 export { glyphCategory } from "./glyphCategory.js";
-export type { GlyphCategory } from "./glyphCategory.js";
 
 // Per-character Unicode facts for the character map's
 // hover/focus info popover. Pure + dependency-free: the pinned table is
@@ -130,6 +103,5 @@ export type { GlyphCategory } from "./glyphCategory.js";
 export { describeCharacter } from "./describeCharacter.js";
 export type {
   CharacterDescription,
-  DescribedCodePoint,
   UnicodeCharacterLookups,
 } from "./describeCharacter.js";

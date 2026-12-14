@@ -2,5 +2,9 @@
 // (../index.ts) re-exports from it. Add a new public name here, not in
 // ../index.ts. This area's index.ts stays its internal barrel.
 
-// Spec 112 - shared cased-key derivation and key-scoped caps rewrite.
-export * from "./index.js";
+export {
+  replaceCapsRules,
+  writeCasedKeysStore,
+  removeCasedKeysStore,
+  syncTouchCapsLayerRaw,
+} from "./index.js";

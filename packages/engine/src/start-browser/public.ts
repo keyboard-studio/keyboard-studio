@@ -4,11 +4,9 @@
 
 // base-browser GitHub API client.
 export { createStartBrowser } from "./index.js";
-export type { StartBrowserConfig } from "./index.js";
 
 // spec 080 FR-008/FR-009 — base documentation classification (research R4).
 export {
-  classifyStartDocumentation,
   extractUsableBaseDescription,
 } from "./index.js";
 
@@ -23,11 +21,4 @@ export {
   parseKpsFontRefs,
   parseKpsPackageDetails,
 } from "./kps-parser.js";
-export type {
-  KpsMetadata,
-  KpsLanguage,
-  KpsFileEntry,
-  KpsFontRefs,
-  KpsPackageDetails,
-} from "./kps-parser.js";
-export type { StartBrowserServiceWithDocProfile } from "./index.js";
+

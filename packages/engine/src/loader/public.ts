@@ -6,9 +6,5 @@
 export { fetchKeyboardSourceToVfs, rewriteKpsBuildEntries } from "./fetchKeyboardSourceToVfs.js";
 export type {
   FetchFn,
-  FetchKeyboardSourceOptions,
-  FetchKeyboardSourceResult,
-  KpsFontEntry,
-  KpsStylesheetEntry,
   StartDocCssText,
 } from "./fetchKeyboardSourceToVfs.js";

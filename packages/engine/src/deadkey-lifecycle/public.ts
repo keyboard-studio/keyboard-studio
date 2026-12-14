@@ -13,11 +13,5 @@ export {
 } from "./index.js";
 export type {
   DeadkeyConflict,
-  DeadkeyConflictKind,
   DeadkeyMutationResult,
-  DefineDeadkeyOptions,
-  DeleteDeadkeyOptions,
-  RenameDeadkeyOptions,
-  RetargetDeadkeyOptions,
-  SetDeadkeyDisplayOptions,
 } from "./index.js";

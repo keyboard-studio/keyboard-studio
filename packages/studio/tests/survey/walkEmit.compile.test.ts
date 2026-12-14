@@ -67,15 +67,15 @@ import {
 import {
   classifyRemovalCapabilities,
   compile,
-  dropUnbackedBitmapStore,
   fetchKeyboardSourceToVfs,
   parseKmn,
   parseTouchLayout,
   recognizePatterns,
   runAllChecks,
-  stripDanglingAssetStores,
   type FetchFn,
 } from "@keyboard-studio/engine";
+import { stripDanglingAssetStores } from "../../../engine/src/compiler/index.ts";
+import { dropUnbackedBitmapStore } from "../../../engine/src/compiler/stripDanglingAssetStores.ts";
 import { useWorkingCopyStore, bindManifest } from "../../src/stores/workingCopyStore.ts";
 import { manifest } from "../../src/steps/manifest.ts";
 import { useSurveySessionStore } from "../../src/stores/surveySessionStore.ts";
@@ -167,7 +167,6 @@ function carveCharacter(ch: string): string[] {
   s.cascadeDelete(ruleNodeIds, storeSlotIds);
   return [...ruleNodeIds, ...storeSlotIds];
 }
-
 
 /** AddTouchAdapter.handleComplete -> the touch completion effects (spec 090
  * T042: R2 re-homed from the reducer to lib/assignLoopCompletion.ts, whose

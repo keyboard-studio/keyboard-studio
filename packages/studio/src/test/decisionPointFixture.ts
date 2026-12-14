@@ -26,12 +26,12 @@ import type {
 import {
   applyFacetTransform,
   classifyRemovalCapabilities,
-  dropUnbackedBitmapStore,
   parseKmn,
   parseTouchLayout,
   recognizePatterns,
-  stripDanglingAssetStores,
 } from "@keyboard-studio/engine";
+import { stripDanglingAssetStores } from "../../../engine/src/compiler/index.ts";
+import { dropUnbackedBitmapStore } from "../../../engine/src/compiler/stripDanglingAssetStores.ts";
 import { simulate } from "@keyboard-studio/engine/simulator";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { useDecisionStore } from "../stores/decisionStore.ts";

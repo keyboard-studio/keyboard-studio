@@ -54,10 +54,10 @@ import {
 } from "@keyboard-studio/contracts";
 import { basicKbdus, makeTestIR } from "@keyboard-studio/contracts/fixtures";
 import {
-  createCharacterDiscoveryService,
   marksLackingPairingEvidence,
-  type CldrLoader,
 } from "@keyboard-studio/engine";
+import { createCharacterDiscoveryService } from "../../../../engine/src/character-discovery/CharacterDiscoveryServiceImpl.ts";
+import { type CldrLoader } from "../../../../engine/src/character-discovery/cldr.ts";
 import { MarksStepHost } from "./MarksStepHost.tsx";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import { useDecisionStore } from "../../stores/decisionStore.ts";

@@ -16,7 +16,8 @@ import type {
   TouchLayoutIR,
   VirtualFS,
 } from "@keyboard-studio/contracts";
-import { parseKmn, confirmedCaseCounterpart, normalizationFormForOutputForm } from "@keyboard-studio/engine";
+import { parseKmn, normalizationFormForOutputForm } from "@keyboard-studio/engine";
+import { confirmedCaseCounterpart } from "../../../engine/src/character-discovery/casePair.ts";
 import { casedKeySet, declaredCasedKeys, keyPlaneOutputs } from "@keyboard-studio/contracts";
 import { computeContextTolerance, NORMALIZATION_STORE_PREFIX } from "@keyboard-studio/engine/context-tolerance";
 import { lintContextTolerance } from "@keymanapp/keyboard-lint";

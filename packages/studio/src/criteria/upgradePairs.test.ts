@@ -89,7 +89,8 @@ describe("raw-Ctrl pair (spec 114)", () => {
 
 describe("upgrades never insert a rule (so the mid-group insert anchors do not reach them)", () => {
   it("the &CasedKeys upgrade's IR diff has no rule insert; every insert anchors on the last store", async () => {
-    const { parseKmn, diffIrToKmnEdits } = await import("@keyboard-studio/engine");
+    const { parseKmn } = await import("@keyboard-studio/engine");
+    const { diffIrToKmnEdits } = await import("../../../engine/src/pattern-apply/spliceKmn.ts");
     const startIr = parseKmn(kmnText, "basic_kbdus").ir;
     const upgraded = caps.upgradeToCasedKeys(startIr, { bcp47: "en" });
     const inserts = diffIrToKmnEdits(startIr, upgraded.ir).filter((e) => e.kind === "insert");

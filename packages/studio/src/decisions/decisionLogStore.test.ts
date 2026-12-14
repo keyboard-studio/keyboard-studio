@@ -11,7 +11,8 @@ import {
   type DecisionEntry,
   type DecisionPayload,
 } from "@keyboard-studio/contracts";
-import { parseDecisionRecord, serializeDecisionRecord } from "@keyboard-studio/engine";
+import { parseDecisionRecord } from "@keyboard-studio/engine";
+import { serializeDecisionRecord } from "../../../engine/src/decision-audit/index.ts";
 import {
   chainTip,
   liveEntryForSlot,

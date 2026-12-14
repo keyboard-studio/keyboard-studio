@@ -103,6 +103,9 @@ checks that hold them in place, not the reasoning.
   `pnpm:check:privacy-record`
 - Two spec folders never share a number. `pnpm:spec-number-lint`
 - KM crew files stay consistent. `pnpm:crew-lint`
+- Every name on the engine's public surface has a production caller outside the engine
+  package; test-only and same-package use do not justify a root export, and there is no
+  allowlist. `pnpm:public-surface-lint`
 - *Judgement:* generated files (prebuild codegen, recognizer rules, locale catalogs written by
   extract) are regenerated, never hand-edited.
 - *Judgement:* a keyboard referenced for the first time gets its row in

@@ -64,7 +64,8 @@ import type {
   SurveyPhaseResult,
   VirtualFS,
 } from "@keyboard-studio/contracts";
-import { parseKmn, STUDIO_METADATA_PREFIX } from "@keyboard-studio/engine";
+import { parseKmn } from "@keyboard-studio/engine";
+import { STUDIO_METADATA_PREFIX } from "../../../engine/src/decision-audit/index.ts";
 import { unzipSync } from "fflate";
 import { applyOpenChange } from "../lib/openApply.ts";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";

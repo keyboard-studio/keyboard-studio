@@ -6,7 +6,8 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { cleanup, screen } from "@testing-library/react";
 import { render } from "../../../test/renderWithI18n.tsx";
-import { computeRowMetrics, type RowMetricKey } from "@keyboard-studio/engine";
+import { computeRowMetrics } from "@keyboard-studio/engine";
+import { type RowMetricKey } from "../../../../../engine/src/pattern-apply/index.ts";
 import { RowMetricsReadout } from "./RowMetricsReadout.tsx";
 
 afterEach(() => {
