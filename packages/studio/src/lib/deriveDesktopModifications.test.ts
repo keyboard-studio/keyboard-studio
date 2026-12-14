@@ -172,6 +172,33 @@ describe("deriveDesktopModifications — placements", () => {
     expect(result.placements).toEqual([{ char: "é", baseKey: "K_E" }]);
   });
 
+  it("places every recorded member of a character-class assignment on its own base-letter host key", () => {
+    const startIr = makeTestIR([makeGroup("group#main", "main", [])]);
+    const classAssignment: MechanismAssignment = {
+      scope: "character-class",
+      target: "mark:U+0301",
+      members: ["á", "é", "í"],
+      modality: "physical",
+      mechanisms: [
+        {
+          patternId: "deadkey_single_tap",
+          slotValues: { triggerKey: "K_COLON", baseLetters: "aei", accentedForms: "áéí" },
+        },
+      ],
+    };
+    const result = deriveDesktopModifications(
+      startIr,
+      new Set(),
+      new Set(),
+      [makePhaseC([classAssignment])],
+    );
+    expect(result.placements).toEqual([
+      { char: "á", baseKey: "K_A" },
+      { char: "é", baseKey: "K_E" },
+      { char: "í", baseKey: "K_I" },
+    ]);
+  });
+
   it("extracts host keys for the deadkey_single_tap (S-02) and modifier_as_layer_switch (S-08) shapes", () => {
     const startIr = makeTestIR([makeGroup("group#main", "main", [])]);
 

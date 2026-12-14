@@ -66,11 +66,20 @@ export interface MechanismAssignment {
    * - `character-class`  → a class id (e.g. `"tone-vowels"`),
    * - `individual`       → a single character (the NFC grapheme).
    *
-   * Class membership (which characters belong to a class) lives in the
-   * inventory layer, not here; precedence resolution takes it as input —
-   * see {@link effectiveMechanisms}.
+   * For a `character-class` assignment the member characters are recorded
+   * on the assignment itself ({@link MechanismAssignment.members}) — the
+   * author's confirmed class definition, so resolution, coverage, and
+   * persistence all read the same membership. Callers may still supply
+   * membership explicitly to {@link effectiveMechanisms}.
    */
   target: string;
+  /**
+   * `character-class` scope only: the member characters (NFC graphemes) the
+   * author confirmed for this class, in authoring order. Absent on other
+   * scopes, and absent on class assignments recorded before membership was
+   * carried here — those resolve only through caller-supplied membership.
+   */
+  members?: string[];
   /** Desktop vs. touch — assignments are produced once per modality. */
   modality: Modality;
   /** One or more mechanisms reaching the target. Non-empty in a covered map. */
@@ -111,10 +120,11 @@ export function mergeAssignments(
  * first matching `character-class` assignment (for a class the target belongs
  * to); else the `keyboard-default`. Returns `[]` when nothing covers the target.
  *
- * Class membership is caller-supplied (`classes` = the class ids the target
- * belongs to, most-preferred first) because it lives in the inventory layer,
- * not in the assignment map. Multi-class tie-breaking beyond "first match"
- * is deferred to the #5b joint session.
+ * Class membership may be caller-supplied (`classes` = the class ids the
+ * target belongs to, most-preferred first); when the caller does not know
+ * it, {@link classIdsForChar} derives it from the `members` recorded on the
+ * class assignments themselves. Multi-class tie-breaking beyond "first
+ * match" is deferred to the joint session.
  *
  * Assumes `assignments` has been deduplicated via {@link mergeAssignments};
  * with duplicate `(modality, scope, target)` keys the first occurrence is used,
@@ -162,6 +172,30 @@ export function effectiveMechanisms(
 export type TouchAssignment = MechanismAssignment;
 
 /**
+ * The class ids `char` belongs to, derived from the `members` recorded on
+ * the `character-class` assignments in `assignments` (optionally restricted
+ * to one modality), in assignment order — the precedence order
+ * {@link effectiveMechanisms} expects. Membership comparison is NFC-based so
+ * a member recorded in a different normalization form still matches.
+ */
+export function classIdsForChar(
+  assignments: ReadonlyArray<MechanismAssignment>,
+  char: string,
+  modality?: Modality
+): string[] {
+  const wanted = char.normalize("NFC");
+  const ids: string[] = [];
+  for (const a of assignments) {
+    if (a.scope !== "character-class") continue;
+    if (modality !== undefined && a.modality !== modality) continue;
+    if ((a.members ?? []).some((m) => m.normalize("NFC") === wanted)) {
+      ids.push(a.target);
+    }
+  }
+  return ids;
+}
+
+/**
  * The coverage dead-end check behind criterion **18.6 `KM_LINT_INVENTORY_UNCOVERED`**
  * (§7.7). Returns the inventory characters that resolve to **zero** mechanisms in
  * `modality` after precedence is applied — these are uncoverable dead-ends. An
@@ -171,16 +205,21 @@ export type TouchAssignment = MechanismAssignment;
  * @param inventory    Confirmed inventory characters (NFC graphemes).
  * @param modality     Which modality to check.
  * @param classesOf    Maps a character to the class ids it belongs to (precedence order).
- *                     Defaults to "no class membership".
+ *                     Defaults to the membership recorded on the class
+ *                     assignments themselves ({@link classIdsForChar}), so a
+ *                     character covered only via a class assignment is
+ *                     credited without the caller threading membership in.
  */
 export function uncoveredTargets(
   assignments: ReadonlyArray<MechanismAssignment>,
   inventory: ReadonlyArray<string>,
   modality: Modality,
-  classesOf: (char: string) => ReadonlyArray<string> = () => []
+  classesOf?: (char: string) => ReadonlyArray<string>
 ): string[] {
+  const resolveClasses =
+    classesOf ?? ((char: string) => classIdsForChar(assignments, char, modality));
   return inventory.filter(
     (char) =>
-      effectiveMechanisms(assignments, char, modality, classesOf(char)).length === 0
+      effectiveMechanisms(assignments, char, modality, resolveClasses(char)).length === 0
   );
 }

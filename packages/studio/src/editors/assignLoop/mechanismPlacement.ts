@@ -21,7 +21,7 @@ import type {
 } from "@keyboard-studio/contracts";
 import type { I18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
-import { buildProducedSet } from "@keyboard-studio/contracts";
+import { buildProducedSet, classIdsForChar, effectiveMechanisms } from "@keyboard-studio/contracts";
 import { resolveMessage } from "../../lib/i18nResolve.ts";
 import {
   buildCasePairRuleLines,
@@ -69,6 +69,7 @@ import {
   swapAssignmentFor,
 } from "./assignmentFromSuggestion.ts";
 import { s02BaseClash } from "./deadkeyPurpose.ts";
+import type { CharacterClassProposal } from "./characterClass.ts";
 import { hasSequenceForChar, partitionSequenceAssignment, type SequenceApplied } from "./sequenceApply.ts";
 import type { CasePairProposal, CasePairProposalInput } from "./casePairCompanion.ts";
 import type { DisplacementProposal, DisplacementProposalInput } from "./useDisplacementProposal.ts";
@@ -165,7 +166,7 @@ export function buildDeadkeyBaseLetterResolveOptions(
       msg({
         id: "editor.assignLoop.deadkeySingleGraphemeReason",
         message:
-          "Enter one base character. (Covering several base letters with one dead key is coming later.)",
+          "Enter one base character. (To cover several base letters with one dead key, tick the character-class option below.)",
       }),
     ),
   };
@@ -185,7 +186,23 @@ export function canGoNextFor(
 ): boolean {
   if (currentChar === null) return false;
   const applied = mechanismAssignments.filter((a) => a.scope === "individual" && a.target === currentChar).length;
-  return applied > 0 || hasSequenceForChar(sessionAssignments, currentChar) || markedForLater.has(currentChar);
+  // A character covered only via a character-class assignment (spec §7.7
+  // precedence, membership recorded on the assignment) is accounted for —
+  // the walk must not trap the author on a character the class deadkey
+  // already produces.
+  const classCovered =
+    effectiveMechanisms(
+      mechanismAssignments,
+      currentChar,
+      "physical",
+      classIdsForChar(mechanismAssignments, currentChar, "physical"),
+    ).length > 0;
+  return (
+    applied > 0 ||
+    classCovered ||
+    hasSequenceForChar(sessionAssignments, currentChar) ||
+    markedForLater.has(currentChar)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -895,6 +912,8 @@ export function planDeadkeyApply(params: {
   needSets: NeedSets;
   /** Pass-through host output for slots the ledger does not cover (#2525). */
   hostCharFor?: HostCharFor;
+  /** Character-class scope opt-in (spec §7.7); see assignmentFromSuggestion. */
+  characterClass?: CharacterClassProposal | undefined;
 }): PlacementRecord | null {
   const { currentChar, sessionAssignments, workingIr, slotOccupancy, needSets, hostCharFor } = params;
   const base = resolveCharInput(params.baseLetterInput, params.baseLetterOptions);
@@ -918,6 +937,7 @@ export function planDeadkeyApply(params: {
     workingIr,
     sessionAssignments,
     slotOccupancy,
+    characterClass: params.characterClass,
   });
   if (placement === null) return null;
   const { deadkeyName, accentChar, assignment } = placement;

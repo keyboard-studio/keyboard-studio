@@ -66,6 +66,20 @@ describe("excludeSequenceMechanisms and canGoNextFor", () => {
     expect(canGoNextFor("c", mech, assignments, new Set(["c"]))).toBe(true);
     expect(canGoNextFor(null, mech, assignments, new Set())).toBe(false);
   });
+
+  it("enables Next for a character covered only via a character-class assignment", () => {
+    const classAssignment: MechanismAssignment = {
+      scope: "character-class",
+      target: "mark:U+0301",
+      members: ["á", "é"],
+      modality: "physical",
+      mechanisms: [{ patternId: "deadkey_single_tap", strategyId: "S-02" }],
+      source: "user",
+    };
+    const mech = excludeSequenceMechanisms([classAssignment]);
+    expect(canGoNextFor("é", mech, [classAssignment], new Set())).toBe(true);
+    expect(canGoNextFor("í", mech, [classAssignment], new Set())).toBe(false);
+  });
 });
 
 describe("placementOffer", () => {

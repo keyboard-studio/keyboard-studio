@@ -58,8 +58,12 @@ function sequenceRefUsesChar(ref: MechanismRef, char: string): boolean {
 
 /**
  * The direct-match half of `producesCount` on its own: the count of REAL
- * (non-`touch_inherited`) mechanisms whose OUTPUT is `char` via an
- * individual-scope, `modality`-matching assignment in `assignments`.
+ * (non-`touch_inherited`) mechanisms whose OUTPUT is `char` via a
+ * `modality`-matching assignment in `assignments` — individual-scope
+ * targeting `char`, or character-class scope whose recorded members
+ * include `char` (spec §7.7; the class mechanism genuinely produces each
+ * member). A keyboard-default assignment never counts here: its mechanism
+ * is a whole-inventory seed, not a producer of this specific character.
  *
  * Exported as the shared primitive both `getCharMechanisms`'s own
  * `producesCount` and `getProducerBadge`'s signal (b) (SESSION-DIRECT) build
@@ -72,7 +76,11 @@ export function directProducesCount(
 ): number {
   let count = 0;
   for (const a of assignments) {
-    if (a.modality === modality && a.scope === "individual" && a.target === char) {
+    const producesChar =
+      (a.scope === "individual" && a.target === char) ||
+      (a.scope === "character-class" &&
+        (a.members ?? []).some((m) => m.normalize("NFC") === char.normalize("NFC")));
+    if (a.modality === modality && producesChar) {
       // "touch_inherited" is a placeholder marker ("already reachable, not
       // user-configured"), never a real producing mechanism — exclude it so
       // it can't inflate the count. See file-header comment.

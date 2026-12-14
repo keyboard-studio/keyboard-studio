@@ -180,6 +180,34 @@ describe("deadkeyPlacementFor / buildDeadkeyAssignment / newTriggerEscapes", () 
     expect(a.mechanisms[0]?.slotValues).not.toHaveProperty("escapes");
     expect(newTriggerEscapes("K_COLON", [], new Map())).toBe("double-tap space altgr");
   });
+
+  it("records a character-class assignment when the author covers the whole class", () => {
+    const a = buildDeadkeyAssignment({
+      currentChar: "á",
+      baseLetter: "a",
+      triggerVkey: "K_COLON",
+      deadkeyName: "3001",
+      accentChar: ";",
+      characterClass: {
+        classId: "mark:U+0301",
+        marks: ["\u0301"],
+        members: [
+          { char: "á", base: "a" },
+          { char: "é", base: "e" },
+          { char: "í", base: "i" },
+        ],
+      },
+    });
+    expect(a.scope).toBe("character-class");
+    expect(a.target).toBe("mark:U+0301");
+    expect(a.members).toEqual(["á", "é", "í"]);
+    expect(a.mechanisms[0]?.slotValues).toMatchObject({
+      baseLetters: "aei",
+      accentedForms: "áéí",
+    });
+    // Persistence round-trip: the recorded choice survives JSON unchanged.
+    expect(JSON.parse(JSON.stringify(a))).toEqual(a);
+  });
 });
 
 describe("demotionAssignmentFor", () => {
