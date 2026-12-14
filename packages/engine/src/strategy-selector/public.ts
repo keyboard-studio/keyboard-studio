@@ -20,3 +20,11 @@ export { detectMarkInputOrderFromImport } from "./import-mark-order.js";
 
 // §7.2 rule 8 — derived A7a (remap posture) detection from target identity + base IR.
 export { deriveRemapPosture } from "./derive-remap-posture.js";
+
+// GC -> SS re-resolve edge — strategy re-selection when a two-phase axis
+// (A4-cycling/A5/A6/A2a/A7a) resolves or changes at the gallery.
+export { reResolveStrategy } from "./re-resolve.js";
+export type {
+  StrategyReResolveRecord,
+  TwoPhaseAxisChange,
+} from "./re-resolve.js";

@@ -38,8 +38,8 @@ A disconnect is any edge where the source's *produces* doesn't satisfy the targe
 | `CARVE` Carve gallery | `KeyboardIR` | trimmed IR | STUBBED — no IR producer, no persist |
 | `SA` Survey A (identity) | language intent | `identity{lang,bcp47,script,routing}` | BUILT — output discarded |
 | `SB` Survey B (characters) | `identity` | inventory + axes A1/A3/A3a/A4(partial)/A7(partial) | PARTIAL (manual only) — discarded |
-| `SS` Strategy selector §7.2 | inventory + axes | strategy set S-01..S-12 | ABSENT |
-| `GC` Gallery C (deadkey/tone) | strategy set | chosen patterns -> rules; resolves A4-cycling/A5/A6/A2a/A7a | ABSENT |
+| `SS` Strategy selector §7.2 | inventory + axes | strategy set S-01..S-12 | BUILT (`selectStrategy`; gallery ranking via `filterFor`) |
+| `GC` Gallery C (deadkey/tone) | strategy set | chosen patterns -> rules; resolves A4-cycling/A5/A6/A2a/A7a | BUILT (MechanismGallery); `GC -> SS` re-resolve edge built — see §5(c) |
 | `GCp` Gallery C' (reorder/NFD) | inventory | normalization rules | ABSENT |
 | `PD` Phase D (desktop OSK) | IR + layout | `.kvks` | ABSENT (scaffolder emits; no UI) |
 | `GE` Gallery E (touch) | IR | touch layout | ABSENT |
@@ -312,14 +312,22 @@ character work, though none of them gate Phase B or affect the build. Deferring
 metadata + provenance + help docs to a "package details" step near output puts the
 engaging work first and the paperwork last.
 
-**(c) Two-phase axis resolution is an unmodeled loop-back (latent dead-end).**
+**(c) Two-phase axis resolution is a modeled loop-back (edge built).**
 Phase B emits a strategy from A1/A3/A4(partial), but A4=replacing-cycling, A5, A6,
-A2a, A7a only resolve at the gallery (Phase C) — and lines 1126-1131 note the §7.2
-diagram "does not yet model this two-phase path," so Phase C can invalidate the
-strategy Phase B chose. Also `A7a` is never elicited for alpha-nonlatin scripts
-(lines 1196-1200), so rule 8 can't fire for Cyrillic/Greek/Armenian users — a
-script family that silently gets a degraded strategy. Both need an explicit
-`GC -> SS` re-resolve edge (or a Phase-C post-selection step) in the unified model.
+A2a, A7a only resolve at the gallery (Phase C), so Phase C can invalidate the
+strategy Phase B chose. The explicit `GC -> SS` re-resolve edge now exists:
+`reResolveStrategy` (engine strategy-selector) is the one named seam — when a
+two-phase axis resolves or changes while the gallery is live, it re-runs
+`selectStrategy` on the updated vector and returns a provenance record (what
+Phase B chose, which axes changed, what re-resolution chose). The gallery
+records every outcome in the decision record (`strategy-re-resolve` decision;
+a confirmation prompts nobody), surfaces a change in a banner instead of
+silently re-ranking, and retains the author's assignments verbatim — ones
+built on a strategy that is no longer recommended are flagged for re-check,
+never dropped, and the author's acknowledgement supersedes the entry.
+Remaining from the original finding: `A7a` elicitation for alpha-nonlatin
+scripts still relies on the derived remap-posture detection rather than a
+Phase B probe, so rule 8 fires only where that derivation does.
 
 ---
 
