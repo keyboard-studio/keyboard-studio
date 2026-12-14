@@ -131,6 +131,7 @@ import {
   applyKeyEditsToVfs,
   parseTouchKeyAddress,
   parseKmn,
+  parseKmnHeaderStores,
   emitKmn,
   projectKmnText,
   resetIdentity,
@@ -1619,7 +1620,38 @@ export function projectWorkingCopyVfs(
   // makes FR-004/SC-005 true: the OSK preview, the zip, and the pull request all
   // see one descriptor because they all come through here.
   if (runs("descriptor") && identity !== null) {
-    const kmnTextForKps = readVfsText(vfs, `source/${keyboardId}.kmn`) ?? "";
+    // Issue #2538: on Track 1 the scaffolder already renamed every file to
+    // the target id, so the descriptor lives at `source/<target>.kps` and
+    // there is none under the pre-rename id. Generating one under the
+    // pre-rename id (from an absent `.kmn`, so with no .js/.kvk/.css
+    // members) and letting step 4 rename it over the scaffolded descriptor
+    // silently dropped the stylesheet — and the compiled .js/.kvk — from
+    // the .kmp. When the VFS is already under the target id, patch that
+    // descriptor in place instead.
+    const descriptorId =
+      targetKeyboardId !== undefined &&
+      targetKeyboardId !== keyboardId &&
+      vfs.get(`source/${keyboardId}.kps`) === undefined &&
+      vfs.get(`source/${targetKeyboardId}.kps`) !== undefined
+        ? targetKeyboardId
+        : keyboardId;
+    const kmnTextForKps = readVfsText(vfs, `source/${descriptorId}.kmn`) ?? "";
+    // The carried OSK stylesheet is a package member (#2308): when this step
+    // GENERATES the descriptor (the adapt track, whose loader never fetches
+    // the base's `.kps`), the generated <Files> list must name it or the
+    // .kmp drops the .css even though the zip carries it renamed. Derive it
+    // from the VFS the same way the scaffolder derives it from the loader:
+    // the file `&KMW_EMBEDCSS` names, else the id-named sibling. A ref under
+    // the pre-rename id is rewritten by step 4 with the other file paths.
+    const embedCssRef = parseKmnHeaderStores(kmnTextForKps)
+      .find((s) => s.storeName === "KMW_EMBEDCSS")
+      ?.path.replace(/\\/g, "/");
+    const stylesheetRef =
+      embedCssRef !== undefined && vfs.get(`source/${embedCssRef}`) !== undefined
+        ? embedCssRef
+        : vfs.get(`source/${descriptorId}.css`) !== undefined
+          ? `${descriptorId}.css`
+          : undefined;
     const kpsIdentity: PackageDescriptorIdentity = {
       // Passed through as-is, INCLUDING a blank: the writer owns the fallback
       // (`effectiveDisplayName`) so both its paths apply the same one. Note `??`
@@ -1643,7 +1675,7 @@ export function projectWorkingCopyVfs(
     // silent no-op here is the defect this step exists to remove (FR-006).
     const kpsResult = applyIdentityToKps(
       vfs,
-      keyboardId,
+      descriptorId,
       kpsIdentity,
       kmnTextForKps,
       identity.version,
@@ -1652,7 +1684,7 @@ export function projectWorkingCopyVfs(
       // it, so the pre-rename (base) id must not appear in them.
       targetKeyboardId ?? keyboardId,
       input.packageFonts,
-      [],
+      stylesheetRef === undefined ? [] : [stylesheetRef],
       openMode?.kps,
     );
     warnings.push(...kpsResult.warnings);
