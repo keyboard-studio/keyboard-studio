@@ -182,8 +182,9 @@ comment is the text the legacy split gives.
 Recorded 2026-11-10 (spec 116 T058, SC-005). Phase 6b types `layer`, `set`/`save`/`reset`,
 `call`/`return` and `platform` (output and context) and store `outs()` in the IR, so the rules
 and stores that were opaque only because of those constructs import as typed. Same corpus, same
-fixtures, same pin as the tables above. `reader-regression.corpus.test.ts` reads the After column
-of the two tables below.
+pin as the tables above; the fixture set has since grown by the 28 `assignGolden` fixtures
+(the assignments-on-IR work), so the After columns below now cover 1097 files.
+`reader-regression.corpus.test.ts` reads the After column of the two tables below.
 
 ### Phase 6 fragment reasons
 
@@ -194,7 +195,7 @@ of the two tables below.
 | `malformed-range` | 16 | 16 |
 | `menu-store-syntax` | 409 | 409 |
 | `option-store-directive` | 313 | 0 |
-| `outs-expansion` | 2170 | 1813 |
+| `outs-expansion` | 2170 | 1847 |
 | `removed-statement` | 2 | 2 |
 | `unknown-pre-begin` | 9 | 0 |
 
@@ -205,19 +206,26 @@ of the two tables below.
   in sil keyboards) that header synthesis now converts to system stores instead of opaque
   fragments. Recorded 2026-11-12; the reader-regression test reads this After column, so the
   report and the reader move in the same commit, as that test requires.
-- `outs-expansion` drops by 357: the store declarations whose body held `outs()`. The 1813 that
+- `outs-expansion` drops by 323: the store declarations whose body held `outs()`. The 1847 that
   remain are `outs()` in a rule's output or context, which this spec does not type (FR-020 names
-  store items only); they are not a regression.
+  store items only); they are not a regression. The 34 above the Phase 6 count of 1813 are the
+  `outs()` rules in the 28 `assignGolden` fixtures added since (17 in the `matchTail` set, 17 in
+  the `deadkeyAltgr` set); the space-escape fix moves no reason count.
 - No reason rises, and `if-option-store` is unchanged (FR-025: `<>` and non-head `if()` stay opaque).
 
 ### Phase 6 comments by anchor
 
 | Anchor | Before | After |
 |---|---|---|
-| `freestanding` | 10582 | 10582 |
-| `leading` | 14238 | 14238 |
-| `trailing` | 14155 | 14171 |
+| `freestanding` | 10582 | 10882 |
+| `leading` | 14238 | 14664 |
+| `trailing` | 14155 | 14345 |
 
 The 16 extra `trailing` comments are the trailing comments of rules that were whole-rule fragments
 (`set`, `call`, `return` lines): the comment used to sit inside the fragment's source text and now
 anchors to the typed rule. No comment is lost; the total across anchors rises by 16.
+
+The After columns above also cover the 28 `assignGolden` fixtures added since Phase 6: they carry
+300 `freestanding`, 412 `leading` and 174 `trailing` comments. The remaining 14 `leading`
+comments are the space-escape comment block in the fixed deadkey fallback (one per `matchTail`
+golden); the fix moves no other anchor count.
