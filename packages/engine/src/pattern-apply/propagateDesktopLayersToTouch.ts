@@ -271,7 +271,7 @@ function patchExistingComboLayer(
 ): void {
   for (const row of layer.row) {
     for (const key of row.key) {
-      const char = keyMap.get(key.id);
+      const char = key.id !== undefined ? keyMap.get(key.id) : undefined;
       if (char === undefined) continue;
       key.output = char;
       // On the author's own default layer (the bare combo's patch), the
@@ -321,7 +321,7 @@ function rawKeyToResolverKey(key: RawKey): TouchKeyIR {
         : undefined;
   return {
     nodeId: "",
-    id: key.id,
+    id: key.id ?? "",
     ...(key.text !== undefined ? { text: key.text } : {}),
     ...(key.output !== undefined ? { output: key.output } : {}),
     ...(key.nextlayer !== undefined ? { nextlayer: key.nextlayer } : {}),
@@ -379,9 +379,11 @@ function cloneKeyForCombo(
 ): RawKey {
   const { sk: _sk, flick: _flick, multitap: _multitap, output: _output, text: _text, ...rest } =
     key;
-  const cloned: RawKey = { ...rest, id: key.id };
+  // `rest` already carries `id` when present; spreading it alone keeps an
+  // id-less spacer id-less in the clone (no materialized `id: undefined`).
+  const cloned: RawKey = { ...rest };
 
-  const char = keyMap.get(key.id);
+  const char = key.id !== undefined ? keyMap.get(key.id) : undefined;
   if (char !== undefined) {
     cloned.text = char;
     // Kept for the working-copy key-grid UI; stripped on output by
@@ -423,7 +425,7 @@ function ensureReachability(
 
   for (const row of defaultLayer.row) {
     for (const key of row.key) {
-      if (!SWITCH_ANCHOR_KEY_IDS.includes(key.id)) continue;
+      if (key.id === undefined || !SWITCH_ANCHOR_KEY_IDS.includes(key.id)) continue;
       if (!key.sk) key.sk = [];
       key.sk.push({ id: `T_ks_layer_${layerId}`, text: `*${layerId}*`, nextlayer: layerId });
       return;

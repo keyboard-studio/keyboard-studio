@@ -153,3 +153,27 @@ describe("summarizeGalleryDecision", () => {
     expect(summary.endsWith("…")).toBe(true);
   });
 });
+
+describe("recordGalleryDecisions — disposition threading", () => {
+  it("carries seed-derivation-failed + error class into the log payload, and a disposition change supersedes", () => {
+    useDecisionLogStore.getState().reset();
+    resetDecisionEntryIds();
+    const settled = decision({
+      id: "touch-seed-source",
+      value: "import-adapt",
+      step: "touch_seed_source",
+    });
+    record("touch_seed_source", [settled]);
+    // Same value, now with a disposition: a changed fact, not a no-op.
+    const ids = record("touch_seed_source", [
+      { ...settled, disposition: "seed-derivation-failed", dispositionErrorClass: "TypeError" },
+    ]);
+    expect(ids).toHaveLength(1);
+    const { entries, live } = liveDecisionEntries("touch-seed-source");
+    expect(entries).toHaveLength(2);
+    if (live?.payload.kind !== "decision") throw new Error("expected decision payload");
+    expect(live.payload.value).toBe("import-adapt");
+    expect(live.payload.disposition).toBe("seed-derivation-failed");
+    expect(live.payload.dispositionErrorClass).toBe("TypeError");
+  });
+});

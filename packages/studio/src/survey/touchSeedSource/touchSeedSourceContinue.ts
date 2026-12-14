@@ -97,12 +97,24 @@ export function defaultTouchSeedSource(
  * touch-layout JSON, with the characters it could not place. Null when the
  * derivation throws (logged), as the preview's graceful-fallback note expects.
  */
-export function deriveSeedPreview(
+export type SeedPreviewOutcome =
+  | { preview: { json: string; unplacedChars: string[] } }
+  | { preview: null; errorClass: string };
+
+/**
+ * {@link deriveSeedPreview} with the failure named: an import-adapt
+ * derivation throw is a disposition the confirm records
+ * (`seed-derivation-failed` — choice kept, shipped layout carried
+ * unadapted), not just a missing preview, so the caller needs the error
+ * class as well as the null. A reseed throw records no disposition
+ * (nothing shipped is carried); callers gate on the selected source.
+ */
+export function deriveSeedPreviewOutcome(
   startIr: KeyboardIR,
   rawJson: string | undefined,
   selected: TouchSeedSource,
   mods: DesktopModifications,
-): { json: string; unplacedChars: string[] } | null {
+): SeedPreviewOutcome {
   try {
     const baseTouchJson = selected === "reseed-from-desktop" ? undefined : rawJson;
     const { layout, unplacedChars } = deriveSeedLayout(startIr, {
@@ -110,13 +122,25 @@ export function deriveSeedPreview(
       mods,
       seedSource: selected,
     });
-    return { json: emitTouchLayout(layout), unplacedChars };
+    return { preview: { json: emitTouchLayout(layout), unplacedChars } };
   } catch (err) {
     // A genuine derivation failure has no other signal -- the fallback note
     // still renders, but this is otherwise silent, so log it for devtools.
     devLog.error("[TouchSeedSourcePanel] seed preview derivation failed:", err);
-    return null;
+    return {
+      preview: null,
+      errorClass: err instanceof Error ? err.constructor.name : typeof err,
+    };
   }
+}
+
+export function deriveSeedPreview(
+  startIr: KeyboardIR,
+  rawJson: string | undefined,
+  selected: TouchSeedSource,
+  mods: DesktopModifications,
+): { json: string; unplacedChars: string[] } | null {
+  return deriveSeedPreviewOutcome(startIr, rawJson, selected, mods).preview;
 }
 
 /**

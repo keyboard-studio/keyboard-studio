@@ -36,6 +36,7 @@ import { createContext, useContext } from "react";
 import type { IRPath, KeyboardIR, HistoryEntryState, DocFixProposals } from "@keyboard-studio/contracts";
 import type {
   Decision,
+  DecisionChangeMeta,
   DecisionProvenance,
   DecisionSet,
 } from "../decisions/decisionTypes.ts";
@@ -107,7 +108,7 @@ export interface GalleryHostDeps {
 export function recordGalleryDecision<V>(
   mod: GalleryModule<V>,
   value: V,
-  opts: { provenance: DecisionProvenance; source?: string },
+  opts: { provenance: DecisionProvenance; source?: string } & DecisionChangeMeta,
   stepId: string,
   deps: GalleryHostDeps,
 ): Decision {
@@ -127,6 +128,10 @@ export function recordGalleryDecision<V>(
     value,
     provenance: opts.provenance,
     ...(opts.source !== undefined && { source: opts.source }),
+    ...(opts.disposition !== undefined && { disposition: opts.disposition }),
+    ...(opts.dispositionErrorClass !== undefined && {
+      dispositionErrorClass: opts.dispositionErrorClass,
+    }),
     ...(inputs !== undefined && { inputs }),
     step: stepId,
   };
@@ -164,7 +169,7 @@ export function runGalleryApply<V>(
 export function decideGalleryValue<V>(
   mod: GalleryModule<V>,
   value: V,
-  opts: { provenance: DecisionProvenance; source?: string },
+  opts: { provenance: DecisionProvenance; source?: string } & DecisionChangeMeta,
   stepId: string,
   deps: GalleryHostDeps,
 ): Decision {
@@ -202,14 +207,18 @@ export interface GalleryHostProps<V> {
  */
 export function makeGalleryOnChange<V>(
   props: Pick<GalleryHostProps<V>, "module" | "stepId" | "deps" | "provenance" | "source">,
-): (value: V) => void {
-  return (value) => {
+): (value: V, meta?: DecisionChangeMeta) => void {
+  return (value, meta) => {
     decideGalleryValue(
       props.module,
       value,
       {
         provenance: props.provenance ?? "asked",
         ...(props.source !== undefined && { source: props.source }),
+        ...(meta?.disposition !== undefined && { disposition: meta.disposition }),
+        ...(meta?.dispositionErrorClass !== undefined && {
+          dispositionErrorClass: meta.dispositionErrorClass,
+        }),
       },
       props.stepId,
       props.deps,

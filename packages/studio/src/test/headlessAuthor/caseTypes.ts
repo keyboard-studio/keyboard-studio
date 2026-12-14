@@ -87,6 +87,13 @@ export interface PolicyStep {
   value: unknown;
   /** The product function the value came from (absent for the placeholder). */
   proposalSource?: string;
+  /**
+   * A visible disposition recorded with the decision when settling it could
+   * not do everything the choice implies (mirrors the decision record's
+   * `disposition`); `dispositionDetail` states what was kept/carried.
+   */
+  disposition?: "seed-derivation-failed";
+  dispositionDetail?: string;
 }
 
 export type SkipReason =

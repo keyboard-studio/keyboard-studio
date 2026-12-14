@@ -209,6 +209,22 @@ export type DecisionProvenance = "asked" | "extracted" | "default" | "derived";
  * `source` names the origin for extracted values (e.g. the base keyboard id),
  * so a future UI can render "from sil_cameroon_qwerty — tap to change".
  */
+/**
+ * A visible disposition recorded with a decision when settling it could not
+ * do everything the choice normally implies. `seed-derivation-failed`: the
+ * touch-seed-source choice was kept (R4 advisory — derivation failure never
+ * gates the author), but deriving its seed threw, so the shipped touch
+ * layout is carried unadapted. The choice value itself stays two-member;
+ * this is metadata beside it, never a third value.
+ */
+export type DecisionDisposition = "seed-derivation-failed";
+
+/** The meta a renderer may report alongside its value (see DecisionRendererProps.onChange). */
+export interface DecisionChangeMeta {
+  disposition?: DecisionDisposition;
+  dispositionErrorClass?: string;
+}
+
 export interface Decision<T = unknown> {
   id: DecisionId;
   value: T;
@@ -240,6 +256,11 @@ export interface Decision<T = unknown> {
    * unchanged (the flag is simply removed). Absent = active.
    */
   inactive?: boolean;
+  /** See {@link DecisionDisposition}. Absent = settled normally. A re-answer
+   *  replaces the whole record, so a later successful derivation clears it. */
+  disposition?: DecisionDisposition;
+  /** The disposition failure's error class, when known. Record metadata only. */
+  dispositionErrorClass?: string;
 }
 
 /**
@@ -259,7 +280,12 @@ export type DecisionSet = Readonly<Partial<Record<DecisionId, Decision<unknown>>
  */
 export interface DecisionRendererProps<T = unknown> {
   value: T | undefined;
-  onChange: (value: T) => void;
+  /**
+   * Report a change. `meta` carries a disposition when settling the value
+   * could not do everything the choice implies (see DecisionDisposition);
+   * renderers that settle normally pass no meta.
+   */
+  onChange: (value: T, meta?: DecisionChangeMeta) => void;
   decisionId: DecisionId;
   /**
    * Spec 090 FR-001: the recorded decision's provenance, so a renderer can

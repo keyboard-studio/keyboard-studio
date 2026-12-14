@@ -169,6 +169,10 @@ export function recordGalleryDecisions(
         decisionId: decision.id,
         value,
         summary: summarizeGalleryDecision(decision.id, value),
+        ...(decision.disposition !== undefined && { disposition: decision.disposition }),
+        ...(decision.dispositionErrorClass !== undefined && {
+          dispositionErrorClass: decision.dispositionErrorClass,
+        }),
       },
       provenance: logProvenanceFor(decision),
     });

@@ -313,7 +313,7 @@ function rawKeyToResolverKey(key: RawKey): TouchKeyIR {
         : undefined;
   return {
     nodeId: "",
-    id: key.id,
+    id: key.id ?? "",
     ...(key.text !== undefined ? { text: key.text } : {}),
     ...(key.output !== undefined ? { output: key.output } : {}),
     ...(key.nextlayer !== undefined ? { nextlayer: key.nextlayer } : {}),
@@ -407,7 +407,7 @@ function applyPlacementsToRawLayout(
       if (!Array.isArray(lastRow.key)) lastRow.key = [];
       lastRow.key.push(fallbackKey);
     }
-    state.keyMap.set(fallbackKey.id, fallbackKey);
+    state.keyMap.set(fallbackKey.id!, fallbackKey);
   }
 
   /** Land `char` on `host` as a longpress alternate, in place (the

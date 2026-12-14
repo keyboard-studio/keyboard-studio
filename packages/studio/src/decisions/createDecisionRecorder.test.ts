@@ -288,3 +288,39 @@ describe("multi-screen step capture boundaries (plan risk 2)", () => {
     expect(region.textContent).not.toContain("@@");
   });
 });
+
+describe("DecisionEntryRow — seed-derivation-failed disposition in the meta line", () => {
+  it("renders the disposition beside provenance for a decision entry that carries it", () => {
+    const entry = {
+      entryId: "seed1",
+      stepId: "touch_seed_source",
+      payload: {
+        kind: "decision" as const,
+        decisionId: "touch-seed-source",
+        value: "import-adapt",
+        summary: "Touch seed source: import-adapt",
+        disposition: "seed-derivation-failed" as const,
+        dispositionErrorClass: "TypeError",
+      },
+      provenance: { agency: "hand-set" as const },
+      recordedAt: 1,
+      supersedes: null,
+    };
+    render(
+      createElement(
+        "ul",
+        null,
+        createElement(DecisionEntryRow, {
+          entry,
+          superseded: false,
+          resolveImpact: () => null,
+        }),
+      ),
+    );
+    const disposition = screen.getByTestId("decision-entry-disposition");
+    expect(disposition.textContent).toContain("Seed derivation failed");
+    expect(disposition.textContent).toContain("carried unadapted");
+    // The error class is record metadata, never rendered raw (FR-008).
+    expect(disposition.textContent).not.toContain("TypeError");
+  });
+});

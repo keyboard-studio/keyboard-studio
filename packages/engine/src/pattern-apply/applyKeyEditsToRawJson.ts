@@ -478,7 +478,7 @@ function toReflowGeometry(key: RawKey): ReflowKeyGeometry {
   const width = toWireNumber(key["width"]);
   const pad = toWireNumber(key["pad"]);
   return {
-    id: key.id,
+    id: key.id ?? "",
     ...(sp !== undefined ? { sp } : {}),
     ...(width !== undefined ? { width } : {}),
     ...(pad !== undefined ? { pad } : {}),
