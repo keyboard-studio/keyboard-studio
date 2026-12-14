@@ -46,4 +46,34 @@ describe("applyCarveMutate onWarnings", () => {
     ).toEqual([{ kind: "outs", storeRef: "vowelK" }]);
     expect(surfaced.some((n) => n.includes("outs(vowelAK)"))).toBe(true);
   });
+
+  it("does not surface the routine coordinated paired-store drop as a warning", () => {
+    const ir = makeTestIR({
+      stores: [
+        charStore({ name: "dkfX", chars: ["a", "b", "c"] }),
+        charStore({ name: "dktX", chars: ["À", "ε", "x"] }),
+      ],
+      groups: [
+        irGroup({
+          rules: [
+            {
+              nodeId: "rule#dk",
+              context: [
+                { kind: "deadkey", id: 0x003b },
+                { kind: "any", storeRef: "dkfX" },
+              ],
+              output: [{ kind: "index", storeRef: "dktX", offset: 2 }],
+            },
+          ],
+        }),
+      ],
+    });
+
+    const surfaced: string[] = [];
+    applyCarveMutate(ir, new Set(), new Set(["store#dktX#1"]), new Set(), {
+      onWarnings: (w) => surfaced.push(...w),
+    });
+
+    expect(surfaced).toEqual([]);
+  });
 });

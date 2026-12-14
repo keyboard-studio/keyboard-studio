@@ -92,7 +92,11 @@ export interface CarveMutateOptions {
    * pass one. Added in spec 089 T021's wake: the legacy projection path
    * pushed applyStoreSlotRemovals' warnings directly, and the un-gated
    * seam path must not lose them; notices ride the same channel so a
-   * store/rule removal the pipeline performed is never silent.
+   * store/rule removal the pipeline performed is never silent. The one
+   * exception is the routine coordinated paired-store drop: that is the
+   * expected outcome of carving a paired slot (its partner-char
+   * collateral already surfaces via cascadedRemovals), and warning on
+   * every paired carve would drown the real warnings.
    */
   onWarnings?: (warnings: readonly string[]) => void;
 }
@@ -187,7 +191,12 @@ export function buildCarvePatch(
       : {}),
     ...(opts?.loud === true ? { loud: true as const } : {}),
   });
-  const surfaced = [...carveWarnings, ...carveNotices];
+  const surfaced = [
+    ...carveWarnings,
+    ...carveNotices.filter(
+      (n) => !n.startsWith("[store-slot] coordinated removal"),
+    ),
+  ];
   if (surfaced.length > 0) opts?.onWarnings?.(surfaced);
 
   return {
