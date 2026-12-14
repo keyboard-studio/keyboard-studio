@@ -275,9 +275,17 @@ function stripDeletedFromRawKey(
 ): boolean {
   let changed = false;
 
+  // An id-less spacer host never matches: addressing it by "" would let one
+  // empty-id deletion address strip/neutralize EVERY spacer (and materialize
+  // an id onto it — R9). Guard on presence, never coalesce to "".
+  const hostId = key.id;
+
   if (Array.isArray(key.sk)) {
     const filtered = key.sk.filter(
-      (s: RawSubKey) => s.id === undefined || !deletedIds.has(touchSubKeyAddress(platform, layerId, key.id ?? "", "sk", s.id)),
+      (s: RawSubKey) =>
+        hostId === undefined ||
+        s.id === undefined ||
+        !deletedIds.has(touchSubKeyAddress(platform, layerId, hostId, "sk", s.id)),
     );
     if (filtered.length !== key.sk.length) {
       if (filtered.length > 0) key.sk = filtered;
@@ -287,7 +295,10 @@ function stripDeletedFromRawKey(
   }
   if (Array.isArray(key.multitap)) {
     const filtered = key.multitap.filter(
-      (m: RawSubKey) => m.id === undefined || !deletedIds.has(touchSubKeyAddress(platform, layerId, key.id ?? "", "multitap", m.id)),
+      (m: RawSubKey) =>
+        hostId === undefined ||
+        m.id === undefined ||
+        !deletedIds.has(touchSubKeyAddress(platform, layerId, hostId, "multitap", m.id)),
     );
     if (filtered.length !== key.multitap.length) {
       if (filtered.length > 0) key.multitap = filtered;
@@ -297,7 +308,7 @@ function stripDeletedFromRawKey(
   }
   if (key.flick && typeof key.flick === "object") {
     for (const direction of Object.keys(key.flick)) {
-      if (deletedIds.has(touchFlickAddress(platform, layerId, key.id ?? "", direction))) {
+      if (hostId !== undefined && deletedIds.has(touchFlickAddress(platform, layerId, hostId, direction))) {
         delete key.flick[direction];
         changed = true;
       }
@@ -307,13 +318,13 @@ function stripDeletedFromRawKey(
     }
   }
 
-  if (deletedIds.has(touchKeyAddress(platform, layerId, key.id ?? ""))) {
+  if (hostId !== undefined && deletedIds.has(touchKeyAddress(platform, layerId, hostId))) {
     // Neutralize the id UNCONDITIONALLY — see the Case A comment in
     // stripDeletedFromKey above for why a `K_<letter>` id can't be left
     // as-is here either.
     delete key.text;
     delete key.output;
-    key.id = neutralizeId(key.id ?? "");
+    key.id = neutralizeId(hostId);
     changed = true;
   }
 

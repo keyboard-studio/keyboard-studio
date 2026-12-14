@@ -204,12 +204,6 @@ export interface CapsHandlingValue {
 export type DecisionProvenance = "asked" | "extracted" | "default" | "derived";
 
 /**
- * One resolved fact about the keyboard.
- *
- * `source` names the origin for extracted values (e.g. the base keyboard id),
- * so a future UI can render "from sil_cameroon_qwerty — tap to change".
- */
-/**
  * A visible disposition recorded with a decision when settling it could not
  * do everything the choice normally implies. `seed-derivation-failed`: the
  * touch-seed-source choice was kept (R4 advisory — derivation failure never
@@ -225,6 +219,12 @@ export interface DecisionChangeMeta {
   dispositionErrorClass?: string;
 }
 
+/**
+ * One resolved fact about the keyboard.
+ *
+ * `source` names the origin for extracted values (e.g. the base keyboard id),
+ * so a future UI can render "from sil_cameroon_qwerty — tap to change".
+ */
 export interface Decision<T = unknown> {
   id: DecisionId;
   value: T;

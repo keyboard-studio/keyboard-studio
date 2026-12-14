@@ -847,6 +847,9 @@ describe("spacer-key layout — deriveSeedLayout and buildTouchLayoutJson agree"
     const { layout } = deriveSeedLayout(makeMinimalIR(), SPACER_OPTS);
     const phone = layout.platforms.find((p) => p.id === "phone")!;
     const keys = phone.layers[0]!.rows.flatMap((r) => r.keys);
+    // The spacer survives derivation in place (IR id "" — the parser's
+    // id-less shape; emission below proves no id is materialized, R9).
+    expect(keys[0]).toMatchObject({ id: "", sp: 10 });
     const occupant = keys.find((k) => k.id === "U_0031")!;
     expect(occupant.sk?.map((s) => s.text)).toContain("ə");
   });

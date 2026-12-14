@@ -12,7 +12,7 @@ import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
 import {
   clearTouchDraftOnSeedChange,
   defaultTouchSeedSource,
-  deriveSeedPreview,
+  deriveSeedPreviewOutcome,
   parseBaseTouchPreview,
   startShipsUsableTouch,
 } from "./touchSeedSourceContinue.ts";
@@ -157,24 +157,24 @@ describe("defaultTouchSeedSource", () => {
   });
 });
 
-describe("deriveSeedPreview", () => {
+describe("deriveSeedPreviewOutcome", () => {
   const startIr: KeyboardIR = makeTestIR([]);
 
   it("emits parseable touch-layout JSON for the reseed card", () => {
-    const preview = deriveSeedPreview(startIr, undefined, "reseed-from-desktop", NO_MODS);
+    const preview = deriveSeedPreviewOutcome(startIr, undefined, "reseed-from-desktop", NO_MODS).preview;
     expect(preview).not.toBeNull();
     expect(typeof JSON.parse(preview!.json)).toBe("object");
     expect(Array.isArray(preview!.unplacedChars)).toBe(true);
   });
 
   it("emits parseable touch-layout JSON for the import-adapt card with a shipped layout", () => {
-    const preview = deriveSeedPreview(startIr, SHIPPED_ONLY_JSON, "import-adapt", NO_MODS);
+    const preview = deriveSeedPreviewOutcome(startIr, SHIPPED_ONLY_JSON, "import-adapt", NO_MODS).preview;
     expect(preview).not.toBeNull();
     expect(preview!.json).toContain("K_SHIPPED_MARKER");
   });
 
   it("ignores the shipped layout on the reseed card", () => {
-    const reseed = deriveSeedPreview(startIr, SHIPPED_ONLY_JSON, "reseed-from-desktop", NO_MODS);
+    const reseed = deriveSeedPreviewOutcome(startIr, SHIPPED_ONLY_JSON, "reseed-from-desktop", NO_MODS).preview;
     expect(reseed).not.toBeNull();
     expect(reseed!.json).not.toContain("K_SHIPPED_MARKER");
   });
@@ -182,7 +182,7 @@ describe("deriveSeedPreview", () => {
   it("returns null and logs when the derivation throws", () => {
     const errorSpy = vi.spyOn(devLog, "error").mockImplementation(() => undefined);
     // A null IR is not a KeyboardIR; deriveSeedLayout throws reading it.
-    const preview = deriveSeedPreview(null as unknown as KeyboardIR, undefined, "reseed-from-desktop", NO_MODS);
+    const preview = deriveSeedPreviewOutcome(null as unknown as KeyboardIR, undefined, "reseed-from-desktop", NO_MODS).preview;
     expect(preview).toBeNull();
     expect(errorSpy).toHaveBeenCalledTimes(1);
     expect(String(errorSpy.mock.calls[0]?.[0])).toContain("seed preview derivation failed");

@@ -655,3 +655,49 @@ describe("propagateDesktopLayersToTouch — spec 104 T018 resolver-addressed clo
     expect(def.find((k) => k.id === "K_Q")?.text).toBe("q");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Id-less spacer keys (sp:"10", no id — legal Keyman): combo propagation
+// must never materialize an id onto a spacer (R9) — neither the bare-combo
+// patch of the default layer nor the synthesized combo clone.
+// ---------------------------------------------------------------------------
+
+describe("propagateDesktopLayersToTouch — id-less spacer keys", () => {
+  it("leaves the spacer verbatim on default and id-less in the cloned combo layer", () => {
+    const ir = makeMinimalIR([makeGroup([makeRule("K_A", ["CTRL"], "x")])]);
+    const rawJson = JSON.stringify({
+      phone: {
+        layer: [
+          {
+            id: "default",
+            row: [
+              {
+                id: 1,
+                key: [
+                  { id: "K_A", text: "a" },
+                  { sp: "10", width: "50" },
+                  { id: "K_LOPT", text: "*opt*" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const { json, warnings } = propagateDesktopLayersToTouch(rawJson, ir, []);
+    const data = JSON.parse(json);
+    const layerKeys = (layerId: string) =>
+      data.phone.layer.find((l: { id: string }) => l.id === layerId).row[0].key;
+
+    // Default layer: byte-for-byte the shipped spacer, no id materialized.
+    expect(layerKeys("default")[1]).toEqual({ sp: "10", width: "50" });
+    expect("id" in layerKeys("default")[1]).toBe(false);
+    // Cloned combo layer: geometry preserved, still id-less (the clone
+    // blanks `text` like any key the combo does not redefine).
+    expect(layerKeys("ctrl")[1]).toEqual({ sp: "10", width: "50", text: "" });
+    expect("id" in layerKeys("ctrl")[1]).toBe(false);
+    expect(layerKeys("ctrl")[0].text).toBe("x");
+    expect(warnings).toHaveLength(0);
+  });
+});

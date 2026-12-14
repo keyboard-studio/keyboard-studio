@@ -102,7 +102,7 @@ export type SeedPreviewOutcome =
   | { preview: null; errorClass: string };
 
 /**
- * {@link deriveSeedPreview} with the failure named: an import-adapt
+ * The seed preview with the failure named: an import-adapt
  * derivation throw is a disposition the confirm records
  * (`seed-derivation-failed` — choice kept, shipped layout carried
  * unadapted), not just a missing preview, so the caller needs the error
@@ -132,15 +132,6 @@ export function deriveSeedPreviewOutcome(
       errorClass: err instanceof Error ? err.constructor.name : typeof err,
     };
   }
-}
-
-export function deriveSeedPreview(
-  startIr: KeyboardIR,
-  rawJson: string | undefined,
-  selected: TouchSeedSource,
-  mods: DesktopModifications,
-): { json: string; unplacedChars: string[] } | null {
-  return deriveSeedPreviewOutcome(startIr, rawJson, selected, mods).preview;
 }
 
 /**
