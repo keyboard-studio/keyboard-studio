@@ -816,3 +816,54 @@ describe("deriveSeedLayout — Case B flick-only coverage (parse/detection path)
     expect(result.uncovered).toEqual([]);
   });
 });
+
+// Id-less spacer keys (sp:"10", no id — legal Keyman; gautami_inditran /
+// itrans_roman / sudest): preview derivation (deriveSeedLayout) and Case B
+// emission (buildTouchLayoutJson) must agree — neither throws, the placement
+// lands on the slot occupant, and the spacer survives verbatim (R9).
+describe("spacer-key layout — deriveSeedLayout and buildTouchLayoutJson agree", () => {
+  const SPACER_JSON = JSON.stringify({
+    phone: {
+      layer: [
+        {
+          id: "default",
+          row: [
+            {
+              id: 1,
+              key: [{ sp: "10", width: "50" }, { id: "U_0031", text: "1" }, { id: "K_Q", text: "q" }],
+            },
+          ],
+        },
+        { id: "shift", row: [{ id: 1, key: [{ id: "K_SHIFT", text: "Shift" }] }] },
+      ],
+    },
+  });
+  const SPACER_OPTS = opts({
+    baseTouchJson: SPACER_JSON,
+    mods: { removals: [], placements: [{ char: "ə", baseKey: "K_1" }] },
+  });
+
+  it("deriveSeedLayout does not throw and the placement lands", () => {
+    const { layout } = deriveSeedLayout(makeMinimalIR(), SPACER_OPTS);
+    const phone = layout.platforms.find((p) => p.id === "phone")!;
+    const keys = phone.layers[0]!.rows.flatMap((r) => r.keys);
+    // The spacer survives derivation in place (IR id "" — the parser's
+    // id-less shape; emission below proves no id is materialized, R9).
+    expect(keys[0]).toMatchObject({ id: "", sp: 10 });
+    const occupant = keys.find((k) => k.id === "U_0031")!;
+    expect(occupant.sk?.map((s) => s.text)).toContain("ə");
+  });
+
+  it("buildTouchLayoutJson emits the spacer verbatim with no materialized id", () => {
+    const result = buildTouchLayoutJson(makeMinimalIR(), [], SPACER_OPTS);
+    expect(result.json).not.toBeNull();
+    const parsed = JSON.parse(result.json!) as {
+      phone: { layer: Array<{ row: Array<{ key: Array<Record<string, unknown>> }> }> };
+    };
+    const keys = parsed.phone.layer[0]!.row.flatMap((r) => r.key);
+    expect(keys[0]).toEqual({ sp: "10", width: "50" });
+    expect("id" in keys[0]!).toBe(false);
+    const occupant = keys.find((k) => k["id"] === "U_0031")!;
+    expect(occupant["sk"]).toEqual([{ id: "U_0259", text: "ə" }]);
+  });
+});

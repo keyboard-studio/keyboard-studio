@@ -832,6 +832,8 @@ export const DecisionPayloadSchema = z.union([
     // (DECISION_SUMMARY_LIMIT in decisionRecord.ts): one clause, never a
     // rendering of the value.
     summary: z.string().min(1).max(DECISION_SUMMARY_LIMIT),
+    disposition: z.literal("seed-derivation-failed").optional(),
+    dispositionErrorClass: z.string().min(1).max(100).optional(),
   }),
 ]);
 

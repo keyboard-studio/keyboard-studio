@@ -972,6 +972,19 @@ export function DecisionEntryRow({
           the contract testid it has always had. */}
       <div data-testid="decision-entry-meta" style={metaStyle}>
         <span>{provenanceText()}</span>
+        {entry.payload.kind === "decision" &&
+          entry.payload.disposition === "seed-derivation-failed" && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span data-testid="decision-entry-disposition">
+                {t({
+                  id: "trail.entry.meta.disposition.seedDerivationFailed",
+                  message:
+                    "Seed derivation failed — choice kept; shipped layout carried unadapted",
+                })}
+              </span>
+            </>
+          )}
         <span aria-hidden="true">·</span>
         <span>{recordedText()}</span>
         {superseded && replacementEntryId !== undefined && onRevealEntry !== undefined && (

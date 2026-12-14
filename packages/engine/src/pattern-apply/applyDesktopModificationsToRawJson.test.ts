@@ -937,3 +937,50 @@ describe("applyDesktopModificationsToRawJson — a provenance-tagged layout: key
     ).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 9. Id-less spacer keys (sp:"10", no id — legal Keyman, shipped by
+//    gautami_inditran / itrans_roman / sudest). The occupant scan must skip
+//    them, never throw on them, and leave them verbatim (R9: no id
+//    materialized onto a spacer).
+// ---------------------------------------------------------------------------
+
+describe("applyDesktopModificationsToRawJson — id-less spacer keys", () => {
+  it("occupant scan skips an id-less spacer, placement lands, spacer verbatim", () => {
+    const json = JSON.stringify({
+      phone: {
+        layer: [
+          {
+            id: "default",
+            row: [
+              {
+                id: 1,
+                key: [
+                  { sp: "10", width: "50" },
+                  { id: "U_0031", text: "1" },
+                  { id: "K_Q", text: "q" },
+                ],
+              },
+            ],
+          },
+          { id: "shift", row: [{ id: 1, key: [{ id: "K_SHIFT", text: "Shift" }] }] },
+        ],
+      },
+    });
+    const { json: out, warnings } = applyDesktopModificationsToRawJson(
+      json,
+      { removals: [], placements: [{ char: "ə", baseKey: "K_1" }] },
+      resolverCtxFor(BARE_KMN_RAW),
+    );
+    const parsed = JSON.parse(out) as {
+      phone: { layer: Array<{ id: string; row: Array<{ key: Array<Record<string, unknown>> }> }> };
+    };
+    const keys = parsed.phone.layer[0]!.row.flatMap((r) => r.key);
+    expect(keys).toHaveLength(3);
+    expect(keys[0]).toEqual({ sp: "10", width: "50" });
+    expect("id" in keys[0]!).toBe(false);
+    const occupant = keys.find((k) => k["id"] === "U_0031")!;
+    expect(occupant["sk"]).toEqual([{ id: "U_0259", text: "ə" }]);
+    expect(warnings).toEqual([]);
+  });
+});

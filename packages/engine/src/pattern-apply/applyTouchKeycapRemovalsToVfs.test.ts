@@ -392,6 +392,55 @@ describe("applyTouchKeycapRemovalsToVfs", () => {
     expect(keys.find((k) => k.id === "U_0062")?.text).toBe("b"); // sibling untouched
   });
 
+  it("leaves an id-less spacer host (sk/multitap/flick) untouched — an empty-id address matches nothing", () => {
+    // Regression: the raw pass coalesced a missing host id to "", so one
+    // empty-id deletion address stripped every spacer's sub-entries,
+    // neutralized the spacer itself, and materialized an id onto it (R9).
+    const spacerJson = JSON.stringify({
+      phone: {
+        layer: [
+          {
+            id: "default",
+            row: [
+              {
+                id: 1,
+                key: [
+                  {
+                    sp: "10",
+                    width: "50",
+                    sk: [{ id: "U_00E1", text: "á" }],
+                    multitap: [{ id: "U_00E9", text: "é" }],
+                    flick: { ne: { id: "U_0301", text: "́" } },
+                  },
+                  { id: "U_0062", text: "b" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const vfs = createVirtualFS([
+      { path: "source/test.kmn", content: "c test\n", isBinary: false },
+      { path: "source/test.keyman-touch-layout", content: spacerJson, isBinary: false },
+    ]);
+
+    const { warnings } = applyTouchKeycapRemovalsToVfs(
+      vfs,
+      "test",
+      new Set([
+        "phone:default:",
+        "phone:default::sk:U_00E1",
+        "phone:default::multitap:U_00E9",
+        "phone:default::flick:ne",
+      ]),
+    );
+
+    expect(warnings).toEqual([]);
+    // Nothing matched, so the file is not even reformatted.
+    expect(vfs.get("source/test.keyman-touch-layout")!.content).toBe(spacerJson);
+  });
+
   it("is a silent no-op when the deletion set is empty", () => {
     const vfs = makeVfs();
     const before = vfs.get("source/test.keyman-touch-layout")!.content;

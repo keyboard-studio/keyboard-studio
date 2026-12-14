@@ -826,3 +826,56 @@ describe("TouchSeedSourcePanel — narrow viewport preview sheet", () => {
     expect(screen.queryByTestId("seed-source-preview-sheet")).toBeNull();
   });
 });
+
+// Derivation failure disposition (R4 advisory): import-adapt failure gets
+// honest copy (shipped layout kept as-is, reseed still available), Confirm
+// not gated, disposition recorded with the kept choice. Reseed failure
+// records NO disposition -- that label means the shipped layout is carried
+// unadapted, and reseed discards it.
+describe("TouchSeedSourcePanel — derivation failure disposition", () => {
+  it("shows kept-as-is copy and records seed-derivation-failed on confirm", () => {
+    seedStart(PHONE_ONLY_JSON);
+    const errorSpy = vi.spyOn(devLog, "error").mockImplementation(() => undefined);
+    vi.mocked(deriveSeedLayout).mockImplementationOnce(() => {
+      throw new TypeError("simulated derivation failure");
+    });
+
+    render(<TouchSeedSourceHost onComplete={() => undefined} onBack={() => undefined} />, {
+      withStepNav: true,
+    });
+
+    const note = screen.getByTestId("seed-source-preview-error");
+    expect(note.textContent).toContain("kept as-is");
+    expect(note.textContent).toContain("Reseed from desktop");
+
+    fireEvent.click(screen.getByTestId("seed-source-confirm"));
+    expect(recordedSeed()).toBe("import-adapt");
+    const recorded = getDecisionSnapshot()["touch-seed-source"];
+    expect(recorded?.disposition).toBe("seed-derivation-failed");
+    expect(recorded?.dispositionErrorClass).toBe("TypeError");
+    errorSpy.mockRestore();
+  });
+
+  it("reseed failure: preview error copy, confirm not gated, NO disposition recorded", () => {
+    seedStart(); // no shipped layout -> defaults to reseed-from-desktop
+    const errorSpy = vi.spyOn(devLog, "error").mockImplementation(() => undefined);
+    vi.mocked(deriveSeedLayout).mockImplementationOnce(() => {
+      throw new TypeError("simulated derivation failure");
+    });
+
+    render(<TouchSeedSourceHost onComplete={() => undefined} onBack={() => undefined} />, {
+      withStepNav: true,
+    });
+
+    const note = screen.getByTestId("seed-source-reseed-preview-error");
+    expect(note.textContent).toContain("Could not derive a preview");
+    expect(note.textContent).not.toContain("kept as-is");
+
+    fireEvent.click(screen.getByTestId("seed-source-confirm"));
+    expect(recordedSeed()).toBe("reseed-from-desktop");
+    const recorded = getDecisionSnapshot()["touch-seed-source"];
+    expect(recorded?.disposition).toBeUndefined();
+    expect(recorded?.dispositionErrorClass).toBeUndefined();
+    errorSpy.mockRestore();
+  });
+});

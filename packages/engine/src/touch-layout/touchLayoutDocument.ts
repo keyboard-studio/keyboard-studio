@@ -40,7 +40,12 @@ export interface RawSubKey {
 
 /** A single key object as it appears in the raw `.keyman-touch-layout` JSON. */
 export interface RawKey {
-  id: string;
+  /**
+   * Absent on spacer keys (`sp:"10"` with no id is legal Keyman and ships in
+   * real layouts, e.g. sudest). Raw-path code must never assume a string
+   * here, and must not materialize an id onto such a key (R9 verbatim).
+   */
+  id?: string;
   text?: string;
   output?: string;
   sp?: string | number;

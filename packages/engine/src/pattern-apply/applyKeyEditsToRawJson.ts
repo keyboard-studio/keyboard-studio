@@ -478,7 +478,7 @@ function toReflowGeometry(key: RawKey): ReflowKeyGeometry {
   const width = toWireNumber(key["width"]);
   const pad = toWireNumber(key["pad"]);
   return {
-    id: key.id,
+    id: key.id ?? "",
     ...(sp !== undefined ? { sp } : {}),
     ...(width !== undefined ? { width } : {}),
     ...(pad !== undefined ? { pad } : {}),
@@ -596,8 +596,10 @@ function applyMoveToLayer(
     warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`, "no-change");
     return;
   }
+  // An id-less spacer on the target layer never collides: undefined ===
+  // undefined would false-collide with an id-less moved/copied key.
   const collides = targetLayer.rows.some((r) =>
-    r.keys.some((k) => k.id === resolved.key.id),
+    r.keys.some((k) => k.id !== undefined && k.id === resolved.key.id),
   );
   if (collides) {
     warnUnresolved(
@@ -679,8 +681,10 @@ function applyCopyToLayer(
     warnUnresolved(warnings, op, `target layer "${op.toLayer}" is the key's own layer — no change`, "no-change");
     return;
   }
+  // An id-less spacer on the target layer never collides: undefined ===
+  // undefined would false-collide with an id-less moved/copied key.
   const collides = targetLayer.rows.some((r) =>
-    r.keys.some((k) => k.id === resolved.key.id),
+    r.keys.some((k) => k.id !== undefined && k.id === resolved.key.id),
   );
   if (collides) {
     warnUnresolved(

@@ -381,8 +381,10 @@ export interface PlacementResolverContext {
   readonly ruleIndex: TouchKeyRuleIndex;
 }
 
-/** The id family of a touch key id (`K_` / `T_` / `U_`), or undefined for an unclassified id. */
-export function touchKeyIdFamily(id: string): "K_" | "T_" | "U_" | undefined {
+/** The id family of a touch key id (`K_` / `T_` / `U_`), or undefined for an
+ *  unclassified or absent id (id-less spacer keys carry no family). */
+export function touchKeyIdFamily(id: string | undefined): "K_" | "T_" | "U_" | undefined {
+  if (id === undefined) return undefined;
   const upper = id.toUpperCase();
   if (upper.startsWith("K_")) return "K_";
   if (upper.startsWith("T_")) return "T_";

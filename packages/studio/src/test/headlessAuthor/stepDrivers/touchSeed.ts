@@ -4,11 +4,18 @@
 // touch_seed_source: the chooser starts on the recorded choice, else Import &
 // adapt when the copied keyboard ships a usable touch layout, else Reseed
 // (touchSeedSourceContinue.ts defaultTouchSeedSource). The panel derives the
-// seed that card previews with deriveSeedLayout (deriveSeedPreview) before
-// Confirm; the driver derives it too, so a seed the product cannot derive stops
-// the case here rather than at the output. Confirm is the same two calls the
-// panel makes: clear the touch draft when the pick changes, record the decision
-// through the gallery host's onChange. The step passes no result.
+// seed that card previews with deriveSeedLayout (deriveSeedPreviewOutcome)
+// before Confirm; the driver derives it too. R4 advisory, same as the panel:
+// a derivation failure does NOT stop the walk -- the choice is kept. Only an
+// import-adapt failure records the seed-derivation-failed disposition (on the
+// decision and the report step): it means the shipped layout is carried
+// unadapted, which a reseed failure never does (reseed discards it), so a
+// reseed failure records no disposition, exactly as the panel confirms it.
+// Confirm is the same two calls the panel makes: clear the touch draft when
+// the pick changes, record the decision through the gallery host's onChange.
+// The step passes no result. A null startIr is distinct: no derivation was
+// attempted and the working copy never instantiated, so the case stops here
+// rather than failing obscurely downstream.
 //
 // touch: AddTouchAdapter's completion with the assignments TouchGallery would
 // pass for an author who edits nothing (an empty list): the step's decision is
@@ -25,7 +32,7 @@ import touchSeedSourceModule from "../../../survey/questions/gallery/touchSeedSo
 import {
   clearTouchDraftOnSeedChange,
   defaultTouchSeedSource,
-  deriveSeedPreview,
+  deriveSeedPreviewOutcome,
   startShipsUsableTouch,
 } from "../../../survey/touchSeedSource/touchSeedSourceContinue.ts";
 import { StepFailure } from "../stepFailure.ts";
@@ -60,27 +67,48 @@ export const touchSeedDrivers: StepDrivers = {
       defaultValue: selected,
       proposalSource: "defaultTouchSeedSource",
     });
-    ctx.report.addStep(step);
-
-    const preview =
-      wc.startIr === null
-        ? null
-        : deriveSeedPreview(wc.startIr, resolveStartTouchJson(wc.startVfs), step.value, currentMods(wc));
-    if (preview === null) {
+    if (wc.startIr === null) {
+      ctx.report.addStep(step);
       throw new StepFailure({
         step: STEP_ID,
         decisionId: DECISION_ID,
         kind: "proposal-threw",
-        detail: `deriveSeedLayout produced no seed for "${step.value}"`,
+        detail: `no startIr at touch_seed_source -- seed derivation not attempted for "${step.value}"`,
       });
     }
+
+    const outcome = deriveSeedPreviewOutcome(
+      wc.startIr,
+      resolveStartTouchJson(wc.startVfs),
+      step.value,
+      currentMods(wc),
+    );
+    // Disposition only for import-adapt (see header): a reseed failure
+    // records none, and its report step must not claim shipped carried.
+    const failure =
+      outcome.preview === null && step.value === "import-adapt" ? outcome : undefined;
+    if (failure !== undefined) {
+      step.disposition = "seed-derivation-failed";
+      step.dispositionDetail =
+        `deriveSeedLayout threw (${failure.errorClass}) for "${step.value}"; ` +
+        `choice kept, shipped touch layout carried unadapted`;
+    }
+    ctx.report.addStep(step);
 
     clearTouchDraftOnSeedChange(step.value, stored);
     makeGalleryOnChange({
       module: touchSeedSourceModule,
       stepId: STEP_ID,
       deps: buildGalleryHostDeps(),
-    })(step.value);
+    })(
+      step.value,
+      failure !== undefined
+        ? {
+            disposition: "seed-derivation-failed",
+            dispositionErrorClass: failure.errorClass,
+          }
+        : undefined,
+    );
     return undefined;
   },
 

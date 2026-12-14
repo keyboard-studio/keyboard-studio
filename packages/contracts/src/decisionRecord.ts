@@ -301,6 +301,18 @@ export type DecisionPayload =
        * {@link DECISION_SUMMARY_LIMIT} at the schema boundary.
        */
       summary: string;
+      /**
+       * A visible disposition recorded WITH the decision when settling it
+       * could not do everything the choice normally implies — today only
+       * `seed-derivation-failed`: the touch-seed-source choice was kept, but
+       * deriving its seed layout threw, so the shipped layout is carried
+       * unadapted. Absent = settled normally. Additive optional field: older
+       * readers drop it, the value/provenance facts stand without it.
+       */
+      disposition?: "seed-derivation-failed";
+      /** The derivation failure's error class (e.g. "TypeError"), when known.
+       *  Diagnostic metadata for the record; never rendered raw (FR-008). */
+      dispositionErrorClass?: string;
     };
 
 /**

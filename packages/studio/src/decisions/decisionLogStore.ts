@@ -216,7 +216,16 @@ export function payloadsEqual(a: DecisionPayload, b: DecisionPayload): boolean {
     // handles. The summary is the host's rendering OF the value, so equal
     // values are the same decision even if a later build words the summary
     // differently — the recorded summary stands.
-    return a.decisionId === b.decisionId && deepEqual(a.value, b.value);
+    // The disposition is part of what was settled: the same value recorded
+    // once with a derivation failure and once without (or vice versa) is a
+    // changed fact, not an identical revisit — otherwise the disposition
+    // could never land on, or clear from, an already-recorded value.
+    return (
+      a.decisionId === b.decisionId &&
+      deepEqual(a.value, b.value) &&
+      a.disposition === b.disposition &&
+      a.dispositionErrorClass === b.dispositionErrorClass
+    );
   }
   if (a.kind === "base-contribution" && b.kind === "base-contribution") {
     // `startingKeyCount` is optional (absent means "not measured", never a

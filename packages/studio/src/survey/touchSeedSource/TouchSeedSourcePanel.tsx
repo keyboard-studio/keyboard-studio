@@ -65,7 +65,7 @@ import { touchDesktopModifications } from "../../lib/touchStepCompletion.ts";
 import {
   clearTouchDraftOnSeedChange,
   defaultTouchSeedSource,
-  deriveSeedPreview,
+  deriveSeedPreviewOutcome,
   parseBaseTouchPreview,
   startShipsUsableTouch,
 } from "./touchSeedSourceContinue.ts";
@@ -226,10 +226,23 @@ export function TouchSeedSourceRenderer({ value, onChange }: DecisionRendererPro
   // apply on top of it.
   // ---------------------------------------------------------------------------
 
-  const currentSeedPreview = useMemo<{ json: string; unplacedChars: string[] } | null>(() => {
-    if (startIr === null) return null;
-    return deriveSeedPreview(startIr, rawJson, selected, mods);
+  // The outcome (not just the preview) so Confirm can record the
+  // seed-derivation-failed disposition when import-adapt derivation threw
+  // (that disposition means the shipped layout is carried unadapted -- true
+  // only for import-adapt; reseed discards the shipped layout, so a reseed
+  // failure records none). A null startIr is NOT a derivation failure --
+  // nothing was attempted -- so it carries no error class either.
+  const seedPreviewOutcome = useMemo<{
+    preview: { json: string; unplacedChars: string[] } | null;
+    errorClass?: string;
+  }>(() => {
+    if (startIr === null) return { preview: null };
+    const outcome = deriveSeedPreviewOutcome(startIr, rawJson, selected, mods);
+    return outcome.preview === null
+      ? { preview: null, errorClass: outcome.errorClass }
+      : { preview: outcome.preview };
   }, [startIr, selected, rawJson, mods]);
+  const currentSeedPreview = seedPreviewOutcome.preview;
 
   // Named string locals computed BEFORE the JSX below — the message body
   // must not embed a conditional (ternary) expression as a direct <Trans>
@@ -280,11 +293,21 @@ export function TouchSeedSourceRenderer({ value, onChange }: DecisionRendererPro
    */
   function renderTouchOsk(errorTestId: string) {
     if (currentSeedPreview === null) {
+      // Import-adapt failure is not a reseed failure: the shipped layout is
+      // kept verbatim and carried unadapted, and reseed remains available.
+      // Say exactly that -- never imply the layout was adapted or previewed.
       return (
         <p data-testid={errorTestId} style={fallbackNoteStyle}>
-          <Trans id="editor.touchSeed.reseedPreviewError">
-            Could not derive a preview from the current desktop work.
-          </Trans>
+          {selected === "import-adapt" ? (
+            <Trans id="editor.touchSeed.importAdaptPreviewError">
+              The shipped touch layout will be kept as-is — it could not be previewed or adapted
+              here. You can still choose Reseed from desktop instead.
+            </Trans>
+          ) : (
+            <Trans id="editor.touchSeed.reseedPreviewError">
+              Could not derive a preview from the current desktop work.
+            </Trans>
+          )}
         </p>
       );
     }
@@ -309,8 +332,20 @@ export function TouchSeedSourceRenderer({ value, onChange }: DecisionRendererPro
     clearTouchDraftOnSeedChange(selected, storedSeedSource);
     // Spec 090 T012: the record itself is the host's — onChange records the
     // touch-seed-source decision (provenance "asked", this step) and runs
-    // the module's apply.
-    onChange(selected);
+    // the module's apply. R4 advisory: a failed derivation never gates the
+    // confirm -- the choice is kept. The seed-derivation-failed disposition
+    // rides with it only for import-adapt (shipped layout carried
+    // unadapted); a reseed failure carries nothing shipped, so it records
+    // no disposition -- the reseed preview error copy above is its signal.
+    onChange(
+      selected,
+      selected === "import-adapt" && seedPreviewOutcome.errorClass !== undefined
+        ? {
+            disposition: "seed-derivation-failed",
+            dispositionErrorClass: seedPreviewOutcome.errorClass,
+          }
+        : undefined,
+    );
     onComplete(undefined);
   }
 
