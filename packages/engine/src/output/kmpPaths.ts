@@ -121,21 +121,25 @@ export function resolveFilename(baseFilename: string, filename: string): string 
   return pathUtils.normalize(dir === "" ? f : `${dir}/${f}`);
 }
 
-/** One `<Files>` member that does not resolve to a staged VFS key. */
-export interface MissingKpsMember {
+/** One `<Files>` member, as spelled and as resolved to a VFS key. */
+export interface KpsMember {
   /** The reference as the descriptor spells it. */
   ref: string;
-  /** The VFS key it resolves to (and that is absent). */
+  /** The VFS key it resolves to. */
   resolved: string;
 }
 
+/** One `<Files>` member that does not resolve to a staged VFS key. */
+export type MissingKpsMember = KpsMember;
+
 /**
- * Member-resolution preflight for `buildKmp`: every `<Files><File><Name>`
- * in the descriptor, resolved with the SAME {@link resolveFilename}
- * kmc-package will use, checked against the staged VFS. Returns the
- * members that would fail packaging with KM04003, so the build can name
- * them all in one studio diagnostic instead of invoking kmc-package to
- * fail one opaque member at a time.
+ * Every `<Files><File><Name>` in the descriptor, resolved with the SAME
+ * {@link resolveFilename} kmc-package will use. This is the one member
+ * parse `buildKmp`'s preflights share: {@link findMissingKpsMembers}
+ * checks each against the staged VFS (the members that would fail
+ * packaging with KM04003, named in one studio diagnostic instead of
+ * invoking kmc-package to fail one opaque member at a time), and the
+ * member-not-binary preflight inspects the resolved entries' content.
  *
  * Only `<Files>` members are checked — those are the only references
  * kmc-package loads (`getMemberFileData`); `<Options>` files and
@@ -157,14 +161,10 @@ export interface MissingKpsMember {
  * does not exist and be reported missing. Neither form occurs in the
  * corpus descriptors this preflight guards.
  */
-export function findMissingKpsMembers(
-  kpsText: string,
-  kpsPath: string,
-  has: (vfsKey: string) => boolean,
-): MissingKpsMember[] {
+export function listKpsMembers(kpsText: string, kpsPath: string): KpsMember[] {
   const filesBlock = /<Files(?:\s[^>]*)?>([\s\S]*?)<\/Files\s*>/i.exec(kpsText)?.[1];
   if (filesBlock === undefined) return [];
-  const missing: MissingKpsMember[] = [];
+  const members: KpsMember[] = [];
   const seen = new Set<string>();
   for (const block of filesBlock.match(/<File(?:\s[^>]*)?>[\s\S]*?<\/File\s*>/gi) ?? []) {
     const raw = /<Name(?:\s[^>]*)?>([^<]*)<\/Name\s*>/i.exec(block)?.[1];
@@ -181,9 +181,17 @@ export function findMissingKpsMembers(
     const resolved = resolveFilename(kpsPath, ref);
     if (seen.has(resolved)) continue;
     seen.add(resolved);
-    if (!has(resolved)) missing.push({ ref, resolved });
+    members.push({ ref, resolved });
   }
-  return missing;
+  return members;
+}
+
+export function findMissingKpsMembers(
+  kpsText: string,
+  kpsPath: string,
+  has: (vfsKey: string) => boolean,
+): MissingKpsMember[] {
+  return listKpsMembers(kpsText, kpsPath).filter((m) => !has(m.resolved));
 }
 
 /**

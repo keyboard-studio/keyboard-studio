@@ -16,6 +16,7 @@ import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { applyDecisionEffects, type ReducerDeps } from "../steps/reducer.ts";
 import { applyPatchToWorkingCopy } from "../lib/applyPatchToWorkingCopy.ts";
 import { readVfsText } from "../lib/vfsText.ts";
+import { isBinaryPath } from "../lib/binaryPath.ts";
 import { identityLanguagePatch } from "../lib/identityLanguagePatch.ts";
 import { authoringTrackProviderModule } from "../survey/questions/authoringTrackProvider.ts";
 import { baseKeyboardProviderModule } from "./baseKeyboardProvider.ts";
@@ -60,7 +61,6 @@ export function announceSc004Skip(label: string, skipTest: (name: string) => voi
 export function loadVfs(kb: { id: string; group: string }): VirtualFS {
   const rootDir = join(CORPUS, kb.group, kb.id);
   const files: { path: string; content: string | Uint8Array; isBinary: boolean }[] = [];
-  const isBinary = (p: string) => /\.(ico|png|jpg|jpeg|gif|kmx|kvk|ttf|woff2?)$/i.test(p);
   const walk = (dir: string): void => {
     for (const name of readdirSync(dir)) {
       const abs = join(dir, name);
@@ -70,7 +70,7 @@ export function loadVfs(kb: { id: string; group: string }): VirtualFS {
         walk(abs);
       } else {
         files.push(
-          isBinary(rel)
+          isBinaryPath(rel)
             ? { path: rel, content: new Uint8Array(readFileSync(abs)), isBinary: true }
             : { path: rel, content: readFileSync(abs, "utf-8"), isBinary: false },
         );
@@ -98,7 +98,7 @@ export function loadVfs(kb: { id: string; group: string }): VirtualFS {
     if (have.has(rel) || !existsSync(abs)) continue;
     have.add(rel);
     files.push(
-      isBinary(rel)
+      isBinaryPath(rel)
         ? { path: rel, content: new Uint8Array(readFileSync(abs)), isBinary: true }
         : { path: rel, content: readFileSync(abs, "utf-8"), isBinary: false },
     );
@@ -114,7 +114,7 @@ export function loadVfs(kb: { id: string; group: string }): VirtualFS {
     if (have.has(key) || !existsSync(abs)) continue;
     have.add(key);
     files.push(
-      isBinary(raw)
+      isBinaryPath(raw)
         ? { path: key, content: new Uint8Array(readFileSync(abs)), isBinary: true }
         : { path: key, content: readFileSync(abs, "utf-8"), isBinary: false },
     );
