@@ -85,11 +85,18 @@ export interface CarveMutateOptions {
   loud?: boolean;
   /**
    * Optional sink for the carve pipeline's warnings (slot-removal blocks
-   * and skips from deriveCarvedIr). The patch shape cannot carry them, so
-   * without a sink they are dropped — callers that surface projection
-   * warnings (projectWorkingCopyVfs) pass one. Added in spec 089 T021's
-   * wake: the legacy projection path pushed applyStoreSlotRemovals'
-   * warnings directly, and the un-gated seam path must not lose them.
+   * and skips from deriveCarvedIr) merged with its notices (informational
+   * removals, e.g. a dangling outs() stripped from a composite store).
+   * The patch shape cannot carry them, so without a sink they are dropped
+   * — callers that surface projection warnings (projectWorkingCopyVfs)
+   * pass one. Added in spec 089 T021's wake: the legacy projection path
+   * pushed applyStoreSlotRemovals' warnings directly, and the un-gated
+   * seam path must not lose them; notices ride the same channel so a
+   * store/rule removal the pipeline performed is never silent. The one
+   * exception is the routine coordinated paired-store drop: that is the
+   * expected outcome of carving a paired slot (its partner-char
+   * collateral already surfaces via cascadedRemovals), and warning on
+   * every paired carve would drown the real warnings.
    */
   onWarnings?: (warnings: readonly string[]) => void;
 }
@@ -171,7 +178,11 @@ export function buildCarvePatch(
   // derivation below. deletedItemIds carries the #1809 §1 aggregated union
   // (effectiveItemIds) so the pipeline and the legacy derivation consume the
   // same pruned result.
-  const { ir: carved, warnings: carveWarnings } = deriveCarvedIr(startIr, {
+  const {
+    ir: carved,
+    warnings: carveWarnings,
+    notices: carveNotices,
+  } = deriveCarvedIr(startIr, {
     deletedNodeIds,
     deletedItemIds: effectiveItemIds,
     ...(opts?.fallbackPolicy !== undefined ? { fallbackPolicy: opts.fallbackPolicy } : {}),
@@ -180,7 +191,13 @@ export function buildCarvePatch(
       : {}),
     ...(opts?.loud === true ? { loud: true as const } : {}),
   });
-  if (carveWarnings.length > 0) opts?.onWarnings?.(carveWarnings);
+  const surfaced = [
+    ...carveWarnings,
+    ...carveNotices.filter(
+      (n) => !n.startsWith("[store-slot] coordinated removal"),
+    ),
+  ];
+  if (surfaced.length > 0) opts?.onWarnings?.(surfaced);
 
   return {
     groups: carved.groups,

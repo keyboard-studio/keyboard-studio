@@ -92,16 +92,27 @@ const KMN_PATH = `source/${ID}.kmn`;
 const KVKS_PATH = `source/${ID}.kvks`;
 const TOUCH_PATH = `source/${ID}.keyman-touch-layout`;
 
+// Canonical shipped form (ADR 0005: the codec round-trips shipped .kvks
+// byte-for-byte; header flags are key102/displayunderlying/usealtgr).
+// The previous compact fixture used a non-existent <useunderlying/> flag
+// and non-canonical formatting, which the single producer legitimately
+// rewrites — that broke the byte-equality assertion below (#3117).
 const KVKS = [
-  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<?xml version="1.0" encoding="utf-8"?>',
   "<visualkeyboard>",
-  "<header><version>10.0</version><kbdname>tiny</kbdname><flags><useunderlying/></flags></header>",
-  '<encoding name="unicode" fontname="Arial" fontsize="-12">',
-  '<layer shift="">',
-  '<key vkey="K_A">a</key>',
-  '<key vkey="K_E">e</key>',
-  "</layer>",
-  "</encoding>",
+  "  <header>",
+  "    <version>10.0</version>",
+  "    <kbdname>tiny</kbdname>",
+  "    <flags>",
+  "      <displayunderlying/>",
+  "    </flags>",
+  "  </header>",
+  '  <encoding name="unicode" fontname="Arial" fontsize="-12">',
+  '    <layer shift="">',
+  '      <key vkey="K_A">a</key>',
+  '      <key vkey="K_E">e</key>',
+  "    </layer>",
+  "  </encoding>",
   "</visualkeyboard>",
   "",
 ].join("\n");
