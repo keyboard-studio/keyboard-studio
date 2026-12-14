@@ -24,7 +24,11 @@ import { parseSlotId, makeSlotId } from "./slotId.js";
 import { classifyStoreSlotEdit } from "./applyStoreSlotRemovals.js";
 import { resolveCarveCascade } from "./carveCascade.js";
 import { readVfsText, resolveOskAssetPaths, xmlUnescape } from "./oskAssetShared.js";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
+import {
+  parseTouchLayoutDocument,
+  serializeTouchLayoutDocument,
+  tryParseTouchLayoutDocument,
+} from "../touch-layout/touchLayoutDocument.js";
 import { elementAtOffset } from "../shared/rule-shape.js";
 
 // ---------------------------------------------------------------------------
@@ -388,13 +392,8 @@ function prepareTouchKeycapScan(
   keepInertTouchChars: ReadonlySet<string> | undefined,
   production: { ir: KeyboardIR; ruleIndex: ReturnType<typeof buildTouchKeyRuleIndex> } | undefined,
 ): { data: unknown; platformObjects: Record<string, unknown>[]; ctx: TouchKeycapMatchContext } | null {
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (!data || typeof data !== "object") return null;
+  const data = tryParseTouchLayoutDocument(raw);
+  if (data === undefined) return null;
 
   // U_<HEX> ids that encode a carved character (KMW derives both output and
   // label from a U_ id, independent of the .kmn rules).
@@ -729,7 +728,7 @@ function clearTouchKeycaps(
   }
 
   if (changed) {
-    vfs.set(touchPath, JSON.stringify(data, null, TOUCH_LAYOUT_JSON_INDENT), false);
+    vfs.set(touchPath, serializeTouchLayoutDocument(data), false);
   }
 }
 
@@ -860,7 +859,7 @@ export function scanRemovedTouchKeyIds(
 function touchLayoutKeyIds(json: string): Set<string> | null {
   let data: unknown;
   try {
-    data = JSON.parse(json);
+    data = parseTouchLayoutDocument(json);
   } catch {
     return null;
   }

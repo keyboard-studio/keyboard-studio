@@ -82,11 +82,12 @@ import { touchKeyIdFamily } from "./touch-mechanism-shared.js";
 import {
   isRawLayer,
   isRawPlatform,
+  parseTouchLayoutDocument,
+  serializeTouchLayoutDocument,
   type RawKey,
   type RawLayer,
   type RawPlatform,
-} from "./touch-layout-wire-format.js";
-import { TOUCH_LAYOUT_JSON_INDENT } from "../codec/parse-touch.js";
+} from "../touch-layout/touchLayoutDocument.js";
 
 /**
  * Legacy touch-layer-id aliases, keyed by {@link comboToTouchLayerId}'s
@@ -139,7 +140,7 @@ export function propagateDesktopLayersToTouch(
   assignments: ReadonlyArray<MechanismAssignment>,
 ): PropagateDesktopLayersToTouchResult {
   const warnings: string[] = [];
-  const layout = JSON.parse(rawTouchJsonString) as Record<string, unknown>;
+  const layout = parseTouchLayoutDocument(rawTouchJsonString);
 
   // -------------------------------------------------------------------------
   // Step 1 — union the combos already in the IR with those referenced by
@@ -249,7 +250,7 @@ export function propagateDesktopLayersToTouch(
     }
   }
 
-  return { json: JSON.stringify(layout, null, TOUCH_LAYOUT_JSON_INDENT), warnings };
+  return { json: serializeTouchLayoutDocument(layout), warnings };
 }
 
 // ---------------------------------------------------------------------------

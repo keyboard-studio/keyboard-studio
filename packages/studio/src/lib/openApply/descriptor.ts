@@ -2,7 +2,7 @@
 // author's language list goes into the keyboard's own `.kps` when it is applied,
 // as a precomputed `files` change (one undo record). Only the `<Languages>`
 // block can differ; every other byte of the descriptor is the file's own.
-// This module only BUILDS the change; applying it is `lib/descriptorOpenCommit.ts`.
+// This module only BUILDS the change; applying it is the write port (`lib/editPort`).
 
 import { patchOpenKpsInfo, type OpenKpsInfoPatch } from "@keyboard-studio/engine";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";

@@ -110,7 +110,6 @@ import {
   resolveTouchLayerId,
   touchLayerForChar,
   enumerateTouchMethodsForChar,
-  applyTouchKeycapRemovalsToLayout,
   applyTouchAssignmentsToRawJson,
   applyTouchKeycapRemovalsToRawJson,
   collectCompositionMethod,
@@ -142,9 +141,11 @@ import type {
 } from "@keyboard-studio/engine";
 import { summarizeInventory } from "@keyboard-studio/engine/kmAssist";
 import {
-  buildTouchLayoutJson,
-  deriveSeedLayout,
-} from "../../lib/buildTouchLayoutJson.ts";
+  effectiveTouchLayout,
+  gateTouchLayout,
+  realTouchEdits,
+  withoutDeletedTouchMethods,
+} from "../../lib/effectiveTouchLayout.ts";
 import {
   appendIdentityChoiceState,
   appendIdentityDecision,
@@ -166,7 +167,26 @@ import { readVfsText } from "../../lib/vfsText.ts";
 import { useApplyOnOpen } from "../../components/OpenApplyHost.tsx";
 import { guardLeave } from "../../stores/unappliedTextStore.ts";
 import { buildTouchReseedChange } from "../../lib/openApply/touchReseed.ts";
-import { commitTouchEditOnOpen, commitTouchOpOnOpen, groupTouchCommitsOnOpen, installRulesOnOpen } from "./touchOpenCommit.ts";
+import { commitTouchOpOnOpen, groupTouchCommitsOnOpen, installRulesOnOpen } from "./touchOpenCommit.ts";
+import { createEditPort } from "../../lib/editPort/createEditPort.ts";
+import {
+  buildTouchMechanismRef,
+  isProducedOnKeyLayer,
+  normalizeTouchSlots,
+  placeMechanisms,
+  removeMechanism,
+  siblingPlacements,
+  siblingsToPlace,
+  stripBulkMembers,
+  type TouchMethod,
+} from "./touchAssignmentDraft.ts";
+import {
+  casePairEdit,
+  deleteMethodEdit,
+  placeEdit,
+  restoreMethodEdit,
+  type TouchPlacementDeps,
+} from "./touchPlacementEdits.ts";
 import { useOpenUndoStore, type TouchKeyRestoreEntry } from "../../stores/openUndoStore.ts";
 import { pendingTouchDeletions, putKeysBack } from "../../lib/openApply/touchRestore.ts";
 import { TOUCH_STEP_ID } from "../../steps/stepIds.ts";
@@ -177,14 +197,11 @@ import {
   formatModifierCombo,
   MODIFIER_TOKEN_LABELS,
 } from "../../lib/modifierTokenLabel.ts";
-import { deriveDesktopModifications } from "../../lib/deriveDesktopModifications.ts";
+import { touchDesktopModifications } from "../../lib/touchStepCompletion.ts";
 import { extractMechanismBaseKey } from "../../lib/extractMechanismBaseKey.ts";
 import { lowercaseFirst } from "../../lib/caseOrder.ts";
 import { subtractMarked } from "../../lib/accountedForGate.ts";
-import {
-  shouldEmitTouchLayout,
-  resolveTouchSeedSource,
-} from "../../lib/touchEmission.ts";
+import { resolveTouchSeedSource } from "../../lib/touchEmission.ts";
 import { useInventoryDiff } from "../../hooks/useInventoryDiff.ts";
 import { useLoanwordSet } from "../../hooks/useLoanwordSet.ts";
 import {
@@ -363,7 +380,6 @@ const selectStyle: CSSProperties = gallerySelectMenuStyle(160);
 // ---------------------------------------------------------------------------
 
 /** The empty/no-op DesktopModifications — the mods memo's fallback when startIr is null. */
-const EMPTY_MODS: DesktopModifications = { removals: [], placements: [] };
 
 /**
  * Stable empty `TouchLayoutIR` — `useKeyEditGuards` (T088) takes a required
@@ -572,35 +588,6 @@ function touchMechanismLabel(
 // style (pageStyle) is no longer imported directly here — it's used via
 // GalleryEmptyState.tsx (the no-inventory guard) rather than inline.
 
-// ---------------------------------------------------------------------------
-// Touch method type
-// ---------------------------------------------------------------------------
-
-// Selectable methods in the chooser. `touch_inherited` is intentionally NOT a
-// chooser option — a character already reachable on the seed layout is shown
-// read-only via the "Existing methods" section and needs no click to keep;
-// nothing is recorded for it. The pattern-apply engine still understands the
-// touch_inherited patternId for a draft persisted from a prior build of this
-// gallery, before the read-only display replaced the accept-to-record
-// suggestion card.
-export type TouchMethod =
-  | "touch_key_replace"
-  | "longpress_alternates"
-  | "flick_gestures"
-  | "multitap";
-
-// ---------------------------------------------------------------------------
-// buildTouchMechanismRef — pure mechanism builder (exported for direct unit
-// testing of the resolved-vkey invariant below).
-//
-// Always writes the RESOLVED physical key into slotValues.hostKey (the pattern slot name) — never the
-// raw "__custom__" sentinel or unresolved typed text. Returns null when
-// `resolvedBaseKey` is null, so the invariant is enforced HERE rather than
-// solely by the canApply gate at the call site (see TouchGallery's
-// buildMechanismRef closure and handleApply below, which mirror
-// MechanismGallery's `if (resolvedSwapVkey === null) return;` style).
-// ---------------------------------------------------------------------------
-
 /**
  * Seed the touch layer builder's slot state for `char` (requirement 6,
  * defaults-first). `touchLayerForChar` only ever returns `"default"` or
@@ -639,73 +626,6 @@ function touchCorpusFallbackBaseKey(
   const entry = placementMap.touch.find((e) => e.codepoint === codepoint);
   const best = entry?.hosts[0];
   return best !== undefined ? best.vkey : null;
-}
-
-/**
- * Slot values with an absent `layer` filled in as `"default"`.
- *
- * Both appliers treat an absent `layer` as `"default"`, and equality here has
- * to agree or the compatibility guarantee leaks: a ref stored in a draft
- * BEFORE the `layer` slot existed carries `{baseKey, char}`, while a freshly
- * built one carries `{baseKey, char, layer: "default"}`. Comparing raw key
- * sets would call those distinct and duplicate the chip on every revisit.
- * `{K_A, á, default}` vs `{K_A, Á, shift}` stay correctly distinct.
- */
-function normalizeTouchSlots(
-  slots: Record<string, string> | undefined,
-): Record<string, string> {
-  const base = slots ?? {};
-  // Only mechanisms that actually carry a host key participate in layer
-  // targeting; `touch_inherited` has no slotValues at all and must not gain
-  // a phantom one.
-  if (base["hostKey"] === undefined) return base;
-  return base["layer"] === undefined
-    ? { ...base, layer: resolveTouchLayerId(base) }
-    : base;
-}
-
-export function buildTouchMechanismRef(
-  method: TouchMethod,
-  resolvedBaseKey: string | null,
-  flickDirection: string,
-  char: string,
-  // Explicit touch-layer target for the layer combo builder (spec: "a layer
-  // option just like the desktop does" — see `TouchMethodChooser`'s
-  // `touchLayer` prop), now shared by all four methods. Absent (or "") falls
-  // back to the case-derived default below, so a caller that doesn't pass it
-  // (e.g. a pre-picker unit test) is byte-identical.
-  explicitLayer?: string,
-): MechanismRef | null {
-  if (resolvedBaseKey === null) return null;
-  const hk = resolvedBaseKey;
-  // An absent `layer` means "default" to both appliers, but writing it
-  // explicitly is what makes `{K_A, á, default}` and `{K_A, Á, shift}` two
-  // distinct refs under mechanismRefEquals — which is exactly the distinction
-  // a case pair needs.
-  const layer =
-    explicitLayer !== undefined && explicitLayer !== ""
-      ? explicitLayer
-      : touchLayerForChar(char);
-  if (method === "longpress_alternates") {
-    return {
-      patternId: "longpress_alternates",
-      slotValues: { hostKey: hk, char, layer },
-    };
-  }
-  if (method === "flick_gestures") {
-    return {
-      patternId: "flick_gestures",
-      slotValues: { hostKey: hk, direction: flickDirection, char, layer },
-    };
-  }
-  if (method === "touch_key_replace") {
-    return {
-      patternId: "touch_key_replace",
-      slotValues: { hostKey: hk, char, layer },
-    };
-  }
-  // multitap
-  return { patternId: "multitap", slotValues: { hostKey: hk, char, layer } };
 }
 
 // ---------------------------------------------------------------------------
@@ -2068,8 +1988,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // matrix below (mods.length > 0 can trigger emission even with zero Phase E
   // edits).
   const mods = useMemo<DesktopModifications>(() => {
-    if (startIr === null) return EMPTY_MODS;
-    return deriveDesktopModifications(
+    return touchDesktopModifications(
       startIr,
       deletedNodeIds,
       deletedItemIds,
@@ -2132,10 +2051,27 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   const openNoTouch = liveOpen && startVfs !== null && !openTouch && !openTouchUnreadable;
   const applyOnOpen = useApplyOnOpen();
 
+  // The ONE derivation of the Copy-mode touch layout (lib/effectiveTouchLayout):
+  // emission (R11 gate, seed case), method deletions, seed fallback and the
+  // key-edit fold, in projection order. Everything below that reads "the layout"
+  // reads this. Open mode never derives one: the file IS the layout there.
+  const effective = useMemo(() => {
+    if (startIr === null || liveOpen) return null;
+    return effectiveTouchLayout({
+      source: { startIr, startVfs, mods, seedSource: resolvedSeedSource },
+      assignments: [...charTouch.values()],
+      deletedTouchKeyIds,
+      keyEditOverlay,
+      onError: (stage, err) =>
+        devLog.error(`[TouchGallery] effective touch layout (${stage}) failed:`, err),
+    });
+    // touchKey drives re-evaluation when charTouch changes (Map identity is
+    // not stable; the key is). startIr is a stable snapshot post-lockDesktop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startIr, touchKey, startVfs, mods, resolvedSeedSource, deletedTouchKeyIds, keyEditOverlay, liveOpen]);
+
   const touchLayoutResult = useMemo(() => {
-    const appliedEdits = [...charTouch.values()].filter((a) =>
-      a.mechanisms.some((m) => m.patternId !== "touch_inherited"),
-    );
+    const appliedEdits = realTouchEdits(charTouch.values());
     if (startIr === null) return { json: null, warnings: [] };
     // Open without a readable touch file: nothing is derived (the file is created
     // only by the agreed reseed/create change, never emitted at output).
@@ -2159,46 +2095,15 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
         return { json: null, warnings: [] };
       }
     }
-    if (
-      !shouldEmitTouchLayout(resolvedSeedSource, mods, appliedEdits.length > 0)
-    )
-      return { json: null, warnings: [] };
-    // Case B: base ships a touch layout AND the author chose import-adapt →
-    // apply faithfully onto raw JSON copy. Case A (including reseed, which
-    // must NOT receive the shipped layout — R10 discards it): IR-based path.
-    const baseTouchJson =
-      resolvedSeedSource === "reseed-from-desktop"
-        ? undefined
-        : resolveStartTouchJson(startVfs);
-    // `.warnings` (e.g. a genuine "host key not found in any platform's
-    // layer" skip from applyTouchAssignments(ToRawJson)/
-    // applyDesktopModifications) is threaded through — see
-    // `touchApplyWarnings` below, rendered so an "Apply method" click that
-    // the engine could not honour is never a silent no-op. We capture
-    // `built` (not a direct return) because touch method deletions are
-    // applied on top of `.json` before returning; `.warnings` passes through
-    // unchanged.
-    const built = buildTouchLayoutJson(startIr, appliedEdits, {
-      ...(baseTouchJson !== undefined ? { baseTouchJson } : {}),
-      mods,
-      seedSource: resolvedSeedSource,
-    });
-    if (built.json === null) return { json: null, warnings: built.warnings };
-    // Touch method deletions (workingCopyStore.deletedTouchKeyIds) apply on
-    // top of desktop mods + Phase E edits, mirroring projectWorkingCopyVfs's
-    // step order (1.5 carve keycaps, then 1.6 touch deletions) — so the live
-    // vfsTransform/OSK preview never shows a method the author deleted here
-    // in the gallery, not just the final serialized output.
-    return {
-      json: applyTouchKeycapRemovalsToRawJson(built.json, deletedTouchKeyIds)
-        .json,
-      warnings: built.warnings,
-    };
+    // The effective layout's `shown` emission: the one the completion effect
+    // stores with method deletions applied on top, as projection step 1.6 does.
+    // `.warnings` (e.g. a host key not found in any platform's layer) is
+    // threaded through — see `touchApplyWarnings` below.
+    return { json: effective?.shown.json ?? null, warnings: effective?.shown.warnings ?? [] };
     // touchKey drives re-evaluation when charTouch changes (Map identity is
-    // not stable; the key is). baseIr is a stable snapshot post-lockDesktop.
-    // baseVfs is stable after instantiation but included for correctness.
+    // not stable; the key is).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startIr, touchKey, startVfs, mods, resolvedSeedSource, deletedTouchKeyIds, openTouch, liveOpen]);
+  }, [startIr, touchKey, startVfs, effective, deletedTouchKeyIds, openTouch, liveOpen]);
 
   const touchLayoutJson = touchLayoutResult.json;
   // Diagnostic messages for touch assignments the engine could not apply
@@ -2231,25 +2136,8 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     // replayed onto it (a letter placed on the desktop reaches touch only as a
     // suggestion, never as a key) and no seed source re-derives it.
     if (fileTouchLayout !== null) return fileTouchLayout;
-    if (liveOpen || startIr === null) return null;
-    try {
-      const baseTouchJson =
-        resolvedSeedSource === "reseed-from-desktop"
-          ? undefined
-          : resolveStartTouchJson(startVfs);
-      return deriveSeedLayout(startIr, {
-        ...(baseTouchJson !== undefined ? { baseTouchJson } : {}),
-        mods,
-        seedSource: resolvedSeedSource,
-      }).layout;
-    } catch (err) {
-      devLog.error(
-        "[TouchGallery] rawDetectionSeedLayout derivation failed:",
-        err,
-      );
-      return null;
-    }
-  }, [startIr, startVfs, mods, resolvedSeedSource, fileTouchLayout, liveOpen]);
+    return effective?.seed?.rawSeed ?? null;
+  }, [effective, fileTouchLayout]);
 
   // Open: the methods the session log holds as deleted (restorable), and the file's
   // layout with them put back (for naming them only; never written).
@@ -2283,11 +2171,9 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // the gallery, not just at final VirtualFS projection.
   const detectionSeedLayout = useMemo<TouchLayoutIR | null>(() => {
     if (rawDetectionSeedLayout === null) return null;
-    return applyTouchKeycapRemovalsToLayout(
-      rawDetectionSeedLayout,
-      deletedTouchKeyIds,
-    ).layout;
-  }, [rawDetectionSeedLayout, deletedTouchKeyIds]);
+    if (effective !== null) return effective.seed?.seed ?? null;
+    return withoutDeletedTouchMethods(rawDetectionSeedLayout, deletedTouchKeyIds);
+  }, [rawDetectionSeedLayout, effective, deletedTouchKeyIds]);
 
   // The layout the lint (18.6 touch-coverage guard) and the stage-completion
   // gate (FR-008) both audit: the derived layout INCLUDING current Phase E
@@ -2302,19 +2188,11 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // makes touchCoverage/handleContinue see it as uncovered, not just the
   // final serialized VFS.
   const layoutForLintAndGate = useMemo<TouchLayoutIR | null>(() => {
-    if (touchLayoutJson !== null) {
-      try {
-        return parseTouchLayout(touchLayoutJson);
-      } catch (err) {
-        devLog.error(
-          "[TouchGallery] layoutForLintAndGate derivation failed:",
-          err,
-        );
-        return detectionSeedLayout;
-      }
-    }
-    return detectionSeedLayout;
-  }, [touchLayoutJson, detectionSeedLayout]);
+    if (effective !== null) return effective.gate;
+    return gateTouchLayout(touchLayoutJson, detectionSeedLayout, (err) =>
+      devLog.error("[TouchGallery] layoutForLintAndGate derivation failed:", err),
+    );
+  }, [effective, touchLayoutJson, detectionSeedLayout]);
 
   // ---------------------------------------------------------------------------
   // Key mode (spec 063 T072/T073/T075) — the effective layout the schematic
@@ -2337,6 +2215,13 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     id: "editor.assignLoop.touch.open.undoLabel",
     message: "touch layout edit",
   });
+  // The write port for the touch step's placements: update when the touch FILE is
+  // the truth (a keyboard opened for update with a readable touch layout), copy
+  // otherwise (including an update with no touch file yet: its placements stay in the draft).
+  const touchPort = useMemo(
+    () => createEditPort({ applyOnOpen, isUpdate: () => openTouch }),
+    [applyOnOpen, openTouch],
+  );
   // "Reseed touch from desktop" on Open (owner ruling 2026-11-14): the layout Copy
   // builds, written as ONE agreed change that replaces the touch file (or creates
   // it when there is none). The host asks first, with what will change; a decline
@@ -2368,24 +2253,9 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     orphaned: readonly KeyEditOperation[];
   }>(() => {
     if (fileTouchLayout !== null) return { layout: fileTouchLayout, orphaned: [] };
-    if (layoutForLintAndGate === null) return { layout: null, orphaned: [] };
-    if (keyEditOverlay.ops.length === 0) {
-      return { layout: layoutForLintAndGate, orphaned: [] };
-    }
-    try {
-      const { layout, orphaned } = replayKeyEditOverlay(
-        layoutForLintAndGate,
-        keyEditOverlay,
-      );
-      return { layout, orphaned };
-    } catch (err) {
-      devLog.error(
-        "[TouchGallery] effectiveKeyModeLayout overlay replay failed:",
-        err,
-      );
-      return { layout: layoutForLintAndGate, orphaned: [] };
-    }
-  }, [layoutForLintAndGate, keyEditOverlay, fileTouchLayout]);
+    if (effective === null) return { layout: null, orphaned: [] };
+    return { layout: effective.layout, orphaned: effective.orphaned };
+  }, [effective, fileTouchLayout]);
   const effectiveKeyModeLayout = keyModeOverlayReplay.layout;
 
   // ONE derived source (FR-036d): "characters still unplaced" and "keys with
@@ -5728,30 +5598,23 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // deletedExistingTouchMethods above.
   const handleRestoreExistingTouchMethod = useCallback(
     (method: TouchMethodDescriptor) => {
-      if (openTouch) {
-        // Open: the saved key goes back through the seam, and is refused (with a
-        // notice) when the key there has changed since the deletion.
-        const entries = pendingDeletions.get(method.id);
-        if (entries === undefined) return;
-        commitTouchEditOnOpen({ restoreKeys: entries, ids: [method.id] }, openTouchLabel);
-        return;
-      }
-      restoreTouchKey(method.id);
+      // On update the saved key goes back through the seam, and is refused (with a
+      // notice) when the key there has changed since the deletion.
+      touchPort.applyNow(
+        restoreMethodEdit(method.id, pendingDeletions.get(method.id), { label: openTouchLabel, restoreTouchKey }),
+      );
     },
-    [restoreTouchKey, openTouch, pendingDeletions, openTouchLabel],
+    [restoreTouchKey, touchPort, pendingDeletions, openTouchLabel],
   );
 
   // Delete an existing method: on Open a `removeIds` change to the file, else the overlay.
   const handleDeleteExistingTouchMethod = useCallback(
     (id: string) => {
-      if (openTouch) {
-        commitTouchEditOnOpen({ removeIds: [id] }, openTouchLabel);
-        return;
-      }
-      if (openTouchUnreadable) return;
-      deleteTouchKey(id);
+      touchPort.applyNow(
+        deleteMethodEdit(id, { label: openTouchLabel, deleteTouchKey, unreadable: openTouchUnreadable }),
+      );
     },
-    [deleteTouchKey, openTouch, openTouchUnreadable, openTouchLabel],
+    [deleteTouchKey, touchPort, openTouchUnreadable, openTouchLabel],
   );
 
   // ---------------------------------------------------------------------------
@@ -5763,9 +5626,9 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // layoutForLintAndGate, not detectionSeedLayout. detectionSeedLayout is
   // deliberately the pre-Phase-E seed (see its own doc comment above); the
   // suggestion gate needs the layout that reflects everything the reseed
-  // itself already placed via applyDesktopModifications's mods-replay (a
+  // itself already placed via the desktop-modification replay (a
   // Phase C letter whose host key is occupied lands as a longpress sk[]
-  // alternate — see engine/src/pattern-apply/applyDesktopModifications.ts)
+  // alternate — see engine/src/pattern-apply/applyDesktopModificationsToRawJson.ts)
   // PLUS any Phase E edit the author has already recorded in charTouch —
   // layoutForLintAndGate is exactly that union (touchLayoutJson, parsed, when
   // the R11 emission matrix says emit — which "reseed-from-desktop" always
@@ -6238,7 +6101,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   /**
    * Build just the `{ patternId, slotValues }` mechanism for the current
    * method/baseKey/flickDirection state. Callers append this to a char's
-   * existing `mechanisms[]` via {@link appendMechanismToChar} (regression 3,
+   * existing `mechanisms[]` via the draft's append rule (regression 3,
    * multi-method — multiple methods per character) rather than overwriting the assignment.
    *
    * Thin wrapper over {@link buildTouchMechanismRef} (module scope, exported
@@ -6259,274 +6122,100 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     );
   }
 
-  /**
-   * Structural equality for a MechanismRef: same `patternId` and the same
-   * `slotValues` (compared by key set + per-key value, order-independent).
-   * Deliberately not `JSON.stringify` — key order in `slotValues` is not
-   * semantically meaningful, and two refs built from differently-ordered
-   * object literals must still dedupe to one chip.
-   */
-  function mechanismRefEquals(a: MechanismRef, b: MechanismRef): boolean {
-    if (a.patternId !== b.patternId) return false;
-    const aSlots = normalizeTouchSlots(a.slotValues);
-    const bSlots = normalizeTouchSlots(b.slotValues);
-    const aKeys = Object.keys(aSlots);
-    const bKeys = Object.keys(bSlots);
-    if (aKeys.length !== bKeys.length) return false;
-    return aKeys.every((key) => aSlots[key] === bSlots[key]);
-  }
-
-  /**
-   * Append `ref` to `char`'s mechanisms[] in `prev`, returning a new Map
-   * (immutable update — regression 3, multi-method, multiple methods per character).
-   *
-   * Total invariants (hold regardless of call site — prior-QC P1 finding):
-   * - No existing entry for `char` → create a new single-mechanism assignment.
-   * - `touch_inherited` is mutually exclusive with a real configured method —
-   *   appending it when the char already has a real (non-inherited)
-   *   mechanism is a no-op.
-   * - A `ref` that deep-equals a mechanism the char already has is a no-op
-   *   (never append/duplicate an identical MechanismRef — covers re-accepting
-   *   a suggestion or re-applying the same method+baseKey via the chooser).
-   * - A real method REPLACES an existing inherited-only placeholder (`[{
-   *   patternId: "touch_inherited" }]`) rather than sitting alongside it.
-   * - Otherwise → append `ref` to the existing mechanisms[] array.
-   */
-  function appendMechanismToChar(
-    prev: Map<string, TouchAssignment>,
-    char: string,
-    ref: MechanismRef,
-  ): Map<string, TouchAssignment> {
-    const next = new Map(prev);
-    const existing = next.get(char);
-    if (existing === undefined) {
-      next.set(char, {
-        scope: "individual",
-        target: char,
-        modality: "touch",
-        mechanisms: [ref],
-        source: "user",
-      });
-      return next;
-    }
-    const hasRealMechanism = existing.mechanisms.some(
-      (m) => m.patternId !== "touch_inherited",
-    );
-    if (ref.patternId === "touch_inherited" && hasRealMechanism) {
-      return next;
-    }
-    if (existing.mechanisms.some((m) => mechanismRefEquals(m, ref))) {
-      return next;
-    }
-    if (
-      ref.patternId !== "touch_inherited" &&
-      existing.mechanisms.length === 1 &&
-      existing.mechanisms[0]?.patternId === "touch_inherited"
-    ) {
-      next.set(char, { ...existing, mechanisms: [ref] });
-      return next;
-    }
-    next.set(char, { ...existing, mechanisms: [...existing.mechanisms, ref] });
-    return next;
-  }
-
-  /**
-   * Open: write character placements into the touch file now, as one `touch`
-   * change (one undo record, recorded only once applied). Nothing goes into the
-   * in-progress `charTouch` set: the file is the truth, so a placement is never
-   * shown twice (file and overlay) and a declined or refused one leaves the file,
-   * the grid and `charTouch` as they were. `afterApplied` runs once the file holds
-   * the placements (at once when placed precisely, after the author agreed when
-   * asked first), never otherwise.
-   */
-  function placeOnOpen(
-    placements: readonly { char: string; ref: MechanismRef }[],
-    afterApplied?: () => void,
-  ): void {
-    let map = new Map<string, TouchAssignment>();
-    for (const p of placements) map = appendMechanismToChar(map, p.char, p.ref);
-    const assignments = [...map.values()].filter((a) =>
-      a.mechanisms.some((m) => m.patternId !== "touch_inherited"),
-    );
-    if (assignments.length === 0) {
-      afterApplied?.();
-      return;
-    }
-    commitTouchEditOnOpen({ assignments }, openTouchLabel, () => {
-      setSessionPlacedChars((prev) => new Set([...prev, ...assignments.map((a) => a.target)]));
-      afterApplied?.();
-    });
-  }
+  // The placement rules are touchAssignmentDraft.ts's, carried through the write
+  // port by touchPlacementEdits.ts. On update the placements are written into the
+  // touch file now, as one `touch` change (one undo record, recorded only once
+  // applied); on copy they go into the in-progress `charTouch` draft. A handler
+  // makes one `touchPort.applyNow` call and passes what follows a held placement:
+  // it runs at once when the placement is exact, after the author agreed when asked
+  // first, and never for a decline or a refusal.
+  const placementDeps = useMemo<TouchPlacementDeps>(
+    () => ({
+      label: openTouchLabel,
+      setCharTouch,
+      markSessionPlaced: (chars) => setSessionPlacedChars((prev) => new Set([...prev, ...chars])),
+    }),
+    [openTouchLabel],
+  );
 
   const handleCasePairConfirm = useCallback(() => {
     if (casePairProposal === null || casePairProposal.mechanism !== "touch") {
       return;
     }
-    const { originalChar, counterpart, baseKey: hk, targetLayer, baseRef } =
-      casePairProposal;
-
-    if (openTouch) {
-      // Open: the base placement is already in the file, so there is no in-progress
-      // entry to guard against; the capital is written as its own change.
-      placeOnOpen(
-        [
-          {
-            char: counterpart,
-            ref: {
-              patternId: baseRef.patternId,
-              slotValues: {
-                ...(baseRef.slotValues ?? {}),
-                char: counterpart,
-                hostKey: hk,
-                layer: targetLayer,
-              },
-            },
-          },
-        ],
-        clearCompanion,
-      );
-      return;
-    }
-
-    setCharTouch((prev) => {
-      // Stale-base guard (FR-008): the placement this was raised for must
-      // still be present, by object reference — not by target or index.
-      const existing = prev.get(originalChar);
-      if (existing === undefined || !existing.mechanisms.includes(baseRef)) {
-        return prev;
-      }
-      // The counterpart is a DIFFERENT character, so this lands in its own
-      // charTouch entry and cannot interact with the source character's
-      // touch_inherited exclusivity rules.
-      const ref: MechanismRef = {
-        patternId: baseRef.patternId,
-        slotValues: {
-          ...(baseRef.slotValues ?? {}),
-          char: counterpart,
-          hostKey: hk,
-          layer: targetLayer,
-        },
-      };
-      return appendMechanismToChar(prev, counterpart, ref);
-    });
-
-    clearCompanion();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [casePairProposal, clearCompanion, openTouch, openTouchLabel]);
+    touchPort.applyNow(casePairEdit(casePairProposal, placementDeps), clearCompanion);
+  }, [casePairProposal, clearCompanion, touchPort, placementDeps]);
 
   // Confirm the sibling-accent proposal: place every sibling in ONE update
-  // (single Accept places all — spec: "one click to accept all"). Each
-  // uppercase sibling is a DIFFERENT character, so it lands in its own
-  // `charTouch` entry keyed by that character (same idiom
-  // `handleCasePairConfirm` above uses for its own counterpart). A sibling
-  // already produced on its target baseKey+layer is skipped (dedupe, mirrors
-  // the case-pair companion's own `alreadyProduced` predicate) rather than
-  // duplicating a chip.
+  // (single Accept places all: "one click to accept all"). Each uppercase sibling
+  // is a DIFFERENT character, so it lands in its own entry keyed by that character.
+  // A sibling already produced on its target baseKey+layer is skipped (dedupe).
   const handleSiblingAccentConfirm = useCallback(() => {
     if (siblingAccentProposal === null) return;
     const { acceptedChar, baseKey: acceptedBaseKey, placements } =
       siblingAccentProposal;
 
-    // Stale-base guard (mirrors handleCasePairConfirm's identity guard above):
-    // the accepted char's own longpress placement — on the SAME host key the
-    // siblings would share — must still be present. Without this, removing the
-    // just-placed base chip while this banner is open and then clicking "Add
-    // them" would place orphaned siblings with no base longpress underneath.
-    // Open: the accepted placement is in the file, not in `charTouch`.
-    const acceptedStillPlaced = openTouch || (
-      charTouch.get(acceptedChar)?.mechanisms ?? []
-    ).some((m) => normalizeTouchSlots(m.slotValues)["hostKey"] === acceptedBaseKey);
-    if (!acceptedStillPlaced) {
-      setSiblingAccentProposal(null);
-      return;
-    }
-
     // Only placements this confirm NEWLY adds count as "changed by" this bulk
-    // action — a sibling already produced on its target baseKey+layer is
-    // skipped (dedupe, mirrors the case-pair companion's `alreadyProduced`
-    // predicate) and is not recorded as a member of the group.
-    const toPlace = placements.filter((placement) => {
-      const alreadyProduced = (
-        charTouch.get(placement.char)?.mechanisms ?? []
-      ).some((m) => {
-        const slots = normalizeTouchSlots(m.slotValues);
-        return (
-          slots["hostKey"] === placement.baseKey &&
-          slots["layer"] === placement.layer
-        );
-      });
-      return !alreadyProduced;
-    });
+    // action: a sibling already produced is skipped and is not recorded as a
+    // member of the group.
+    const toPlace = siblingsToPlace(charTouch, placements);
+    const siblings = siblingPlacements(toPlace);
 
-    if (openTouch) {
-      // Open: the siblings are written into the file as one change. They are
-      // not recorded as a bulk group: that box's "Remove all" acts on `charTouch`,
-      // and a written placement is removed from the file (delete on its own chip).
-      const refs: { char: string; ref: MechanismRef }[] = [];
-      for (const placement of toPlace) {
-        const ref = buildTouchMechanismRef(
-          "longpress_alternates",
-          placement.baseKey,
-          "",
-          placement.char,
-          placement.layer,
+    touchPort.applyNow(
+      placeEdit(siblings, placementDeps, () => {
+        // Stale-base guard (mirrors the case pair's identity guard): the accepted
+        // char's own longpress placement, on the SAME host key the siblings would
+        // share, must still be present. Without this, removing the just-placed base
+        // chip while this banner is open and then clicking "Add them" would place
+        // orphaned siblings with no base longpress underneath. On update the
+        // accepted placement is in the file, not in `charTouch`, so the guard is
+        // the copy realization's alone.
+        const acceptedStillPlaced = (charTouch.get(acceptedChar)?.mechanisms ?? []).some(
+          (m) => normalizeTouchSlots(m.slotValues)["hostKey"] === acceptedBaseKey,
         );
-        if (ref !== null) refs.push({ char: placement.char, ref });
-      }
-      placeOnOpen(refs, () => {
+        if (!acceptedStillPlaced) {
+          setSiblingAccentProposal(null);
+          return "failed";
+        }
+
+        if (toPlace.length > 0) {
+          setCharTouch((prev) => placeMechanisms(prev, siblings));
+
+          // Record (or extend) the bulk group so the batch is summarized in one
+          // removable box rather than a chip per sibling. On update the siblings
+          // are not recorded as a bulk group: that box's "Remove all" acts on
+          // `charTouch`, and a written placement is removed from the file (delete
+          // on its own chip).
+          const id = `${acceptedChar}:${acceptedBaseKey}`;
+          const members = toPlace.map((p) => p.char);
+          setBulkAccentGroups((prev) => {
+            const existing = prev.find((g) => g.id === id);
+            if (existing) {
+              const mergedMembers = [
+                ...new Set([...existing.members, ...members]),
+              ];
+              return prev.map((g) =>
+                g.id === id ? { ...g, members: mergedMembers } : g,
+              );
+            }
+            return [
+              ...prev,
+              { id, baseKey: acceptedBaseKey, baseChar: acceptedChar, members },
+            ];
+          });
+        }
+        return "applied";
+      }),
+      // CHANGE 4 precedence: the bulk proposal just placed (or already had)
+      // every sibling it offered. If a simple companion was deferred behind it
+      // (because those siblings included currentChar's uppercase counterpart),
+      // that uppercase is now placed, so the deferred companion is discarded
+      // rather than raised.
+      () => {
         setDeferredCompanionInput(null);
         setSiblingAccentProposal(null);
-      });
-      return;
-    }
-
-    if (toPlace.length > 0) {
-      setCharTouch((prev) => {
-        let next = prev;
-        for (const placement of toPlace) {
-          const ref = buildTouchMechanismRef(
-            "longpress_alternates",
-            placement.baseKey,
-            "",
-            placement.char,
-            placement.layer,
-          );
-          if (ref === null) continue;
-          next = appendMechanismToChar(next, placement.char, ref);
-        }
-        return next;
-      });
-
-      // Record (or extend) the bulk group so the batch is summarized in one
-      // removable box rather than a chip per sibling.
-      const id = `${acceptedChar}:${acceptedBaseKey}`;
-      const members = toPlace.map((p) => p.char);
-      setBulkAccentGroups((prev) => {
-        const existing = prev.find((g) => g.id === id);
-        if (existing) {
-          const mergedMembers = [
-            ...new Set([...existing.members, ...members]),
-          ];
-          return prev.map((g) =>
-            g.id === id ? { ...g, members: mergedMembers } : g,
-          );
-        }
-        return [
-          ...prev,
-          { id, baseKey: acceptedBaseKey, baseChar: acceptedChar, members },
-        ];
-      });
-    }
-
-    // CHANGE 4 precedence: the bulk proposal just placed (or already had)
-    // every sibling it offered — if a simple companion was deferred behind
-    // it (because those siblings included currentChar's uppercase
-    // counterpart), that uppercase is now placed, so the deferred companion
-    // is discarded rather than raised.
-    setDeferredCompanionInput(null);
-    setSiblingAccentProposal(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [siblingAccentProposal, charTouch, openTouch, openTouchLabel]);
+      },
+    );
+  }, [siblingAccentProposal, charTouch, touchPort, placementDeps]);
 
   const handleSiblingAccentDismiss = useCallback(() => {
     // CHANGE 4 precedence fallback: the bulk proposal is denied, so if a
@@ -6545,7 +6234,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
   // ---------------------------------------------------------------------------
 
   // Accept the suggestion: append the suggested mechanism immediately
-  // (regression 3, multi-method — via appendMechanismToChar rather than
+  // (regression 3, multi-method — via the draft's append rule rather than
   // overwriting the assignment, regression: replace), then mark the
   // suggestion resolved and stay on currentChar (regression 4, stay-on-char)
   // so the user can keep editing — advancing happens only via the explicit
@@ -6601,7 +6290,6 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     // SHIFT", which is what the case-pair relation actually is (see
     // casePairTouchTarget).
     const target = casePairTouchTarget(assembledLayerCombo, isLayerComboInUse);
-    const targetLayer = target?.layer;
     const companionInput:
       | Extract<CasePairProposalInput, { mechanism: "touch" }>
       | null =
@@ -6613,11 +6301,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
             targetLayer: target.layer,
             targetLayerLabel: touchLayerComboLabel(target.combo, i18n),
             baseRef: ref,
-            alreadyProduced: (counterpart) =>
-              (charTouch.get(counterpart)?.mechanisms ?? []).some((m) => {
-                const slots = normalizeTouchSlots(m.slotValues);
-                return slots["hostKey"] === hk && slots["layer"] === targetLayer;
-              }),
+            alreadyProduced: (counterpart) => isProducedOnKeyLayer(charTouch, counterpart, hk, target.layer),
           }
         : null;
 
@@ -6656,24 +6340,18 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
       proposeCompanion(companionInput);
     }
     };
-    if (openTouch) {
-      // Open: written into the touch file now; the resolution and the offers
-      // that follow run once the file holds the placement.
-      placeOnOpen([{ char: currentChar, ref }], () => {
-        markSuggestionResolved(currentChar);
-        placed();
-      });
-      return;
-    }
-    setCharTouch((prev) => appendMechanismToChar(prev, currentChar, ref));
-    markSuggestionResolved(currentChar);
-    placed();
+    // The resolution and the offers that follow run once the placement holds (on
+    // update: once the file holds it).
+    touchPort.applyNow(placeEdit([{ char: currentChar, ref }], placementDeps), () => {
+      markSuggestionResolved(currentChar);
+      placed();
+    });
     // inventoryKey is the stable primitive proxy for `inventory` (same
     // precedent as detectedChars/touchKey above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    openTouch,
-    openTouchLabel,
+    touchPort,
+    placementDeps,
     suggestion,
     currentChar,
     markSuggestionResolved,
@@ -6696,7 +6374,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
 
   const handleApply = useCallback(() => {
     if (currentChar === null || !canApply) return;
-    // appendMechanismToChar (regression 3, multi-method) rather than
+    // The draft's append rule (regression 3, multi-method) rather than
     // overwriting the assignment (regression: replace) — a second Apply for
     // the same character adds another chip instead of clobbering the first.
     // buildMechanismRef enforces the resolved-vkey invariant locally (returns
@@ -6706,14 +6384,9 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     // null) return;` style.
     const ref = buildMechanismRef(currentChar);
     if (ref === null) return;
-    if (openTouch) {
-      // Open: written into the touch file now. The offers and the reset of the
-      // chooser follow once the file holds it; a decline leaves the chooser as it is.
-      placeOnOpen([{ char: currentChar, ref }], () => afterPlacement(ref));
-      return;
-    }
-    setCharTouch((prev) => appendMechanismToChar(prev, currentChar, ref));
-    afterPlacement(ref);
+    // The offers and the reset of the chooser follow once the placement holds (on
+    // update: once the file holds it); a decline leaves the chooser as it is.
+    touchPort.applyNow(placeEdit([{ char: currentChar, ref }], placementDeps), () => afterPlacement(ref));
     // `charTouch` is listed because the case-pair "already placed" predicate in
     // `afterPlacement` closes over it — a stale map would re-propose a pairing the
     // author has already made.
@@ -6731,8 +6404,8 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     isLayerComboInUse,
     proposeCompanion,
     i18n,
-    openTouch,
-    openTouchLabel,
+    touchPort,
+    placementDeps,
   ]);
 
   // What follows an applied placement (on Copy at once; on Open once the file holds it).
@@ -6769,11 +6442,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
         // already on this host key's parallel layer, so there is nothing to
         // propose. Asked with the counterpart the hook derived — this gallery
         // never cases a letter itself (FR-002).
-        alreadyProduced: (counterpart) =>
-          (charTouch.get(counterpart)?.mechanisms ?? []).some((m) => {
-            const slots = normalizeTouchSlots(m.slotValues);
-            return slots["hostKey"] === hk && slots["layer"] === targetLayer;
-          }),
+        alreadyProduced: (counterpart) => isProducedOnKeyLayer(charTouch, counterpart, hk, targetLayer),
       });
     }
     // spec-014 FR-014/R4: a manual edit to the host touch key PROMOTES it to
@@ -6800,37 +6469,6 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     setLayerTokens(seedLayerTokensForChar(currentChar));
   }
 
-  // Strip every bulk-added longpress mechanism for `members` on `baseKey` from
-  // a charTouch map (dropping any member left with no mechanisms). Touches ONLY
-  // the longpress_alternates mechanism on that host key — never another method
-  // a member char might also carry. Shared by the bulk box's delete-all and the
-  // base-removal orphan cleanup below.
-  const stripBulkMembers = useCallback(
-    (
-      map: Map<string, TouchAssignment>,
-      members: readonly string[],
-      baseKey: string,
-    ): Map<string, TouchAssignment> => {
-      const next = new Map(map);
-      for (const member of members) {
-        const existing = next.get(member);
-        if (existing === undefined) continue;
-        const kept = existing.mechanisms.filter((m) => {
-          const slots = normalizeTouchSlots(m.slotValues);
-          return !(
-            m.patternId === "longpress_alternates" &&
-            slots["hostKey"] === baseKey
-          );
-        });
-        if (kept.length === existing.mechanisms.length) continue;
-        if (kept.length === 0) next.delete(member);
-        else next.set(member, { ...existing, mechanisms: kept });
-      }
-      return next;
-    },
-    [],
-  );
-
   // Bulk box "Remove all": delete every sibling the group added, in one click.
   const handleRemoveBulkGroup = useCallback(
     (group: BulkAccentGroup) => {
@@ -6841,7 +6479,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
       );
       setBulkAccentGroups((prev) => prev.filter((g) => g.id !== group.id));
     },
-    [stripBulkMembers],
+    [],
   );
 
   // `${member} ${baseKey}` keys for every bulk-group member, so the
@@ -6895,18 +6533,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     (char: string, idx: number) => {
       // On Open this is a no-op unless a restored draft left an entry: a written
       // placement is not in `charTouch` (it is removed with its own chip, from the file).
-      setCharTouch((prev) => {
-        const existing = prev.get(char);
-        if (existing === undefined) return prev;
-        const nextMechanisms = existing.mechanisms.filter((_, i) => i !== idx);
-        const next = new Map(prev);
-        if (nextMechanisms.length === 0) {
-          next.delete(char);
-        } else {
-          next.set(char, { ...existing, mechanisms: nextMechanisms });
-        }
-        return next;
-      });
+      setCharTouch((prev) => removeMechanism(prev, char, idx));
       // Clear an OPEN (not-yet-confirmed) sibling-accent proposal if its base
       // char was just removed — its pending placements would target a base
       // that no longer exists. A CONFIRMED group is deliberately NOT touched:

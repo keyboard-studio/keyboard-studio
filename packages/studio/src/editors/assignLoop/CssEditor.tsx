@@ -28,9 +28,10 @@ import { useKeyboardArtifact } from "../../hooks/useKeyboardArtifact.ts";
 import type { ScaffoldSpec } from "../../hooks/useKeyboardArtifact.ts";
 import { rewriteKmwKeyboardSelectors } from "@keyboard-studio/engine";
 import { readKeyboardCss } from "../../lib/customCss.ts";
-import { commitStylesheetOnOpen } from "../../lib/cssOpenCommit.ts";
+import { buildStylesheetChange } from "../../lib/openApply/stylesheet.ts";
+import { isHeld } from "../../lib/editPort/outcome.ts";
 import { isLiveOpen } from "../../lib/openMode.ts";
-import { useApplyOnOpen } from "../../components/OpenApplyHost.tsx";
+import { useEditPort } from "../../hooks/useEditPort.ts";
 import { galleryGhostBtn, TEXT_DIM } from "../../lib/galleryTheme.ts";
 import type { EditorStepProps } from "../../steps/types.ts";
 import { AssignLoopShell } from "./AssignLoopShell.tsx";
@@ -48,7 +49,7 @@ export function CssEditor({ onComplete, onBack }: EditorStepProps) {
   const identity = useWorkingCopyStore((s) => s.identity);
   const committedCss = useWorkingCopyStore((s) => s.customCss);
   const liveOpen = useWorkingCopyStore((s) => isLiveOpen(s));
-  const applyOnOpen = useApplyOnOpen();
+  const port = useEditPort();
   // Set when an Apply could not be written because the keyboard source has no place for the store line.
   const [noStoreLine, setNoStoreLine] = useState(false);
   const setCustomCss = useWorkingCopyStore((s) => s.setCustomCss);
@@ -94,17 +95,27 @@ export function CssEditor({ onComplete, onBack }: EditorStepProps) {
     : (toDisplay(committedCss ?? startCssText) ?? previewCssText ?? (stage.kind === "error" ? "" : null));
 
   // On Open: write the text into the files; the editor then reseeds from the file.
-  // Resolves false when the files did not take the text, so the pane keeps it as unapplied.
+  // Update resolves false when the files did not take the text, so the pane keeps it as unapplied.
   const handleApply = (css: string): void | Promise<boolean> => {
-    if (!liveOpen) {
-      setApplied(css);
-      return;
-    }
     setNoStoreLine(false);
-    return commitStylesheetOnOpen(css, applyOnOpen).then((outcome) => {
-      if (outcome === "no-store-line") setNoStoreLine(true);
-      return outcome === "written" || outcome === "unchanged";
+    const answer = port.apply({
+      update: () => {
+        const built = buildStylesheetChange(css);
+        if (built === null) return null;
+        // A warning means the store line was not written: a stylesheet nothing names is not written either.
+        if (built.warnings.length > 0) {
+          setNoStoreLine(true);
+          return null;
+        }
+        return built.change;
+      },
+      copy: () => {
+        setApplied(css);
+        return "applied";
+      },
     });
+    // Copy answers at once: the pane takes it as applied without waiting a tick.
+    if (answer instanceof Promise) return answer.then(isHeld);
   };
 
   // Back to what the step opened on: the preview and the editor both drop this visit's edits.

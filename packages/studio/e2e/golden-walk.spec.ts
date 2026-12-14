@@ -127,7 +127,7 @@ const CAPTURE = process.env["GOLDEN_WALK_CAPTURE"] === "1";
 
 test("spec 089 SC-001: golden walk emits the baseline source zip byte-for-byte", async ({
   page,
-}) => {
+}, testInfo) => {
   // Timeout sized to the walk, not the config default (240s). This is the
   // one walk that still drives the FULL French fixture by design — its
   // fixture is its purpose — and at observed CI pace the route cannot fit
@@ -233,6 +233,11 @@ test("spec 089 SC-001: golden walk emits the baseline source zip byte-for-byte",
     if (!equal) {
       differing.push(name);
     }
+  }
+  if (differing.length > 0) {
+    // Keep the received archive next to the failure so a baseline can be taken from CI
+    // (the golden lane uploads it); a re-capture must come from there, not a local run.
+    fs.writeFileSync(testInfo.outputPath("received-baseline.zip"), walked);
   }
   expect(
     differing,

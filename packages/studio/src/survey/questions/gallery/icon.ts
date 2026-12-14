@@ -9,7 +9,7 @@
 //     (`setIconIco`); the projection's step 4c writes it into the working
 //     copy, so the preview and the download carry the edited icon.
 //   - Open: IconEditor writes it to its file through the apply seam
-//     (`lib/iconOpenCommit`, a `files` change with an undo record) when
+//     (`lib/editPort`, a `files` change with an undo record) when
 //     applied — the docs/stylesheet commit-helper precedent, not `apply`.
 //
 // `iconPngDataUrl` is a 48px preview only; nothing is ever written from it.

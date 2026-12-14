@@ -19,12 +19,12 @@
 // image width) remain as rows; their answers still live in
 // `docFixProposals` beside the question's `bodySync`.
 
-import { commitImageWidthFixOnOpen } from "../lib/cssOpenCommit.ts";
+import { buildImageWidthChange } from "../lib/openApply/stylesheet.ts";
 import { KB_CSS, imageWidthRuleInFiles } from "../lib/docImageWidthFix.ts";
 import { isLiveOpen } from "../lib/openMode.ts";
 import { lastUndoableRecord, undoLastOpenApply } from "../lib/openApply.ts";
 import { useOpenUndoStore } from "../stores/openUndoStore.ts";
-import { useApplyOnOpen } from "./OpenApplyHost.tsx";
+import { useEditPort } from "../hooks/useEditPort.ts";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { expectedPagename, parsePagename } from "@keymanapp/keyboard-lint";
 import type { DocFixProposals } from "@keyboard-studio/contracts";
@@ -59,7 +59,7 @@ export function DocumentationFixProposals(): React.ReactElement | null {
   );
   const instantiationMode = useWorkingCopyStore((s) => s.instantiationMode);
   const startKeyboard = useWorkingCopyStore((s) => s.startKeyboard);
-  const applyOnOpen = useApplyOnOpen();
+  const port = useEditPort();
   // Subscribed so the row re-renders when the undo log moves (the footer Undo).
   const undoRecords = useOpenUndoStore((s) => s.records);
   const findings = useDocumentationFindings();
@@ -101,16 +101,20 @@ export function DocumentationFixProposals(): React.ReactElement | null {
   // Accept the width fix. On Open it is written into the stylesheet first (one undo step) and
   // the answer is recorded only when the file holds the rule.
   const acceptImageWidth = (): void => {
-    if (!liveOpen) {
-      record({ imageWidth: "accepted" });
-      return;
-    }
-    void commitImageWidthFixOnOpen(applyOnOpen).then((outcome) => {
-      const held = useWorkingCopyStore.getState().startVfs;
-      if (outcome === "written" || (outcome === "unchanged" && held !== null && imageWidthRuleInFiles(held))) {
+    void port.apply({
+      update: buildImageWidthChange,
+      // Update records the answer only once the files hold the rule (written now, or already there).
+      onUpdateHeld: () => {
+        const held = useWorkingCopyStore.getState().startVfs;
+        if (held === null || !imageWidthRuleInFiles(held)) return;
         const now = useWorkingCopyStore.getState().docFixProposals;
         setProposals({ ...(now ?? {}), imageWidth: "accepted" });
-      }
+      },
+      // Copy records the answer at once; there is nothing to write.
+      copy: () => {
+        record({ imageWidth: "accepted" });
+        return "applied";
+      },
     });
   };
   // Undo of an applied width fix on Open is the footer Undo's step: it is taken only while it is

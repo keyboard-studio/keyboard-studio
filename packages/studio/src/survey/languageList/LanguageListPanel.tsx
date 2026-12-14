@@ -28,9 +28,11 @@ import type {
 } from "../languageChooser/resolveTypedTag.ts";
 import { useGalleryStepContext } from "../../steps/galleryHost.tsx";
 import { useWorkingCopyStore } from "../../stores/workingCopyStore.ts";
-import { commitDescriptorOnOpen } from "../../lib/descriptorOpenCommit.ts";
 import { isLiveOpen } from "../../lib/openMode.ts";
-import { useApplyOnOpen } from "../../components/OpenApplyHost.tsx";
+import { useEditPort } from "../../hooks/useEditPort.ts";
+import { isHeld } from "../../lib/editPort/outcome.ts";
+import { afterOutcome } from "../../lib/editPort/editPort.ts";
+import { buildDescriptorChange } from "../../lib/openApply/descriptor.ts";
 import { Button } from "../../ui/Button.tsx";
 import { TextField } from "../../ui/TextField.tsx";
 import { CSS_WARNING_TEXT, ERROR_TEXT, TEXT_DIM } from "../../ui/theme.ts";
@@ -153,7 +155,7 @@ export function LanguageListRenderer({ value, onChange }: DecisionRendererProps<
   const setIdentity = useWorkingCopyStore((s) => s.setIdentity);
   const identityLanguages = identity?.languages;
   const live = useWorkingCopyStore((s) => isLiveOpen(s));
-  const applyOnOpen = useApplyOnOpen();
+  const port = useEditPort();
   const [blocked, setBlocked] = useState(false);
   // A list that changed (a later write, an undo) makes an earlier refusal stale.
   useEffect(() => setBlocked(false), [identityLanguages]);
@@ -273,16 +275,30 @@ export function LanguageListRenderer({ value, onChange }: DecisionRendererProps<
         ? `${typedHeadline} (${typedSuffixes.join("; ")})`
         : typedHeadline;
 
-  const commit = (next: LanguageListValue): Promise<boolean> =>
-    commitDescriptorOnOpen({ languages: next }, applyOnOpen).then((outcome) => {
-      setBlocked(outcome === "no-descriptor");
-      if (outcome === "no-descriptor" || outcome === "not-applied") return false;
-      onChange(next);
-      if (outcome === "off-open") {
+  const commit = (next: LanguageListValue): Promise<boolean> => {
+    let noDescriptor = false;
+    // Copy: the value, then identity, at once (same order and tick as the click). Update: the
+    // value once the file holds the list; identity follows the file.
+    const outcome = port.apply({
+      update: () => {
+        const change = buildDescriptorChange({ languages: next });
+        noDescriptor = change === null;
+        return change;
+      },
+      onUpdateHeld: () => onChange(next),
+      copy: () => {
+        onChange(next);
         setIdentity({ ...(useWorkingCopyStore.getState().identity ?? {}), languages: next });
-      }
-      return true;
+        return "applied";
+      },
     });
+    return Promise.resolve(
+      afterOutcome(outcome, (o) => {
+        setBlocked(noDescriptor);
+        return isHeld(o);
+      }),
+    );
+  };
 
   function openBrowse(): void {
     searchMatchBeforeRef.current =

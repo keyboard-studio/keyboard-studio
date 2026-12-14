@@ -225,8 +225,8 @@ describe("touch + .kmn rename in one change", () => {
     const files = readVfsText(startVfs(), `source/${ID}.kmn`)!;
     expect(files).toContain("[K_Z]");
     expect(files).not.toContain("[K_A]");
-    // The rename applier also writes the key's `sp`; every other byte is the file's.
-    expect(touchText()).toBe(touch.replace('"K_A","text":"a"', '"K_Z","text":"a","sp":0'));
+    // Only the key's id changes: the rename applier writes no `sp: 0` onto a key that had none.
+    expect(touchText()).toBe(touch.replace('"K_A","text":"a"', '"K_Z","text":"a"'));
     const records = useOpenUndoStore.getState().records;
     expect(records).toHaveLength(1);
     expect(Object.keys(records[0]!.files).sort()).toEqual([`source/${ID}.keyman-touch-layout`, `source/${ID}.kmn`]);

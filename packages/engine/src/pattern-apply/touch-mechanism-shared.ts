@@ -2,10 +2,8 @@
  * touch-mechanism-shared — predicates shared by the IR and raw-JSON touch
  * appliers so their deduplication logic cannot drift.
  *
- * @see applyTouchAssignments.ts       — IR-based applier (Case A)
- * @see applyTouchAssignmentsToRawJson.ts — raw-JSON applier (Case B)
- * @see applyDesktopModifications.ts       — IR-based desktop-modification replay
- * @see applyDesktopModificationsToRawJson.ts — raw-JSON desktop-modification replay
+ * @see applyTouchAssignmentsToRawJson.ts — Phase E touch-assignment applier
+ * @see applyDesktopModificationsToRawJson.ts — desktop-modification replay
  */
 
 import type {
@@ -108,8 +106,9 @@ export function isTouchKeyPrimaryProduction(
 
 /**
  * Build the canonical (NFC) removal-membership set from a Phase D carve
- * `removals` list, shared by both `applyDesktopModifications` variants so
- * neither builds its own normalization pass (spec 035 contracts/seed-derivation.md
+ * `removals` list, shared by the desktop-modification replay
+ * (`applyDesktopModificationsToRawJson`) so it
+ * does not build its own normalization pass (spec 035 contracts/seed-derivation.md
  * clause 2 — "matching is canonical").
  */
 export function buildRemovalSet(removals: readonly string[]): Set<string> {
@@ -237,14 +236,15 @@ export function occurrenceMatchesRemovalSet(
  * the backspace key from the layout.
  */
 export function candidateMatchesViaProduction(
-  candidate: { id?: string; sp?: number; nextlayer?: string },
+  candidate: { id?: string; sp?: string | number; nextlayer?: string },
   removalSet: ReadonlySet<string>,
   ctx: RemovalProductionContext,
 ): boolean {
   const key: TouchKeyIR = {
     nodeId: "",
     id: candidate.id ?? "",
-    ...(candidate.sp !== undefined ? { sp: candidate.sp } : {}),
+    // A wire `sp` may be a string; it is passed through as-is, as it always was.
+    ...(candidate.sp !== undefined ? { sp: candidate.sp as number } : {}),
     ...(candidate.nextlayer !== undefined ? { nextlayer: candidate.nextlayer } : {}),
   };
   const record = resolveTouchProduction(
@@ -290,7 +290,7 @@ export function candidateMatchesViaProduction(
  * @param productionCtx   Optional resolver context (spec 104).
  */
 export function keyMatchesRemovalSet(
-  candidate: { text?: string; output?: string; id?: string; sp?: number; nextlayer?: string },
+  candidate: { text?: string; output?: string; id?: string; sp?: string | number; nextlayer?: string },
   removalSet: ReadonlySet<string>,
   productionCtx?: RemovalProductionContext,
 ): boolean {
@@ -324,7 +324,7 @@ export function keyMatchesRemovalSet(
  * When `productionCtx` is undefined the legacy test runs byte-identically.
  */
 export function keyMatchesRemovalSetWithProduction(
-  candidate: { text?: string; output?: string; id?: string; sp?: number; nextlayer?: string },
+  candidate: { text?: string; output?: string; id?: string; sp?: string | number; nextlayer?: string },
   removalSet: ReadonlySet<string>,
   productionCtx?: RemovalProductionContext,
 ): boolean {
@@ -354,7 +354,7 @@ export function keyMatchesRemovalSetWithProduction(
  * layer it sits on.
  */
 export function carvedTouchIdentityIds(
-  occurrences: Iterable<{ readonly entry: { id?: string; sp?: number; nextlayer?: string }; readonly layerId: string }>,
+  occurrences: Iterable<{ readonly entry: { id?: string; sp?: string | number; nextlayer?: string }; readonly layerId: string }>,
   removalSet: ReadonlySet<string>,
   production: ResolveTouchProductionInputs,
 ): Set<string> {
@@ -453,8 +453,8 @@ export function findSlotOccupant(
 
 /**
  * Resolve the index of the mobile platform ("phone" or "tablet") that Phase C
- * placement replay ({@link applyDesktopModifications.ts}'s `applyPlacements`)
- * and Phase E touch-assignment application (`applyTouchAssignments.ts`)
+ * placement replay (`applyDesktopModificationsToRawJson.ts`)
+ * and Phase E touch-assignment application (`applyTouchAssignmentsToRawJson.ts`)
  * target. "phone" wins when both are present — unchanged legacy behavior for
  * every existing phone-only seed/shipped layout. "tablet" is the fallback so
  * a tablet-style seed (`buildCaseASeed`'s `platformStyle:"tablet"` reseed
