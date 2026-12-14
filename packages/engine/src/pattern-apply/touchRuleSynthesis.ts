@@ -889,13 +889,27 @@ export interface RemoveTouchKeyRuleResult {
 }
 
 function isStoreReferencedAnywhere(ir: KeyboardIR, storeName: string): boolean {
+  // Store names compare case-insensitively; refs keep as-written spelling.
+  const target = storeName.toLowerCase();
+  // Store-body outs() expansion counts: removing a constituent would leave
+  // the composite's outs(storeName) dangling (KMCMP 5251101).
+  for (const store of ir.stores) {
+    if (store.name.toLowerCase() === target) continue;
+    if (
+      store.items.some(
+        (item) => item.kind === "outs" && item.storeRef.toLowerCase() === target,
+      )
+    ) {
+      return true;
+    }
+  }
   for (const group of ir.groups) {
     for (const rule of group.rules) {
       for (const el of ruleContextElements(rule)) {
-        if ((el.kind === "any" || el.kind === "notany" || el.kind === "index") && el.storeRef === storeName) return true;
+        if ((el.kind === "any" || el.kind === "notany" || el.kind === "index") && el.storeRef.toLowerCase() === target) return true;
       }
       for (const el of rule.output) {
-        if ((el.kind === "index" || el.kind === "outs") && el.storeRef === storeName) return true;
+        if ((el.kind === "index" || el.kind === "outs") && el.storeRef.toLowerCase() === target) return true;
       }
     }
   }

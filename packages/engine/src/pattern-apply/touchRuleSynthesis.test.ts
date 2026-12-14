@@ -637,6 +637,44 @@ describe("remove", () => {
     expect(removed.removedStoreNames).toEqual([TOUCH_SYNTH_GUARD_STORE_NAME]);
     expect(removed.ir.stores.some((s) => s.name === TOUCH_SYNTH_GUARD_STORE_NAME)).toBe(false);
   });
+
+  it("keeps a minted guard store still expanded by a composite's store-body outs() (case-variant ref)", () => {
+    // KMCMP 5251101: a store-body outs() reference counts as a reference —
+    // removing the constituent would leave outs(...) dangling. Store names
+    // compare case-insensitively, so the upper-case spelling still counts.
+    const base = withoutGuardStore(makeTouchKeyRuleJoinFixture({ withoutOpaqueFragments: true }));
+    const idx0 = buildTouchKeyRuleIndex(base);
+
+    const plan = planGuardSynthesis(base, idx0, "T_COMPKEEP", [], "̌", {
+      repertoire: [" ", "1", "2"],
+    });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+
+    const applied = applyGuardSynthesis(base, idx0, plan, "T_COMPKEEP", "̌");
+    expect(applied.ok).toBe(true);
+    const withComposite: KeyboardIR = {
+      ...applied.ir,
+      stores: [
+        ...applied.ir.stores,
+        {
+          nodeId: "store#composite",
+          name: "composite",
+          items: [
+            { kind: "outs", storeRef: TOUCH_SYNTH_GUARD_STORE_NAME.toUpperCase() },
+          ],
+          isSystem: false,
+        },
+      ],
+    };
+
+    const idx1 = buildTouchKeyRuleIndex(withComposite);
+    const removed = removeTouchKeyRule(withComposite, idx1, "T_COMPKEEP");
+
+    expect(removed.changed).toBe(true);
+    expect(removed.removedStoreNames).toEqual([]);
+    expect(removed.ir.stores.some((s) => s.name === TOUCH_SYNTH_GUARD_STORE_NAME)).toBe(true);
+  });
 });
 
 // ---------------------------------------------------------------------------

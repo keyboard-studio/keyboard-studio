@@ -572,7 +572,7 @@ function blockReasonToDisabledReason(reason: StoreSlotBlockReason): string {
     case 'unresolved-index-pairing':
       return "This store (or one it's paired with) feeds a rule's index() output, but the pairing couldn't be resolved to a matching source — removing a character here isn't safe to prove yet.";
     case 'outs-reference-unanalyzed':
-      return "This store is passed to another group's rules via outs() — removing a character here could break a mechanism hidden behind that hand-off, so it isn't safe to prove yet.";
+      return "This store is expanded via outs() into a mechanism whose positions have to stay aligned — removing a character here could break that mechanism, so it isn't safe to prove yet.";
     case 'system-store':
       return "This is a system store the compiler manages directly — it isn't meant to be edited here.";
   }

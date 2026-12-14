@@ -74,6 +74,25 @@
 // is blocked outright (`outs-reference-unanalyzed`), and the block
 // propagates across its pair-set exactly like `unresolved-index-pairing`.
 //
+// A store body can also expand another store: `store(charlower)
+// outs(alphalower) outs(digitlower) outs(extralower)` (typed as
+// `StoreItem.outs` since spec 116; before that the composite was an opaque
+// fragment and its constituents looked unreferenced). The composite's
+// expanded positions ARE its constituents' positions concatenated, so a
+// constituent inherits the composite's positional consumption: when the
+// composite is pair-set/index/context-index/rule-`outs()` consumed (or
+// named inside an opaque fragment, where its consumption cannot be
+// traced), slot edits to every constituent are blocked with the same
+// `outs-reference-unanalyzed` reason. Dropping a constituent slot there
+// would shift the composite's expansion out of alignment with its paired
+// store — and carving a constituent empty and removing it left the
+// composite's `outs(constituent)` dangling (KMCMP 5251101, the
+// nailangs/sil_kcho/sil_pan_africa sweep bucket). A constituent of a
+// composite with no positional consumption (an unused composite, or one
+// only matched by `any()`) stays a plain drop; if it empties, the
+// emptied-store cleanup strips the now-dangling `outs()` item from the
+// composite and says so in a notice.
+//
 // --- Coordinated drop ---------------------------------------------------
 //
 // A slot removal on any store in a pair-set is applied to EVERY store in
@@ -203,7 +222,10 @@ export interface CascadedSlotRemoval {
  *                                   not be proven safe.
  * - `outs-reference-unanalyzed` — store (or a store in its pairing set) is referenced
  *                                   by `outs()` in some rule's output anywhere in the
- *                                   IR. This module cannot trace `index()` consumption
+ *                                   IR, or is expanded by `outs()` into a composite
+ *                                   store whose own consumption is positional (or
+ *                                   untraceable inside an opaque fragment). This
+ *                                   module cannot trace `index()` consumption
  *                                   reached indirectly through an `outs()`-nested group
  *                                   call, so it fails CLOSED rather than risk treating
  *                                   a positionally-load-bearing store as safe to drop.
@@ -351,7 +373,12 @@ export interface StoreAnalysis {
   pairSets: Map<string, Set<string>>;
   /** Names targeted by index() in some rule's output whose pairing could NOT be resolved to an any() source. */
   unresolvedIndexOutputNames: Set<string>;
-  /** Names referenced by outs() in some rule's output anywhere in the IR — fail-closed, see the KNOWN LIMITATION note above analyzeStores. */
+  /**
+   * Names blocked by the outs() fail-closed rule: referenced by outs() in some
+   * rule's output, or expanded by outs() into a composite store whose own
+   * consumption is positional/untraceable — see the KNOWN LIMITATION note at
+   * the top of this file.
+   */
   outsReferencedNames: Set<string>;
 }
 
@@ -532,6 +559,119 @@ export function analyzeStores(ir: KeyboardIR): StoreAnalysis {
   for (const name of parent.keys()) {
     const members = membersByRoot.get(find(name));
     if (members !== undefined) pairSets.set(name, members);
+  }
+
+  // Store-body outs() expansion: `store(comp) outs(a) outs(b)` makes comp's
+  // expanded positions the concatenation of a's and b's, so a constituent
+  // inherits comp's positional consumption (see the header note). Collect
+  // the composite -> constituents edges, then propagate positional
+  // consumption backwards through them (a constituent may itself be a
+  // composite). A composite named inside an opaque fragment is treated as
+  // positionally consumed: the fragment's use of it cannot be traced here.
+  // Store names compare case-insensitively (contracts resolveStoreItems);
+  // a storeRef keeps its as-written spelling, so every name crossing a
+  // composite edge is canonicalized to the declared store's spelling via
+  // this lowercase-keyed map — outs(DigitLower) must still reach the
+  // declared `digitlower`.
+  const canonicalByLower = new Map<string, string>();
+  for (const store of ir.stores) {
+    const lower = store.name.toLowerCase();
+    if (!canonicalByLower.has(lower)) canonicalByLower.set(lower, store.name);
+  }
+  const canon = (name: string): string =>
+    canonicalByLower.get(name.toLowerCase()) ?? name;
+  const constituentsOf = new Map<string, string[]>();
+  for (const store of ir.stores) {
+    const refs = store.items
+      .filter((item) => item.kind === "outs")
+      .map((item) => canon(item.storeRef));
+    if (refs.length > 0) constituentsOf.set(store.name, refs);
+  }
+  if (constituentsOf.size > 0) {
+    const positional = new Set<string>(
+      [...pairSets.keys(), ...unresolvedIndexOutputNames, ...outsReferencedNames].map(canon),
+    );
+    for (const [name, usage] of usageByName) {
+      if (usage.asContextIndex) positional.add(canon(name));
+    }
+    if (ir.raw.length > 0) {
+      // Deliberately over-blocks: this identifier scan also matches names
+      // inside fragment comments/strings, unlike emit's token-bounded
+      // storeNameInText — acceptable, it fails closed.
+      const fragmentNames = new Set<string>();
+      for (const frag of ir.raw) {
+        for (const m of frag.sourceText.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
+          fragmentNames.add(m[0].toLowerCase());
+        }
+      }
+      for (const name of constituentsOf.keys()) {
+        if (fragmentNames.has(name.toLowerCase())) positional.add(name);
+      }
+    }
+    // Backwards fixpoint: a positional composite's constituents are
+    // positional too, and blocked under the same fail-closed reason as a
+    // rule-output outs() reference.
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const [composite, constituents] of constituentsOf) {
+        if (!positional.has(composite)) continue;
+        for (const name of constituents) {
+          if (!positional.has(name)) {
+            positional.add(name);
+            grew = true;
+          }
+          outsReferencedNames.add(name);
+        }
+      }
+    }
+    // A constituent of a composite that a typing rule actually reads or
+    // produces is itself produced through the composite — never a mere
+    // match table. Reachability: rule-referenced composites (any() in a
+    // typing rule, index()/outs() output), then their constituents
+    // transitively.
+    // notany() exclusion propagates the same way: dropping a constituent
+    // slot shrinks the composite's exclusion set and widens matching, so a
+    // constituent of a notany()-only composite is `notany-widens`, never a
+    // plain drop. classifyStoreWithAnalysis still honours
+    // carveNotAnyHygiene, so the carve apply path prunes it as hygiene.
+    const notanyNames = new Set<string>();
+    for (const [name, usage] of usageByName) {
+      if (usage.asNotAny) notanyNames.add(canon(name));
+    }
+    grew = true;
+    while (grew) {
+      grew = false;
+      for (const [composite, constituents] of constituentsOf) {
+        if (!notanyNames.has(composite)) continue;
+        ensureUsage(composite).asNotAny = true;
+        for (const name of constituents) {
+          if (!notanyNames.has(name)) {
+            notanyNames.add(name);
+            grew = true;
+          }
+          ensureUsage(name).asNotAny = true;
+        }
+      }
+    }
+    const produced = new Set<string>();
+    for (const [name, usage] of usageByName) {
+      if (usage.asAnySourceInTypingRule || usage.asIndexOutputTarget) produced.add(canon(name));
+    }
+    grew = true;
+    while (grew) {
+      grew = false;
+      for (const [composite, constituents] of constituentsOf) {
+        if (!produced.has(composite)) continue;
+        for (const name of constituents) {
+          if (!produced.has(name)) {
+            produced.add(name);
+            grew = true;
+          }
+          ensureUsage(name).asIndexOutputTarget = true;
+        }
+      }
+    }
   }
 
   return { storeByName, usageByName, pairSets, unresolvedIndexOutputNames, outsReferencedNames };
@@ -731,7 +871,8 @@ function blockReasonMessage(reason: StoreSlotBlockReason): string {
       );
     case "outs-reference-unanalyzed":
       return (
-        "it (or a store in its pairing set) is referenced by outs() in a rule's output; this module " +
+        "it (or a store in its pairing set) is referenced by outs() in a rule's output, or expanded " +
+        "by outs() into a composite store whose positions are consumed positionally; this module " +
         "cannot trace index() usage reached indirectly through an outs()-nested group call, so edits " +
         "are blocked conservatively rather than risk corrupting a hidden positional consumer."
       );
@@ -979,16 +1120,30 @@ export function applyStoreSlotRemovals(
   // Carving every slot of a store removes it, and every rule that references
   // it (any/notany/index in context, index/outs in output). Then any store the
   // removed rules were the last reference to goes too, so no empty or orphaned
-  // store is emitted. Derived from `startIr` each call: un-carving re-derives,
-  // so no restoration record is needed.
+  // store is emitted. A store-body `outs()` reference counts as a reference
+  // here: a surviving composite's `outs(doomed)` item is stripped (with a
+  // notice — leaving it would emit a dangling reference, KMCMP 5251101), a
+  // composite emptied by that stripping is removed with its rules in turn,
+  // and a not-emptied candidate still expanded by a surviving composite is
+  // kept. The three steps iterate to a fixpoint. Derived from `startIr`
+  // each call: un-carving re-derives, so no restoration record is needed.
   const removedRules: RemovedRuleRef[] = [];
   const removedStores: string[] = [];
   if (emptiedStoreNames.size > 0) {
     const doomed = new Set(emptiedStoreNames);
+    // Case-insensitive store names: refs keep as-written spelling, doomed
+    // holds declared spellings — canonicalize every ref before comparing.
+    const canonicalByLower = new Map<string, string>();
+    for (const store of startIr.stores) {
+      const lower = store.name.toLowerCase();
+      if (!canonicalByLower.has(lower)) canonicalByLower.set(lower, store.name);
+    }
+    const canon = (name: string): string =>
+      canonicalByLower.get(name.toLowerCase()) ?? name;
     const refsOf = (rule: IRRule): string[] => {
       const names: string[] = [];
       for (const el of [...ruleContextElements(rule), ...rule.output]) {
-        if ("storeRef" in el) names.push(el.storeRef);
+        if ("storeRef" in el) names.push(canon(el.storeRef));
       }
       return names;
     };
@@ -996,32 +1151,83 @@ export function applyStoreSlotRemovals(
     for (const group of startIr.groups) {
       for (const rule of group.rules) for (const n of refsOf(rule)) referencedBefore.add(n);
     }
-    const groups = newIr.groups.map((group) => {
-      const kept = group.rules.filter((rule) => {
-        const refs = refsOf(rule);
-        if (!refs.some((n) => doomed.has(n))) return true;
-        removedRules.push({ groupNodeId: group.nodeId, ruleNodeId: rule.nodeId });
-        for (const n of refs) cleanupCandidates.add(n);
-        return false;
+    let groups = newIr.groups;
+    let stores = newIr.stores;
+    const strippedOuts: string[] = [];
+    let changed = true;
+    while (changed) {
+      changed = false;
+      // Rules referencing a doomed store go.
+      groups = groups.map((group) => {
+        const kept = group.rules.filter((rule) => {
+          const refs = refsOf(rule);
+          if (!refs.some((n) => doomed.has(n))) return true;
+          removedRules.push({ groupNodeId: group.nodeId, ruleNodeId: rule.nodeId });
+          for (const n of refs) cleanupCandidates.add(n);
+          changed = true;
+          return false;
+        });
+        return kept.length === group.rules.length ? group : { ...group, rules: kept };
       });
-      return kept.length === group.rules.length ? group : { ...group, rules: kept };
-    });
-    const referencedAfter = new Set<string>();
-    for (const group of groups) {
-      for (const rule of group.rules) for (const n of refsOf(rule)) referencedAfter.add(n);
+      // Orphaned candidates go — unless a surviving composite still expands
+      // them, in which case their content is still live.
+      const referencedAfter = new Set<string>();
+      for (const group of groups) {
+        for (const rule of group.rules) for (const n of refsOf(rule)) referencedAfter.add(n);
+      }
+      const expandedBySurvivor = new Set<string>();
+      for (const store of stores) {
+        if (doomed.has(store.name)) continue;
+        for (const item of store.items) {
+          if (item.kind === "outs") expandedBySurvivor.add(canon(item.storeRef));
+        }
+      }
+      for (const name of cleanupCandidates) {
+        if (doomed.has(name)) continue;
+        const store = analysis.storeByName.get(name);
+        if (store === undefined || store.isSystem) continue;
+        if (
+          referencedBefore.has(name) &&
+          !referencedAfter.has(name) &&
+          !expandedBySurvivor.has(name)
+        ) {
+          doomed.add(name);
+          changed = true;
+        }
+      }
+      // Strip outs(doomed) items from surviving composites; a composite
+      // emptied by the stripping is doomed in turn.
+      stores = stores.map((store) => {
+        if (doomed.has(store.name)) return store;
+        const kept = store.items.filter(
+          (item) => item.kind !== "outs" || !doomed.has(canon(item.storeRef)),
+        );
+        if (kept.length === store.items.length) return store;
+        changed = true;
+        for (const item of store.items) {
+          if (item.kind === "outs" && doomed.has(canon(item.storeRef))) {
+            strippedOuts.push(`outs(${item.storeRef}) from "${store.name}"`);
+          }
+        }
+        if (kept.every((it) => it.kind === "raw" && it.text.trim().toLowerCase() === "nul")) {
+          doomed.add(store.name);
+        }
+        return { ...store, items: kept };
+      });
     }
-    for (const name of cleanupCandidates) {
-      const store = analysis.storeByName.get(name);
-      if (store === undefined || store.isSystem) continue;
-      if (referencedBefore.has(name) && !referencedAfter.has(name)) doomed.add(name);
-    }
-    newIr = { ...newIr, groups, stores: newIr.stores.filter((s) => !doomed.has(s.name)) };
+    newIr = { ...newIr, groups, stores: stores.filter((s) => !doomed.has(s.name)) };
     removedStores.push(...[...doomed].sort());
     if (removedRules.length > 0) {
       notices.push(
         `[store-slot] every slot of ${[...emptiedStoreNames].sort().map((n) => `"${n}"`).join(", ")} was carved; ` +
           `removed the store(s) and ${removedRules.length} rule(s) that referenced them: ` +
           removedRules.map((r) => r.ruleNodeId).join(", "),
+      );
+    }
+    if (strippedOuts.length > 0) {
+      notices.push(
+        `[store-slot] removed dangling store-expansion reference(s) ${strippedOuts.join(", ")} ` +
+          `because the referenced store(s) were removed.`,
       );
     }
   }
