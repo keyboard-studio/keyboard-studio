@@ -2591,6 +2591,27 @@ export function MechanismGallery({
   // Apply action
   // ---------------------------------------------------------------------------
 
+  // The character class on offer for the current character (spec §7.7):
+  // inventory characters sharing its mark sequence. Same abugida gate as
+  // the deadkey preselect — a virama/matra class is not an accent class.
+  const characterClassProposal = useMemo<CharacterClassProposal | null>(() => {
+    if (currentChar === null || axes.scriptClass === "abugida") return null;
+    // Members already covered individually are left out — the class would
+    // only duplicate their mechanism, and their individual assignment
+    // outranks the class anyway (§7.7).
+    const proposal = characterClassFor(
+      currentChar,
+      lettersToAdd.filter((c) => c === currentChar || !coveredChars.has(c)),
+    );
+    if (proposal === null) return null;
+    // The class mechanism composes on each member's decomposition base. If
+    // the author typed a different base letter for the current character,
+    // the class offer would silently override that choice — withdraw it.
+    const currentBase = proposal.members[0]?.base;
+    if (deadkeyBaseLetter !== "" && deadkeyBaseLetter !== currentBase) return null;
+    return proposal;
+  }, [currentChar, lettersToAdd, axes.scriptClass, coveredChars, deadkeyBaseLetter]);
+
   // The character the deadkey card's trigger already types with its base
   // letter, when that isn't the current character — applying would leave the
   // current character unreachable, so Apply is blocked and the card says so.
@@ -2601,12 +2622,28 @@ export function MechanismGallery({
     );
     const base = resolveCharInput(deadkeyBaseLetter, deadkeyBaseLetterResolveOptions);
     if (vkey === null || !base.ok) return null;
-    return s02BaseClash({
+    const ownClash = s02BaseClash({
       triggerKey: vkey,
       baseLetter: base.value,
       currentChar,
       sessionAssignments,
     });
+    if (ownClash !== null) return ownClash;
+    // Class scope ticked: a member whose base already maps to a different
+    // output on this trigger would be unreachable — surface that clash
+    // (and block Apply via canApply) exactly like the current char's.
+    if (applyToCharacterClass && characterClassProposal !== null) {
+      for (const member of characterClassProposal.members) {
+        const memberClash = s02BaseClash({
+          triggerKey: vkey,
+          baseLetter: member.base,
+          currentChar: member.char,
+          sessionAssignments,
+        });
+        if (memberClash !== null) return memberClash;
+      }
+    }
+    return null;
   }, [
     currentChar,
     method,
@@ -2615,6 +2652,8 @@ export function MechanismGallery({
     deadkeyBaseLetter,
     deadkeyBaseLetterResolveOptions,
     sessionAssignments,
+    applyToCharacterClass,
+    characterClassProposal,
   ]);
 
   const canApply = useMemo(() => {
@@ -2726,27 +2765,6 @@ export function MechanismGallery({
     // base-key assignment), so removing the last remaining layer is allowed.
     setRaltTokens((prev) => prev.filter((_, i) => i !== index));
   }, []);
-
-  // The character class on offer for the current character (spec §7.7):
-  // inventory characters sharing its mark sequence. Same abugida gate as
-  // the deadkey preselect — a virama/matra class is not an accent class.
-  const characterClassProposal = useMemo<CharacterClassProposal | null>(() => {
-    if (currentChar === null || axes.scriptClass === "abugida") return null;
-    // Members already covered individually are left out — the class would
-    // only duplicate their mechanism, and their individual assignment
-    // outranks the class anyway (§7.7).
-    const proposal = characterClassFor(
-      currentChar,
-      lettersToAdd.filter((c) => c === currentChar || !coveredChars.has(c)),
-    );
-    if (proposal === null) return null;
-    // The class mechanism composes on each member's decomposition base. If
-    // the author typed a different base letter for the current character,
-    // the class offer would silently override that choice — withdraw it.
-    const currentBase = proposal.members[0]?.base;
-    if (deadkeyBaseLetter !== "" && deadkeyBaseLetter !== currentBase) return null;
-    return proposal;
-  }, [currentChar, lettersToAdd, axes.scriptClass, coveredChars, deadkeyBaseLetter]);
 
   const handleApply = useCallback(() => {
     if (currentChar === null || !canApply) return;
