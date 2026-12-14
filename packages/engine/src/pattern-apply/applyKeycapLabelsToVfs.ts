@@ -1,38 +1,25 @@
-// Keycap-label patcher: updates `.kvks` and `.keyman-touch-layout` VFS entries
-// so the OSK preview shows the correct characters on the keycaps after
-// S-01 (direct-key swap) and S-08 (AltGr/RightAlt) mechanism assignments.
+// Keycap labels for mechanism assignments: updates `.kvks` and
+// `.keyman-touch-layout` VFS entries so the OSK preview shows the correct
+// characters on the keycaps after S-01 (direct-key swap) and S-08
+// (AltGr/RightAlt) mechanism assignments.
 //
 // The VirtualFS is mutated in-place; the studio never writes to host disk
 // during authoring (spec §11).
 //
-// Case B by adjudication (km-lead ruling, 2026-10-16, recorded on issue
-// 2217): this patcher stays a raw splice permanently — it is NOT awaiting
-// an IR conversion. A 2026-06-17 comment on issue 313 expected it to
-// convert to the IR-native emitter once the touch-layout cleanup landed;
-// that cleanup's ruling excluded it, and the follow-on adjudication
-// assigned it to Case B on the record. Spec 035 R9 never governed this
-// function; the assignment is by analogy to the R9 applier family in this
-// directory, for the same three reasons those appliers stay raw:
-//   - It runs at VFS-projection time (projectWorkingCopyVfs step 3.5) on
-//     whatever layout string the VFS holds; no live TouchLayoutIR is
-//     handed to it, and its call contract is VFS-in, VFS-out.
-//   - The touch half changes only matched keys' `text`. Splicing the
-//     parsed tree keeps every other member — modelled or not — intact at
-//     the parsed level, where a parse → emit round trip would drop the
-//     parser's unmodelled surface (members outside the closed platform
-//     set, unknown members below the top level, empty-string display
-//     fields, string row ids, ordering and formatting — the enumerated
-//     list is in applyTouchAssignmentsToRawJson.ts's header).
-//   - The .kvks half cannot convert as the code stands: a KvksIR read
-//     model exists (parseKvks), but there is no .kvks emitter anywhere,
-//     and the parser is a lossy subset (it drops the key102 flag, the
-//     encoding fontsize, displayunderlying elements, and the BOM).
-//     Converting only the touch half would split one atomic patch into
-//     an IR path and a raw path patching the same targets in lockstep.
-// Revisit trigger: if a full-fidelity .kvks emitter or a live touch IR
-// at projection time ever exists, re-scope BOTH halves together as a new
-// item — that is a new fact, not a continuation of the 2026-06-17
-// expectation.
+// The two halves take different routes, deliberately:
+//   - The `.kvks` half goes through the ADR 0005 single producer
+//     (kvksProjection.ts): the assignment-decided cells are merged into
+//     the parsed base file and re-emitted through the kvks codec, so
+//     header flags, font, bitmaps, untouched keys and their hand-set
+//     labels are preserved. This replaced the regex text patcher once
+//     the codec reached byte fidelity across the shipped corpus — the
+//     revisit trigger the old Case B ruling named.
+//   - The touch half stays a raw splice (Case B): it runs at
+//     VFS-projection time with no live TouchLayoutIR handed to it, and
+//     splicing the parsed tree keeps every member the touch parser does
+//     not model intact, where a parse → emit round trip would drop that
+//     unmodelled surface (the enumerated list is in
+//     applyTouchAssignmentsToRawJson.ts's header).
 //
 // Mapping of strategy → layer ids (GATE-confirmed):
 //   S-01 unshifted        → kvks shift="" / touch layer "default"
@@ -56,12 +43,8 @@
 // since they describe the caps-lock-on view, not a distinct OSK keycap.
 
 import type { MechanismAssignment, VirtualFS } from "@keyboard-studio/contracts";
-import {
-  escapeRegExp,
-  readVfsText,
-  resolveOskAssetPaths,
-  xmlEscape,
-} from "./oskAssetShared.js";
+import { readVfsText, resolveOskAssetPaths } from "./oskAssetShared.js";
+import { projectKvksText, type KvksAssignmentCell } from "./kvksProjection.js";
 import {
   comboToKvksShiftToken,
   comboToTouchLayerId,
@@ -205,7 +188,7 @@ export function applyKeycapLabelsToVfs(
   const { kvksPath, touchPath } = resolveOskAssetPaths(vfs, keyboardId);
 
   // -------------------------------------------------------------------------
-  // Step 3 — patch .kvks (text splice via regex).
+  // Step 3 — project .kvks through the single producer (kvksProjection).
   // -------------------------------------------------------------------------
   patchKvks(vfs, kvksPath, keyboardId, dedupedTargets, warnings);
 
@@ -288,11 +271,11 @@ function decodeRhsChar(rhs: string): string | undefined {
 }
 
 /**
- * Patch the `.kvks` file in the VFS for all keycap targets.
- *
- * Uses regex-based text splicing so that:
- *   - Existing `<key vkey="K_X">…</key>` elements get their text replaced.
- *   - Missing keys are appended just before `</layer>`.
+ * Project the assignment-decided cells into the `.kvks` file in the VFS,
+ * through the ADR 0005 single producer (kvksProjection.ts): parse the
+ * base file, merge the decided cells, emit. Everything the assignments
+ * do not decide — flags, font, bitmaps, untouched keys and hand-set
+ * labels — is preserved by the codec round trip.
  */
 function patchKvks(
   vfs: VirtualFS,
@@ -310,71 +293,39 @@ function patchKvks(
   }
   if (entry.isBinary) {
     warnings.push(
-      `[applyKeycapLabels] .kvks at "${kvksPath}" is marked binary — cannot apply text patches`,
+      `[applyKeycapLabels] .kvks at "${kvksPath}" is marked binary — cannot project keycap labels`,
     );
     return;
   }
 
-  let xml =
+  const xml =
     typeof entry.content === "string"
       ? entry.content
       : new TextDecoder().decode(entry.content as Uint8Array);
-  const originalXml = xml;
 
+  const cells: KvksAssignmentCell[] = [];
   for (const { vkey, char, kvksLayer, combo } of targets) {
     // CAPS/NCAPS combos have no kvks layer at all — skip this surface, not an error.
     if (kvksLayer === null) continue;
-
-    const escaped = xmlEscape(char);
-
-    // Match the <layer shift="…">…</layer> block for this layer.
-    // The shift attribute value is either "" (empty string) or a non-empty token.
-    const layerPattern = new RegExp(
-      `(<layer\\b[^>]*\\bshift="${escapeRegExp(kvksLayer)}"[^>]*>)([\\s\\S]*?)(</layer>)`,
-      "i",
-    );
-    const layerMatch = layerPattern.exec(xml);
-    if (!layerMatch) {
-      // Layer not present — for an S-08 (modifier_as_layer_switch) target we
-      // synthesize a minimal new layer so the swapped keycap is visible when
-      // the user switches to that combo's view. S-01 targets (`combo`
-      // undefined) never synthesize, matching pre-existing behavior for the
-      // base/shift layers, which are assumed to already exist.
-      if (combo !== undefined) {
-        const needsUseAltGr = combo.includes("RALT");
-        xml = synthesizeKvksLayer(xml, vkey, escaped, kvksLayer, needsUseAltGr);
-      }
-      continue;
-    }
-
-    const layerOpen = layerMatch[1] ?? "";
-    let layerBody = layerMatch[2] ?? "";
-    const layerClose = layerMatch[3] ?? "";
-
-    // Try to find and replace an existing <key vkey="K_X">…</key> element.
-    const keyPattern = new RegExp(
-      `(<key\\b[^>]*\\bvkey="${escapeRegExp(vkey)}"[^>]*>)([^<]*)(</key>)`,
-      "i",
-    );
-
-    if (keyPattern.test(layerBody)) {
-      layerBody = layerBody.replace(keyPattern, `$1${escaped}$3`);
-    } else {
-      // Key not present — append before </layer>.
-      layerBody = `${layerBody}<key vkey="${vkey}">${escaped}</key>`;
-    }
-
-    // Splice the patched layer body back into the full XML string.
-    const fullLayerReplacement = layerOpen + layerBody + layerClose;
-    xml = xml.replace(layerPattern, fullLayerReplacement);
+    cells.push({
+      vkey,
+      label: char,
+      shift: kvksLayer,
+      // Only modifier-layer (S-08) targets synthesize a missing layer;
+      // S-01 base/shift layers are assumed to already exist.
+      synthesizeLayer: combo !== undefined,
+      useAltGr: combo?.includes("RALT") ?? false,
+    });
   }
+  if (cells.length === 0) return;
 
-  // Write back only when a target actually changed the XML — mirrors
-  // applyCarveKeycapRemovalsToVfs, which gates its vfs.set on a `changed` flag.
-  // An unconditional set would churn the VFS (and any downstream mtime/dirty
-  // tracking) even when no keycap matched.
-  if (xml !== originalXml) {
-    vfs.set(kvksPath, xml, false);
+  const result = projectKvksText(xml, cells);
+  warnings.push(...result.warnings);
+  // Write back only when a cell actually changed the file — an
+  // unconditional set would churn the VFS (and any downstream
+  // mtime/dirty tracking) even when every label already matched.
+  if (result.changed) {
+    vfs.set(kvksPath, result.text, false);
   }
 }
 
@@ -476,70 +427,4 @@ function patchTouchLayout(
   if (changed) {
     vfs.set(touchPath, serializeTouchLayoutDocument(data), false);
   }
-}
-
-/**
- * Synthesize a minimal `<layer shift="...">` block (e.g. `"RA"`, `"SRA"`, or
- * any other combo's kvks token — see modifierCombos.ts's
- * `comboToKvksShiftToken`) in the kvks XML for an S-08
- * (modifier_as_layer_switch) assignment when the base keyboard has no
- * existing layer for that shift state.
- *
- * Inserts before `</encoding>` when the kvks has one; when it doesn't (e.g.
- * vietnamese_telex_legacy), a minimal `<encoding name="unicode">` wrapper is
- * created first, because the kvks schema only allows `<layer>` inside
- * `<encoding>` (#2403).
- * When `needsUseAltGr` is set (the combo contains RALT), also adds
- * `<usealtgr/>` to the header flags block if not already present, so KMW
- * exposes the AltGr layer in the desktop OSK. A self-closing `<flags/>`
- * (197 corpus files, e.g. adiga_danef) is expanded into an open block
- * carrying the flag — the plain insert would otherwise strand `<usealtgr/>`
- * as a child of `<header>`, which the kvks schema rejects (#2403).
- * Combos without RALT (e.g. a plain CTRL or ALT layer switch) have no equivalent KMW flag, so none is added.
- */
-function synthesizeKvksLayer(
-  xml: string,
-  vkey: string,
-  escapedChar: string,
-  kvksLayer: string,
-  needsUseAltGr: boolean,
-): string {
-  const newLayer = `\n<layer shift="${kvksLayer}">\n<key vkey="${vkey}">${escapedChar}</key>\n</layer>`;
-
-  // Insert before </encoding> if present; otherwise synthesize the <encoding>
-  // wrapper the kvks schema requires around <layer> (#2403).
-  let patched = xml.replace(/(<\/encoding>)/i, `${newLayer}\n$1`);
-  if (patched === xml) {
-    patched = xml.replace(
-      /(<\/visualkeyboard>)/i,
-      `<encoding name="unicode">${newLayer}\n</encoding>\n$1`,
-    );
-  }
-
-  if (!needsUseAltGr) return patched;
-
-  // Ensure <usealtgr/> is present in the header flags so KMW shows the AltGr view.
-  if (!/<usealtgr\s*\/?>/i.test(patched)) {
-    // A self-closing <flags/> matches the open-tag insert below as a whole,
-    // so <usealtgr/> would land OUTSIDE the flags element as a child of
-    // <header> — expand the self-closing tag into a block carrying the flag (#2403).
-    const expandedFlags = patched.replace(
-      /<flags\s*\/>/i,
-      "<flags>\n<usealtgr/>\n</flags>",
-    );
-    if (expandedFlags !== patched) {
-      patched = expandedFlags;
-    } else {
-      // Prefer inserting inside an existing <flags> block.
-      const flagsInserted = patched.replace(/(<flags\b[^>]*>)/i, "$1\n<usealtgr/>");
-      if (flagsInserted !== patched) {
-        patched = flagsInserted;
-      } else {
-        // No <flags> block — insert a minimal one inside <header> (or as a sibling before </header>).
-        patched = patched.replace(/(<\/header>)/i, "<flags>\n<usealtgr/>\n</flags>\n$1");
-      }
-    }
-  }
-
-  return patched;
 }

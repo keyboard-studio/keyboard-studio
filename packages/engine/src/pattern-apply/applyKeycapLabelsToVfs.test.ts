@@ -981,3 +981,48 @@ describe("applyKeycapLabelsToVfs — kvks schema validity (#2403)", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 16. ADR 0005 single producer — a physical assignment is reflected in the
+// projected .kvks through the codec merge (kvksProjection), preserving
+// hand-set labels, header flags, font and untouched keys.
+// ---------------------------------------------------------------------------
+
+describe("applyKeycapLabelsToVfs — .kvks projection preserves what the assignment does not decide", () => {
+  it("S-01 assignment relabels its key; hand-set label, flags, font and untouched key survive", () => {
+    const kvks = [
+      '<?xml version="1.0" encoding="utf-8"?>',
+      "<visualkeyboard>",
+      "  <header>",
+      "    <version>10.0</version>",
+      "    <kbdname>test</kbdname>",
+      "    <flags>",
+      "      <key102/>",
+      "      <displayunderlying/>",
+      "    </flags>",
+      "  </header>",
+      '  <encoding name="unicode" fontname="Arial" fontsize="-12">',
+      '    <layer shift="">',
+      '      <key vkey="K_A">a</key>',
+      '      <key vkey="K_Q">◌́</key>',
+      '      <key vkey="K_R">r</key>',
+      "    </layer>",
+      "  </encoding>",
+      "</visualkeyboard>",
+      "",
+    ].join("\r\n");
+    const vfs = makeVfs([{ path: "source/test.kvks", content: kvks }]);
+
+    const { warnings } = applyKeycapLabelsToVfs(vfs, "test", [makeS01Assignment("Z", "K_A")]);
+
+    expect(warnings).toHaveLength(0);
+    const xml = vfs.get("source/test.kvks")?.content as string;
+    expect(xml).toContain('<key vkey="K_A">Z</key>');
+    expect(xml).toContain('<key vkey="K_Q">◌́</key>'); // hand-set dotted-circle label
+    expect(xml).toContain('<key vkey="K_R">r</key>'); // untouched key
+    expect(xml).toContain("<key102/>");
+    expect(xml).toContain("<displayunderlying/>");
+    expect(xml).toContain('fontname="Arial" fontsize="-12"');
+    expectValidKvksXml(xml);
+  });
+});

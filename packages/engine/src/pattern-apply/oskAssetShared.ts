@@ -1,8 +1,8 @@
-// oskAssetShared — helpers shared by the OSK layer-asset patchers so their
+// oskAssetShared — helpers shared by the OSK layer-asset writers so their
 // path-resolution and text-handling logic cannot drift.
 //
-// Both patchers edit the on-screen-keyboard layer files (`.kvks` visual
-// keyboard and `.keyman-touch-layout`) in the VirtualFS:
+// Both edit the on-screen-keyboard layer files (`.kvks` visual keyboard
+// and `.keyman-touch-layout`) in the VirtualFS:
 //
 // @see applyKeycapLabelsToVfs.ts        — sets keycap labels for S-01/S-08 assignments
 // @see applyCarveKeycapRemovalsToVfs.ts — blanks keycaps for carved characters

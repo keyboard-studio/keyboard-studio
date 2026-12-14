@@ -86,3 +86,14 @@ recorded but not projected into the `.kvks` (spec 111 lists it as out of scope f
 
 Until step 4, the patchers remain the shipped behaviour; this ADR is the target, not a claim
 about current code.
+
+## Status note (2026-12-14)
+
+Precondition 1 is done: the codec round-trips every shipped `.kvks` byte for byte
+(`kvks-fidelity.test.ts`, empty exception list) with edit locality pinned alongside it.
+The assignment slice of step 4 is done: physical mechanism assignments now project their
+decided cells through this merge (`pattern-apply/kvksProjection.ts`, wired at
+`projectWorkingCopyVfs` step 3.5), so preview, `.kmp`, `.zip` and PR read the same
+projected file. Still outstanding: precondition 2 (generator fixes + hardware-layout
+fill), precondition 3 (the review UI and its persisted per-key choices), and the
+remaining patchers (carve keycap removals, the open-apply OSK path).
