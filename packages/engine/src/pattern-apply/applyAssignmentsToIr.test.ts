@@ -63,16 +63,18 @@ describe("applyAssignmentsToIr", () => {
     expect(warnings).toEqual([]);
     expect(emit(startIr)).toBe(before);
     expect(ir.stores.map((s) => s.name)).toEqual(expect.arrayContaining(["dk_bases", "dk_output"]));
-    expect(ir.groups.map((g) => g.name)).toEqual(["main", "deadkeys"]);
+    expect(ir.groups.map((g) => g.name)).toEqual(["main"]);
   });
 
-  it("merges into the keyboard's own group: fragment rules first, the match directive last", () => {
+  it("merges into the keyboard's own group: fragment rules first, base rules after", () => {
     const startIr = parse(BASE, "k").ir;
     const main = applyAssignmentsToIr(startIr, [deadkey], resolver).ir.groups[0]!;
-    expect(main.rules).toHaveLength(3);
+    // Single-group dispatch (#3058): resolution, two escapes and the arming
+    // rule all land in main; no match directive, no second group.
+    expect(main.rules).toHaveLength(5);
     expect(main.rules[0]!.nodeId).not.toBe(startIr.groups[0]!.rules[0]!.nodeId);
-    expect(main.rules[1]!.nodeId).toBe(startIr.groups[0]!.rules[0]!.nodeId);
-    expect(main.rules[2]!.matchKind).toBe("match");
+    expect(main.rules[4]!.nodeId).toBe(startIr.groups[0]!.rules[0]!.nodeId);
+    expect(main.rules.some((r) => r.matchKind !== undefined)).toBe(false);
   });
 
   it("is idempotent: applying again to the result adds nothing", () => {
@@ -82,9 +84,10 @@ describe("applyAssignmentsToIr", () => {
     expect(again.ir.stores).toHaveLength(first.stores.length);
     const counts = (k: typeof first): number[] => k.groups.map((g) => g.rules.length);
     expect(counts(again.ir)).toEqual(counts(first));
-    // The match directive survives a repeat: the same directive is kept, not
-    // removed and then refused as a duplicate.
-    expect(again.ir.groups[0]!.rules.at(-1)!.matchKind).toBe("match");
+    // No rule is duplicated or dropped by the repeat.
+    expect(again.ir.groups[0]!.rules.map((r) => r.nodeId)).toEqual(
+      first.groups[0]!.rules.map((r) => r.nodeId),
+    );
   });
 
   it("replaces a same-name store in place instead of adding a duplicate", () => {

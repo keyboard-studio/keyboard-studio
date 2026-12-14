@@ -150,16 +150,12 @@ describe("applyAssignments — merge-by-group-name (km-keyman P0)", () => {
     const triggerRulePos = kmn.indexOf("+ [K_QUOTE] > deadkey(accent)");
     // The trigger rule must come AFTER the group(main) header.
     expect(triggerRulePos).toBeGreaterThan(groupMainPos);
-    // The deadkeys group (from the fixture) comes after main — confirm ordering.
-    const deadkeysGroupPos = kmn.indexOf("group(deadkeys)");
-    if (deadkeysGroupPos !== -1) {
-      expect(triggerRulePos).toBeLessThan(deadkeysGroupPos);
-    }
+    // Single-group dispatch (#3058): no second group is added.
+    expect(kmn).not.toContain("group(deadkeys)");
   });
 
-  it("match > use(deadkeys) is the last non-blank line of the main group body", () => {
+  it("single-group dispatch: resolution, escapes and arming all land in main, no match directive", () => {
     const { kmn } = applyAssignments([assignment], resolver, BASE_WITH_MAIN_GROUP);
-    // Find main group span: from "group(main)" to the next "group(" or EOF.
     const mainStart = kmn.indexOf("group(main) using keys");
     expect(mainStart).toBeGreaterThanOrEqual(0);
     const nextGroupAfterMain = kmn.indexOf("\ngroup(", mainStart + 1);
@@ -167,13 +163,17 @@ describe("applyAssignments — merge-by-group-name (km-keyman P0)", () => {
       nextGroupAfterMain === -1
         ? kmn.slice(mainStart)
         : kmn.slice(mainStart, nextGroupAfterMain);
-    // The last non-blank, non-comment line in mainBody must be the match directive.
-    const bodyLines = mainBody.split("\n").map((l) => l.trim());
-    const substantiveLines = bodyLines.filter(
-      (l) => l !== "" && !l.startsWith("c ") && l !== "c" && !l.startsWith("//")
-    );
-    const lastLine = substantiveLines[substantiveLines.length - 1];
-    expect(lastLine).toMatch(/^match\s*>\s*use\s*\(\s*deadkeys\s*\)/i);
+    // Every dispatch rule is in the main body (#3058: a match-directive tail
+    // into a second keys group self-fires the double-press rule).
+    expect(mainBody).toContain("deadkey(accent) + any(dk_bases) > index(dk_output, 2)");
+    expect(mainBody).toContain("deadkey(accent) + [K_QUOTE] > '́'");
+    expect(mainBody).toContain("deadkey(accent) + [K_SPACE] > '́'");
+    expect(mainBody).toContain("+ [K_QUOTE] > deadkey(accent)");
+    const substantiveLines = mainBody
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== "" && !l.startsWith("c ") && l !== "c" && !l.startsWith("//"));
+    expect(substantiveLines.some((l) => /^match\s*>/i.test(l))).toBe(false);
   });
 
   it("pre-existing rule in base group(main) is preserved after merge", () => {
@@ -370,9 +370,33 @@ describe("applyAssignments — deduplication", () => {
   });
 
   it("keeps the group's match directive when the same assignment is applied again", () => {
-    const assignment = makeAssignment();
-    const { kmn: first } = applyAssignments([assignment], resolver, BASE_WITH_MAIN_GROUP);
-    const { kmn: second } = applyAssignments([assignment], resolver, first);
+    // A synthetic match-tail fragment: the acute fixture no longer carries a
+    // match directive (#3058 single-group dispatch), but match-tail fragments
+    // in general must survive a repeat application exactly once.
+    const matchTail = makePattern({
+      id: "test_match_tail",
+      title: "Match tail",
+      description: "Test",
+      category: "desktop",
+      appliesTo: [],
+      questions: [],
+      kmnFragment:
+        "group(main) using keys\n+ [K_QUOTE] > deadkey(accent)\nmatch > use(deadkeys)\n\ngroup(deadkeys)\ndeadkey(accent) any(dk_bases) > index(dk_output, 2)\n",
+      tests: [],
+      validatedForFamilies: [],
+      sourceKeyboards: [],
+      reviewedBy: "test",
+      reviewDate: "2026-12-14",
+    });
+    const matchResolver = makeResolver([matchTail]);
+    const assignment: MechanismAssignment = {
+      scope: "keyboard-default",
+      target: "",
+      modality: "physical",
+      mechanisms: [{ patternId: matchTail.id, slotValues: {} }],
+    };
+    const { kmn: first } = applyAssignments([assignment], matchResolver, BASE_WITH_MAIN_GROUP);
+    const { kmn: second } = applyAssignments([assignment], matchResolver, first);
     const count = (t: string): number => (t.match(/match > use\(deadkeys\)/g) ?? []).length;
     expect(count(first)).toBe(1);
     expect(count(second)).toBe(1);

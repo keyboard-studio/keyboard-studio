@@ -205,7 +205,8 @@ store(graveO) 'àèìòùÀÈÌÒÙ'
 
 + '`' > dk(grave)
 dk(grave) + any(graveK) > index(graveO, 2)
-dk(grave) + any(keys)   > '`' context(2)    c restore on miss
+dk(grave) + '`' > '`'    c double-press escape
+dk(grave) + [K_SPACE] > '`'    c space escape (space consumed); other non-base keys drop the deadkey
 ```
 
 **Real exemplar:** `release/sil/sil_euro_latin/source/sil_euro_latin.kmn` — deadkey composition covering virtually every European Latin diacritic.
