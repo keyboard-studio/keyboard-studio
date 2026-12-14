@@ -22,6 +22,7 @@ export const PATTERN_DEADKEY = "deadkey_single_tap"; // S-02
 export const PATTERN_DEADKEY_NFD = "deadkey_single_tap_nfd"; // S-02
 export const PATTERN_SWAP = "simple_swap"; // S-01
 export const PATTERN_RALT = "modifier_as_layer_switch"; // S-08
+export const PATTERN_ROTA = "desktop_rota"; // S-07 repeat-press cycle
 
 /** True for either S-02 deadkey shape. Mirrors the engine's DEADKEY_PATTERNS set. */
 export function isDeadkeyPatternId(patternId: string): boolean {

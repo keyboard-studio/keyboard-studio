@@ -1,0 +1,203 @@
+# rota.yaml
+# Strategy: S-07 replacing-cycling, desktop rota form (spec §7.7, §8 Phase C).
+# The desktop counterpart of touch multitap: one host key, pressed again,
+# replaces its own previous output with the next character in a cycle.
+# Distinct from diacritic-cycling (S-07 tone-key apply/cancel pair): here the
+# SAME key both produces and advances, and there is no cancel-to-literal.
+
+id: desktop_rota
+title: "Press the same key again to cycle through letters"
+description: >
+  One key carries a small set of related letters. The first press types the
+  first letter; pressing the same key again right away replaces it with the
+  next letter in the set, and so on, wrapping back to the first after the
+  last. Typing any other key in between starts the cycle over. This suits a
+  handful of closely related characters that share one key — for larger sets
+  a modifier layer or deadkey is easier to discover, because the rota's other
+  letters are invisible until the key is pressed again.
+category: desktop
+appliesTo: []
+priority: 3
+group_visibility: any
+strategyId: "S-07"
+combinesWith: []
+
+questions:
+  - id: rotaStoreName
+    prompt: >
+      Internal name for this cycle (e.g. open_vowels). Use letters and
+      underscores only — it becomes part of the KMN store names.
+    answerType: text
+    default: "rota"
+
+  - id: hostKey
+    prompt: >
+      Which key carries the cycle? Give the virtual-key name, e.g. K_COLON
+      for the semicolon key. The first press types the first cycle letter;
+      each further press replaces it with the next one.
+    answerType: key-name
+    default: "K_COLON"
+
+  - id: cycleChars
+    prompt: >
+      The letters on this key, in cycle order, typed without spaces
+      (e.g. ɛɔə). The first press produces the first letter here.
+    answerType: char-list
+    default: "ɛɔə"
+
+  - id: nextChars
+    prompt: >
+      The same letters shifted by one place, so each letter is followed by
+      the one the next press should show (e.g. for ɛɔə write ɔəɛ). The last
+      entry wraps back to the first letter. This list must be the same
+      length as the cycle list.
+    answerType: char-list
+    default: "ɔəɛ"
+
+  - id: firstChar
+    prompt: >
+      The letter the first press produces — the first letter of the cycle
+      list above (e.g. ɛ).
+    answerType: char-single
+    default: "ɛ"
+
+kmnFragment: |
+  store(rota_{{rotaStoreName}}_cycle) '{{cycleChars}}'
+  store(rota_{{rotaStoreName}}_next) '{{nextChars}}'
+
+  any(rota_{{rotaStoreName}}_cycle) + [{{hostKey}}] > index(rota_{{rotaStoreName}}_next, 1)
+  + [{{hostKey}}] > '{{firstChar}}'
+
+touchLayoutFragment: null
+
+reorderRules: null
+
+tests:
+  - input: ["K_COLON"]
+    expectedOutput: "ɛ"
+    description: "first press produces the first cycle letter (U+025B)"
+  - input: ["K_COLON", "K_COLON"]
+    expectedOutput: "ɔ"
+    description: "second press replaces it with the next letter (U+0254)"
+  - input: ["K_COLON", "K_COLON", "K_COLON"]
+    expectedOutput: "ə"
+    description: "third press advances again (U+0259)"
+  - input: ["K_COLON", "K_COLON", "K_COLON", "K_COLON"]
+    expectedOutput: "ɛ"
+    description: "fourth press wraps back to the first letter"
+  - input: ["K_COLON", "K_B", "K_COLON"]
+    expectedOutput: "ɛbɛ"
+    description: "an intervening different key restarts the cycle instead of advancing it"
+  - input: ["K_B", "K_COLON"]
+    expectedOutput: "bɛ"
+    description: "the host key after another letter still starts at the first cycle letter"
+
+validatedForFamilies: ["Latn"]
+sourceKeyboards:
+  - "release/sil/sil_ipa"
+reviewedBy: "keyboard-studio-content-team"
+reviewDate: "2026-12-14"
+
+# Extended metadata — YAML-only; not part of the TypeScript Pattern interface
+frequency_in_corpus: >
+  The repeat-press cycle is the desktop form of the S-07 replacing-cycling
+  strategy. Its rule shape — a context rule matching the previously output
+  cycle character plus the host key, emitting the next character from a
+  parallel store — is the same any()/index() pairing the touch multitap
+  pattern notes describe as the desktop rota, and guarded variants of the
+  shape appear in the sil_ipa family. No corpus count is claimed here; the
+  shape, not a frequency, is what this pattern pins.
+
+provenance:
+  - keyboard: "release/sil/sil_ipa/source/sil_ipa.kmn"
+    note: >
+      The sil_ipa family carries guarded repeat-press rules of this shape
+      (a previously output character from a store, plus the same trigger
+      key again, emitting the next entry from a parallel store); the
+      engine's mark-order detector explicitly recognises and excludes this
+      rota shape. This pattern is the unguarded, single-host-key form: the
+      context rule advances, the bare host-key rule starts the cycle.
+  - keyboard: "content/patterns/touch/multitap.yaml"
+    note: >
+      The touch counterpart. Multitap's own notes name this desktop form:
+      any()/index() stores so pressing the same key again replaces the
+      previous output with the next character in a pre-defined cycle. Touch
+      achieves it with the multitap JSON array and no KMN rules; desktop
+      needs the two rules in the fragment above.
+
+demo:
+  filled_kmn: |
+    c Demo: Desktop rota on the semicolon key, cycling ɛ → ɔ → ə → ɛ
+    c Press ; for ɛ, again for ɔ, again for ə, again to wrap back to ɛ.
+
+    store(&VERSION) '10.0'
+    store(&NAME) 'Desktop Rota Demo'
+    store(&TARGETS) 'any'
+
+    begin Unicode > use(main)
+
+    group(main) using keys
+
+    store(rota_rota_cycle) 'ɛɔə'
+    store(rota_rota_next) 'ɔəɛ'
+
+    c Advance: a cycle letter already on screen + ; again → next letter
+    any(rota_rota_cycle) + [K_COLON] > index(rota_rota_next, 1)
+    c Start: ; with anything else before it → first cycle letter
+    + [K_COLON] > 'ɛ'
+
+  sample_keys:
+    - keys: ["K_COLON"]
+      output: "ɛ"
+      note: "first press — first cycle letter (U+025B)"
+    - keys: ["K_COLON", "K_COLON"]
+      output: "ɔ"
+      note: "second press replaces ɛ with ɔ (U+0254)"
+    - keys: ["K_COLON", "K_COLON", "K_COLON"]
+      output: "ə"
+      note: "third press replaces ɔ with ə (U+0259)"
+    - keys: ["K_COLON", "K_COLON", "K_COLON", "K_COLON"]
+      output: "ɛ"
+      note: "fourth press wraps back to ɛ"
+
+  sample_output: >
+    Press ; once for ɛ. Press it again right away and the ɛ becomes ɔ.
+    Again and it becomes ə; once more and it wraps back to ɛ. Type any
+    other key in between and the next ; starts the cycle over.
+
+skeleton:
+  kmn_template: |
+    store(rota_{{rotaStoreName}}_cycle) '{{cycleChars}}'
+    store(rota_{{rotaStoreName}}_next) '{{nextChars}}'
+
+    any(rota_{{rotaStoreName}}_cycle) + [{{hostKey}}] > index(rota_{{rotaStoreName}}_next, 1)
+    + [{{hostKey}}] > '{{firstChar}}'
+
+  parameters:
+    - id: rotaStoreName
+      description: >
+        Internal identifier for this cycle (e.g. "open_vowels"). Letters
+        and underscores only; each distinct rota in the same keyboard needs
+        a unique name so the stores do not collide.
+    - id: hostKey
+      description: >
+        Virtual-key name of the key carrying the cycle (e.g. "K_COLON").
+        One skeleton block per host key. The bare host-key rule replaces
+        whatever that key produced before, so pick a key whose ordinary
+        output the author is willing to give up.
+    - id: cycleChars
+      description: >
+        The cycle letters in order, without spaces (e.g. "ɛɔə"). Keep the
+        set small — two to four related characters; larger sets belong on
+        a modifier layer or deadkey where they can be seen.
+    - id: nextChars
+      description: >
+        cycleChars rotated left by one (e.g. "ɔəɛ" for "ɛɔə"): position i
+        holds the letter that replaces cycleChars[i] on the next press.
+        The last entry is the first cycle letter, which is what makes the
+        cycle wrap. Must be the same length as cycleChars; Layer A enforces
+        equal store lengths.
+    - id: firstChar
+      description: >
+        The first letter of cycleChars, emitted by the bare host-key rule
+        that starts (or restarts) the cycle.

@@ -254,6 +254,7 @@ import {
   isDeadkeyPatternId,
   PATTERN_SWAP,
   PATTERN_RALT,
+  PATTERN_ROTA,
   isSequenceAssignmentForChar,
 } from "./patternIds.ts";
 // S-02 deadkey trigger suggestions + id allocation seam (spec 083):
@@ -1925,6 +1926,11 @@ export function MechanismGallery({
         for (const id of OUTPUT_FORM_SEAM_PATTERN_IDS) ids.add(id);
         ids.add(PATTERN_SWAP);
         ids.add(PATTERN_RALT);
+        // PATTERN_ROTA — the desktop repeat-press cycle; load it explicitly
+        // like the other assignable physical mechanisms so a recorded rota
+        // assignment always resolves in the preview transform, even when
+        // axis ranking would exclude the S-07 pattern.
+        ids.add(PATTERN_ROTA);
         // PATTERN_SEQUENCE — the sequence builder now records real
         // multi_char_sequence assignments directly (see SequenceBuilderPanel),
         // so the live preview must be able to resolve this pattern too.
