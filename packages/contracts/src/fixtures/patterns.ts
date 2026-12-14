@@ -58,26 +58,28 @@ export const latinDeadkeyAcuteSingle: Pattern = makePattern({
     "store(dk_bases)  '{{baseLetters}}'\n" +
     "store(dk_output) '{{accentedForms}}'\n\n" +
     "group(main) using keys\n\n" +
-    "c ---- Trigger key arms the deadkey -------------------------------------------\n" +
-    "c Pressing {{triggerKey}} alone commits nothing; it arms a deadkey state.\n" +
-    "+ [{{triggerKey}}] > deadkey(accent)\n\n" +
-    "match > use(deadkeys)\n\n" +
-    "group(deadkeys) using keys\n\n" +
+    "c ---- Single-group dispatch ----------------------------------------------------\n" +
+    "c All rules live in the main key group: the pending deadkey is context for\n" +
+    "c the next keystroke. There is deliberately no match-directive tail into a second group:\n" +
+    "c a second keys group re-processes the arming keystroke, so a double-press\n" +
+    "c rule there self-fires and the deadkey never survives to resolve a base\n" +
+    "c letter (issue #3058). Pressing {{triggerKey}} alone commits nothing; it\n" +
+    "c arms a deadkey state.\n\n" +
     "c ---- Resolution: deadkey + base letter → accented form -----------------------\n" +
     "c The deadkey followed by a character in dk_bases produces the precomposed output.\n" +
     "c index() offset N=2: position 1 is the deadkey() context, position 2 is any(dk_bases).\n" +
     "c Output is precomposed NFC (no combining sequences).\n" +
     "deadkey(accent) + any(dk_bases) > index(dk_output, 2)\n\n" +
-    "c ---- Double-press: trigger key pressed twice --------------------------------\n" +
-    "c Pressing the trigger key twice produces the bare combining accent.\n" +
-    "c This rule must appear BEFORE the generic notany() fallback so it fires first.\n" +
-    "deadkey(accent) + [{{triggerKey}}] > '{{accentChar}}'\n\n" +
-    "c ---- Fallback: unrecognized key after the trigger ----------------------------\n" +
-    "c notany() matches any key NOT in dk_bases. context(2) restores the unmatched key\n" +
-    "c after the trigger character, implementing the \"restore on miss\" pattern.\n" +
-    "c This allows the trigger character to fall through to normal output when followed\n" +
-    "c by any non-base letter.\n" +
-    "deadkey(accent) + notany(dk_bases) > '{{accentChar}}' context(2)\n",
+    "c ---- Escapes: double-press and trigger + space -------------------------------\n" +
+    "c Pressing the trigger key twice, or the trigger then space, produces the\n" +
+    "c bare combining accent; the space itself is consumed. Any other non-base\n" +
+    "c key has no rule here: the key passes through on its own and the pending\n" +
+    "c deadkey is dropped. A general \"any key not in dk_bases\" fallback cannot\n" +
+    "c be written in the keystroke part of a rule (notany() is context-only).\n" +
+    "deadkey(accent) + [{{triggerKey}}] > '{{accentChar}}'\n" +
+    "deadkey(accent) + [K_SPACE] > '{{accentChar}}'\n\n" +
+    "c ---- Trigger key arms the deadkey -------------------------------------------\n" +
+    "+ [{{triggerKey}}] > deadkey(accent)\n",
   touchLayoutFragment:
     '{\n  "id": "{{triggerKey}}",\n  "sk": [\n    { "id": "{{accentChar}}", "text": "{{accentChar}}" }\n  ]\n}\n',
   tests: [
@@ -113,13 +115,13 @@ export const latinDeadkeyAcuteSingle: Pattern = makePattern({
     },
     {
       input: ["K_QUOTE", "K_SPACE"],
-      expectedOutput: "́ ",
-      description: "apostrophe + space: space is not in baseLetters, so fallback rule fires producing combining accent + space",
+      expectedOutput: "́",
+      description: "apostrophe + space: space escape fires, emitting the bare combining accent; the space is consumed",
     },
     {
       input: ["K_QUOTE", "K_B"],
-      expectedOutput: "́b",
-      description: "apostrophe + b (not in baseLetters): fallback rule outputs combining accent + literal b",
+      expectedOutput: "b",
+      description: "apostrophe + b (not in baseLetters): no escape rule matches, pending deadkey dropped, b passes through alone",
     },
   ],
   validatedForFamilies: ["Latn"],
@@ -132,7 +134,7 @@ export const latinDeadkeyAcuteSingle: Pattern = makePattern({
   provenance: [
     {
       keyboard: "release/basic/basic_kbdfr",
-      rule: "+ [K_QUOTE] + any(dk_bases) > index(dk_output, 2)",
+      rule: "deadkey(accent) + any(dk_bases) > index(dk_output, 2)",
       notes: "Canonical S-02 deadkey implementation used as the spec §6 worked example.",
     },
   ],

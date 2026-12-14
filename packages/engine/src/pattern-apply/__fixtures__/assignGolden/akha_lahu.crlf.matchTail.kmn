@@ -39,13 +39,13 @@ c Both stores MUST have the same element count; the scaffolder enforces this at
 c Layer A slot-fill validation (spec §10 Check #1).
 
 
-c ---- Trigger key arms the deadkey -------------------------------------------
-c Pressing K_QUOTE alone commits nothing; it arms a deadkey state.
-+ [K_QUOTE] > deadkey(accent)
-
-match > use(deadkeys)
-
-group(deadkeys) using keys
+c ---- Single-group dispatch ----------------------------------------------------
+c All rules live in the main key group: the pending deadkey is context for
+c the next keystroke. There is deliberately no match-directive tail into a second group:
+c a second keys group re-processes the arming keystroke, so a double-press
+c rule there self-fires and the deadkey never survives to resolve a base
+c letter (issue #3058). Pressing K_QUOTE alone commits nothing; it
+c arms a deadkey state.
 
 c ---- Resolution: deadkey + base letter → accented form -----------------------
 c The deadkey followed by a character in dk_bases produces the precomposed output.
@@ -53,14 +53,14 @@ c index() offset N=2: position 1 is the deadkey() context, position 2 is any(dk_
 c Output is precomposed NFC (no combining sequences).
 deadkey(accent) + any(dk_bases) > index(dk_output, 2)
 
-c ---- Double-press: trigger key pressed twice --------------------------------
-c Pressing the trigger key twice produces the bare combining accent.
-c This rule must appear BEFORE the generic notany() fallback so it fires first.
+c ---- Escapes: double-press and trigger + space -------------------------------
+c Pressing the trigger key twice, or the trigger then space, produces the
+c bare combining accent; the space itself is consumed. Any other non-base
+c key has no rule here: the key passes through on its own and the pending
+c deadkey is dropped. A general "any key not in dk_bases" fallback cannot
+c be written in the keystroke part of a rule (notany() is context-only).
 deadkey(accent) + [K_QUOTE] > '́'
+deadkey(accent) + [K_SPACE] > '́'
 
-c ---- Fallback: unrecognized key after the trigger ----------------------------
-c notany() matches any key NOT in dk_bases. context(2) restores the unmatched key
-c after the trigger character, implementing the "restore on miss" pattern.
-c This allows the trigger character to fall through to normal output when followed
-c by any non-base letter.
-deadkey(accent) + notany(dk_bases) > '́' context(2)
+c ---- Trigger key arms the deadkey -------------------------------------------
++ [K_QUOTE] > deadkey(accent)
