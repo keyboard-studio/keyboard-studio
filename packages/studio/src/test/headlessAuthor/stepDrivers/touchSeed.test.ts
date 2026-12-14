@@ -3,7 +3,7 @@
 // records, the draft clearing on a changed pick, and the touch step's
 // completion with no key edits.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createVirtualFS } from "@keyboard-studio/contracts";
 import { basicKbdus, makeTestIR } from "@keyboard-studio/contracts/fixtures";
 import { getDecisionSnapshot, selectTouchSeedSource, useDecisionStore } from "../../../stores/decisionStore.ts";
@@ -12,19 +12,7 @@ import { bindManifest, useWorkingCopyStore } from "../../../stores/workingCopySt
 import { manifest } from "../../../steps/manifest.ts";
 import type { Case } from "../caseTypes.ts";
 import { createRunReport } from "../runReport.ts";
-import { deriveSeedLayout } from "../../../lib/buildTouchLayoutJson.ts";
 import { touchSeedDrivers } from "./touchSeed.ts";
-
-// Wrap the REAL deriveSeedLayout (every other test relies on it); only the
-// reseed-failure test overrides it once -- no shipped layout exists there to
-// make the real derivation throw, and reseed ignores the shipped JSON anyway.
-vi.mock("../../../lib/buildTouchLayoutJson.ts", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../../../lib/buildTouchLayoutJson.ts")>();
-  return {
-    ...original,
-    deriveSeedLayout: vi.fn(original.deriveSeedLayout),
-  };
-});
 
 const PHONE_JSON = JSON.stringify({
   phone: {
@@ -141,24 +129,12 @@ describe("touch_seed_source driver — derivation failure disposition (R4 adviso
     expect(report.report.steps[0]?.dispositionDetail).toContain("carried unadapted");
   });
 
-  it("reseed failure: choice kept, NO disposition on decision or report step", async () => {
-    seedStart(); // no shipped layout -> defaults to reseed-from-desktop
-    vi.mocked(deriveSeedLayout).mockImplementationOnce(() => {
-      throw new TypeError("simulated derivation failure");
-    });
-    const { report, drive } = ctx();
-    expect(await touchSeedDrivers["touch_seed_source"]!(drive)).toBeUndefined();
-    expect(selectTouchSeedSource(getDecisionSnapshot())).toBe("reseed-from-desktop");
-    const recorded = getDecisionSnapshot()["touch-seed-source"];
-    expect(recorded?.disposition).toBeUndefined();
-    expect(recorded?.dispositionErrorClass).toBeUndefined();
-    expect(report.report.steps[0]).toMatchObject({
-      decisionId: "touch-seed-source",
-      value: "reseed-from-desktop",
-    });
-    expect(report.report.steps[0]?.disposition).toBeUndefined();
-    expect(report.report.steps[0]?.dispositionDetail).toBeUndefined();
-  });
+  // No reseed-failure driver test: reseed ignores the shipped JSON, so no
+  // real input makes its derivation throw, and the headless-author boundary
+  // (FR-014(b)) forbids mocking deriveSeedLayout here. The reseed
+  // no-disposition behaviour is covered where mocking is allowed:
+  // TouchSeedSourcePanel.test.tsx "reseed failure: preview error copy,
+  // confirm not gated, NO disposition recorded".
 
   it("a null startIr is distinct: derivation not attempted, walk stops naming it", async () => {
     seedStart(PHONE_JSON);
