@@ -56,17 +56,34 @@ describe("getCharMechanisms — producesCount", () => {
     expect(getCharMechanisms("á", assignments, "physical").producesCount).toBe(0);
   });
 
-  it("does not count character-class or keyboard-default scope assignments — only individual counts as a producer", () => {
+  it("counts a character-class assignment for its recorded members, but not keyboard-default", () => {
     const assignments: MechanismAssignment[] = [
       {
         scope: "character-class",
-        target: "á",
+        target: "mark:U+0301",
+        members: ["á", "é"],
         modality: "physical",
-        mechanisms: [{ patternId: PATTERN_SWAP }],
+        mechanisms: [{ patternId: PATTERN_DEADKEY }],
       },
       {
         scope: "keyboard-default",
         target: "",
+        modality: "physical",
+        mechanisms: [{ patternId: PATTERN_SWAP }],
+      },
+    ];
+
+    expect(getCharMechanisms("á", assignments, "physical").producesCount).toBe(1);
+    expect(getCharMechanisms("é", assignments, "physical").producesCount).toBe(1);
+    // Non-member: the class does not produce it, and the default never counts.
+    expect(getCharMechanisms("í", assignments, "physical").producesCount).toBe(0);
+  });
+
+  it("does not count a character-class assignment with no recorded membership", () => {
+    const assignments: MechanismAssignment[] = [
+      {
+        scope: "character-class",
+        target: "tone-vowels",
         modality: "physical",
         mechanisms: [{ patternId: PATTERN_SWAP }],
       },

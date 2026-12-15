@@ -84,18 +84,35 @@ export function deriveDesktopModifications(
     .filter((ch) => !projectedProduced.has(ch))
     .sort();
 
-  // --- placements: Phase C physical + individual assignments ----------------
+  // --- placements: Phase C physical assignments ------------------------------
+  // Individual assignments place their target; a character-class assignment
+  // (spec §7.7) places every recorded member on its own base-letter host key. A class assignment with no recorded membership
+  // places nothing — there is no member list to carry over.
   const desktopAssignments = (
     phaseResults.find((p) => p.phase === "C")?.assignments ?? []
-  ).filter((a) => a.modality === "physical" && a.scope === "individual");
+  ).filter((a) => a.modality === "physical" && a.scope !== "keyboard-default");
 
   const placements: { char: string; baseKey: string }[] = [];
   for (const a of desktopAssignments) {
     const mechanism = a.mechanisms[0];
     if (mechanism === undefined) continue;
-    const baseKey = extractBaseKey(mechanism);
-    if (baseKey !== undefined) {
-      placements.push({ char: a.target, baseKey });
+    if (a.scope !== "character-class") {
+      const baseKey = extractBaseKey(mechanism);
+      if (baseKey !== undefined) placements.push({ char: a.target, baseKey });
+      continue;
+    }
+    // Per member: the touch host key is the member's OWN base letter key
+    // (á on K_A, é on K_E), not the first member's — the class mechanism's
+    // baseLetters store lists every member's base, so extraction runs on a
+    // per-member view of the mechanism with that member's base first.
+    for (const char of a.members ?? []) {
+      const memberBase = [...char.normalize("NFD")][0] ?? "";
+      const perMember = {
+        ...mechanism,
+        slotValues: { ...mechanism.slotValues, baseLetters: memberBase },
+      };
+      const baseKey = extractBaseKey(perMember);
+      if (baseKey !== undefined) placements.push({ char, baseKey });
     }
   }
 

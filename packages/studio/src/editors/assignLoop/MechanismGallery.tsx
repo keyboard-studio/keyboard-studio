@@ -188,6 +188,10 @@ import {
   type PlacementRecord,
 } from "./mechanismPlacement.ts";
 import {
+  characterClassFor,
+  type CharacterClassProposal,
+} from "./characterClass.ts";
+import {
   TRIGGER_KEY_RESOLVE_OPTIONS,
 } from "./assignmentFromSuggestion.ts";
 import {
@@ -593,6 +597,15 @@ interface MethodChooserProps {
    * character (one deadkey per trigger — see deadkeyPurpose.ts). Blocks Apply.
    */
   deadkeyClashOutput: string | null;
+  /**
+   * Character-class scope offer (spec §7.7): the mark class the current
+   * character belongs to within the walk list, or null when there is no
+   * class to offer. Rendered as an opt-in checkbox on the deadkey card —
+   * off by default, never applied silently.
+   */
+  characterClassProposal: CharacterClassProposal | null;
+  applyToCharacterClass: boolean;
+  onApplyToCharacterClassChange: (v: boolean) => void;
   /** The single physical key picker for the combined "swap" card — the base
    *  key of the layer combo when raltTokens is non-empty, or the plain
    *  assigned key when it is empty. */
@@ -702,6 +715,9 @@ function MethodChooser({
   deadkeyBaseLetter,
   onDeadkeyBaseLetterChange,
   deadkeyClashOutput,
+  characterClassProposal,
+  applyToCharacterClass,
+  onApplyToCharacterClassChange,
   selectedSwapKey,
   onSwapKeyChange,
   selectedSwapKeyCustomChar,
@@ -780,6 +796,8 @@ function MethodChooser({
     ? displayChar(deadkeyBaseLetterDisplay)
     : t({ id: "editor.assignLoop.deadkeyBasePlaceholder", message: "[base]" });
   const deadkeyClashDisplay = displayChar(deadkeyClashOutput ?? "");
+  const classMembersLabel =
+    characterClassProposal?.members.map((m) => displayChar(m.char)).join(" ") ?? "";
   const deadkeyBasePreviewDisplay = deadkeyBaseLetterDisplay
     ? displayChar(deadkeyBaseLetterDisplay)
     : t({
@@ -1313,6 +1331,30 @@ function MethodChooser({
                 )}
               </span>
             </div>
+            {characterClassProposal !== null && (
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 8,
+                  fontSize: 12,
+                  color: TEXT_DIM,
+                  fontFamily: FONT,
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  data-testid="deadkey-apply-to-class"
+                  checked={applyToCharacterClass}
+                  onChange={(e) => onApplyToCharacterClassChange(e.target.checked)}
+                />
+                <Trans id="editor.assignLoop.deadkey.applyToClass">
+                  Cover the whole character class with this dead key:{" "}
+                  {classMembersLabel}
+                </Trans>
+              </label>
+            )}
             <p
               style={{
                 margin: 0,
@@ -1634,16 +1676,23 @@ export function MechanismGallery({
   // The covered set: chars in lettersToAdd that have at least one NON-sequence
   // mechanism assignment (mechanismAssignments already excludes the
   // sequence-owned dimension — see above).
-  const coveredChars = useMemo(
-    () =>
-      new Set(
-        mechanismAssignments
-          .filter((a) => a.scope === "individual")
-          .map((a) => a.target)
-          .filter((ch) => lettersToAdd.includes(ch)),
-      ),
-    [mechanismAssignments, lettersToAdd],
-  );
+  const coveredChars = useMemo(() => {
+    const covered = new Set<string>();
+    for (const a of mechanismAssignments) {
+      // Individual assignments cover their target; a character-class
+      // assignment (spec §7.7) covers every recorded member.
+      const chars =
+        a.scope === "individual"
+          ? [a.target]
+          : a.scope === "character-class"
+            ? (a.members ?? [])
+            : [];
+      for (const ch of chars) {
+        if (lettersToAdd.includes(ch)) covered.add(ch);
+      }
+    }
+    return covered;
+  }, [mechanismAssignments, lettersToAdd]);
 
   // Chars in lettersToAdd that already have a recorded PATTERN_SEQUENCE
   // assignment — the "Sequences" chip row below. Tracked separately from
@@ -1961,6 +2010,10 @@ export function MechanismGallery({
   // base-key S-01 assignment); resetMethodState below resets it back to []
   // per character too.
   const [raltTokens, setRaltTokens] = useState<(ModifierToken | "")[]>([]);
+  // Character-class scope opt-in for the deadkey card (spec §7.7) — off by
+  // default and reset per character, so covering a whole class is always an
+  // explicit choice for the character on screen.
+  const [applyToCharacterClass, setApplyToCharacterClass] = useState(false);
 
   // Propose-then-confirm case-pair companion (spec v1.3.1 §3c — never apply
   // silently). Set right after a base-layer S-01 apply when the applied
@@ -2402,6 +2455,7 @@ export function MechanismGallery({
     setSelectedSwapKey("");
     setSelectedSwapKeyCustomChar("");
     setRaltTokens([]);
+    setApplyToCharacterClass(false);
   }, []);
 
   // Latest session deadkeys + IR for the per-character trigger proposal below.
@@ -2537,6 +2591,27 @@ export function MechanismGallery({
   // Apply action
   // ---------------------------------------------------------------------------
 
+  // The character class on offer for the current character (spec §7.7):
+  // inventory characters sharing its mark sequence. Same abugida gate as
+  // the deadkey preselect — a virama/matra class is not an accent class.
+  const characterClassProposal = useMemo<CharacterClassProposal | null>(() => {
+    if (currentChar === null || axes.scriptClass === "abugida") return null;
+    // Members already covered individually are left out — the class would
+    // only duplicate their mechanism, and their individual assignment
+    // outranks the class anyway (§7.7).
+    const proposal = characterClassFor(
+      currentChar,
+      lettersToAdd.filter((c) => c === currentChar || !coveredChars.has(c)),
+    );
+    if (proposal === null) return null;
+    // The class mechanism composes on each member's decomposition base. If
+    // the author typed a different base letter for the current character,
+    // the class offer would silently override that choice — withdraw it.
+    const currentBase = proposal.members[0]?.base;
+    if (deadkeyBaseLetter !== "" && deadkeyBaseLetter !== currentBase) return null;
+    return proposal;
+  }, [currentChar, lettersToAdd, axes.scriptClass, coveredChars, deadkeyBaseLetter]);
+
   // The character the deadkey card's trigger already types with its base
   // letter, when that isn't the current character — applying would leave the
   // current character unreachable, so Apply is blocked and the card says so.
@@ -2547,12 +2622,28 @@ export function MechanismGallery({
     );
     const base = resolveCharInput(deadkeyBaseLetter, deadkeyBaseLetterResolveOptions);
     if (vkey === null || !base.ok) return null;
-    return s02BaseClash({
+    const ownClash = s02BaseClash({
       triggerKey: vkey,
       baseLetter: base.value,
       currentChar,
       sessionAssignments,
     });
+    if (ownClash !== null) return ownClash;
+    // Class scope ticked: a member whose base already maps to a different
+    // output on this trigger would be unreachable — surface that clash
+    // (and block Apply via canApply) exactly like the current char's.
+    if (applyToCharacterClass && characterClassProposal !== null) {
+      for (const member of characterClassProposal.members) {
+        const memberClash = s02BaseClash({
+          triggerKey: vkey,
+          baseLetter: member.base,
+          currentChar: member.char,
+          sessionAssignments,
+        });
+        if (memberClash !== null) return memberClash;
+      }
+    }
+    return null;
   }, [
     currentChar,
     method,
@@ -2561,6 +2652,8 @@ export function MechanismGallery({
     deadkeyBaseLetter,
     deadkeyBaseLetterResolveOptions,
     sessionAssignments,
+    applyToCharacterClass,
+    characterClassProposal,
   ]);
 
   const canApply = useMemo(() => {
@@ -2696,6 +2789,10 @@ export function MechanismGallery({
             slotOccupancy,
             needSets,
             hostCharFor,
+            characterClass:
+              applyToCharacterClass && characterClassProposal !== null
+                ? characterClassProposal
+                : undefined,
           })
         : planSwapApply({
             currentChar,
@@ -2737,6 +2834,8 @@ export function MechanismGallery({
     slotOccupancy,
     needSets,
     hostCharFor,
+    applyToCharacterClass,
+    characterClassProposal,
   ]);
 
   // ---------------------------------------------------------------------------
@@ -2898,7 +2997,11 @@ export function MechanismGallery({
   const appliedForCurrentChar = useMemo(
     () =>
       mechanismAssignments.filter(
-        (a) => a.scope === "individual" && a.target === currentChar,
+        (a) =>
+          (a.scope === "individual" && a.target === currentChar) ||
+          (a.scope === "character-class" &&
+            currentChar !== null &&
+            (a.members ?? []).includes(currentChar)),
       ).length,
     [mechanismAssignments, currentChar],
   );
@@ -2930,6 +3033,12 @@ export function MechanismGallery({
       // is the same predicate hoisted to isSequenceAssignmentForChar in
       // ./patternIds.ts — reused here instead of reimplemented.
       const next = sessionAssignments.flatMap((a) => {
+        // Removing a class-covered character removes the class assignment
+        // itself (its other members become uncovered and reappear in the
+        // walk) — the alternative, a chip that silently does nothing,
+        // would leave the recorded choice unchangeable from here. The
+        // applied-methods chip for the class names every member.
+        if (a.scope === "character-class" && (a.members ?? []).includes(char)) return [];
         if (!(a.scope === "individual" && a.target === char)) return [a];
         if (!isSequenceAssignmentForChar(a, char)) return [];
         const sequenceOnly = a.mechanisms.filter(
@@ -4196,6 +4305,9 @@ export function MechanismGallery({
               deadkeyBaseLetter={deadkeyBaseLetter}
               onDeadkeyBaseLetterChange={setDeadkeyBaseLetter}
               deadkeyClashOutput={deadkeyClashOutput}
+              characterClassProposal={characterClassProposal}
+              applyToCharacterClass={applyToCharacterClass}
+              onApplyToCharacterClassChange={setApplyToCharacterClass}
               selectedSwapKey={selectedSwapKey}
               onSwapKeyChange={setSelectedSwapKey}
               selectedSwapKeyCustomChar={selectedSwapKeyCustomChar}
@@ -4316,16 +4428,31 @@ export function MechanismGallery({
               >
                 {mechanismAssignments
                   .filter(
-                    (a) => a.scope === "individual" && a.target === currentChar,
+                    (a) =>
+                      (a.scope === "individual" && a.target === currentChar) ||
+                      (a.scope === "character-class" &&
+                        currentChar !== null &&
+                        (a.members ?? []).includes(currentChar)),
                   )
                   .map((a) => {
                     const ref = a.mechanisms[0];
-                    const label =
+                    const baseLabel =
                       ref !== undefined
                         ? methodLabel(ref, i18n)
                         : a.mechanisms
                             .map((m) => methodLabel(m, i18n))
                             .join(", ");
+                    // A class assignment's chip names every member it
+                    // covers, so removing it is never a surprise for the
+                    // other characters in the class.
+                    const classMembers = (a.members ?? []).join(" ");
+                    const label =
+                      a.scope === "character-class"
+                        ? t({
+                            id: "editor.assignLoop.classMethodLabel",
+                            message: `${baseLabel} — class: ${classMembers}`,
+                          })
+                        : baseLabel;
                     // Stable content-identity key (not array index) — a
                     // removal reflows this filtered list, and an index key
                     // would rebind React's reconciliation to the WRONG chip

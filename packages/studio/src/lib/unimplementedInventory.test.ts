@@ -63,6 +63,32 @@ describe("unimplementedDesktopChars", () => {
     expect(unimplementedDesktopChars([], [])).toEqual([]);
   });
 
+  it("credits characters covered only via a character-class assignment", () => {
+    const classAssignment: MechanismAssignment = {
+      scope: "character-class",
+      target: "mark:U+0301",
+      members: ["á", "é", "í"],
+      modality: "physical",
+      mechanisms: [
+        {
+          patternId: "deadkey_single_tap",
+          strategyId: "S-02",
+          slotValues: { baseLetters: "aei", accentedForms: "áéí" },
+        },
+      ],
+      source: "user",
+    };
+    expect(unimplementedDesktopChars([classAssignment], ["á", "é", "í", "ó"])).toEqual(["ó"]);
+    // The full gate agrees: class-covered members do not block.
+    const gate = inventoryCoverageGate({
+      desktopAssignments: [classAssignment],
+      lettersToAdd: ["á", "é", "í"],
+      touchLayoutJson: null,
+      confirmedInventory: ["á", "é", "í"],
+    });
+    expect(gate.blockedOnDesktop).toBe(false);
+  });
+
   it("returns every letter when there are no assignments at all", () => {
     expect(unimplementedDesktopChars([], ["á", "é"])).toEqual(["á", "é"]);
   });

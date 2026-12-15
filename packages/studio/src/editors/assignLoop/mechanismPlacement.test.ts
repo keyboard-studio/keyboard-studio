@@ -16,6 +16,7 @@ import {
   excludeSequenceMechanisms,
   placementOffer,
   placementSequence,
+  planDeadkeyApply,
   placementWalkList,
   type PlacementRecord,
 } from "./mechanismPlacement.ts";
@@ -65,6 +66,97 @@ describe("excludeSequenceMechanisms and canGoNextFor", () => {
     expect(canGoNextFor("c", mech, assignments, new Set())).toBe(false);
     expect(canGoNextFor("c", mech, assignments, new Set(["c"]))).toBe(true);
     expect(canGoNextFor(null, mech, assignments, new Set())).toBe(false);
+  });
+
+  it("enables Next for a character covered only via a character-class assignment", () => {
+    const classAssignment: MechanismAssignment = {
+      scope: "character-class",
+      target: "mark:U+0301",
+      members: ["á", "é"],
+      modality: "physical",
+      mechanisms: [{ patternId: "deadkey_single_tap", strategyId: "S-02" }],
+      source: "user",
+    };
+    const mech = excludeSequenceMechanisms([classAssignment]);
+    expect(canGoNextFor("é", mech, [classAssignment], new Set())).toBe(true);
+    expect(canGoNextFor("í", mech, [classAssignment], new Set())).toBe(false);
+  });
+
+  it("a keyboard-default assignment alone never enables Next for an untouched character", () => {
+    const defaultAssignment: MechanismAssignment = {
+      scope: "keyboard-default",
+      target: "",
+      modality: "physical",
+      mechanisms: [{ patternId: "deadkey_single_tap", strategyId: "S-02" }],
+      source: "user",
+    };
+    const classAssignment: MechanismAssignment = {
+      scope: "character-class",
+      target: "mark:U+0301",
+      members: ["á", "é"],
+      modality: "physical",
+      mechanisms: [{ patternId: "deadkey_single_tap", strategyId: "S-02" }],
+      source: "user",
+    };
+    const defaultOnly = excludeSequenceMechanisms([defaultAssignment]);
+    expect(canGoNextFor("á", defaultOnly, [defaultAssignment], new Set())).toBe(false);
+    const both = excludeSequenceMechanisms([defaultAssignment, classAssignment]);
+    expect(canGoNextFor("é", both, [defaultAssignment, classAssignment], new Set())).toBe(true);
+    expect(canGoNextFor("í", both, [defaultAssignment, classAssignment], new Set())).toBe(false);
+  });
+});
+
+describe("planDeadkeyApply — character-class base clash", () => {
+  const graveOnQuote: MechanismAssignment = {
+    scope: "individual",
+    target: "è",
+    modality: "physical",
+    mechanisms: [
+      {
+        patternId: "deadkey_single_tap",
+        strategyId: "S-02",
+        slotValues: {
+          triggerKey: "K_QUOTE",
+          deadkeyName: "grave",
+          baseLetters: "e",
+          accentedForms: "è",
+          accentChar: "`",
+        },
+      },
+    ],
+    source: "user",
+  };
+  const acuteClass = {
+    classId: "mark:U+0301",
+    marks: ["\u0301"],
+    members: [
+      { char: "á", base: "a" },
+      { char: "é", base: "e" },
+      { char: "í", base: "i" },
+    ],
+  };
+  const plan = (characterClass: typeof acuteClass | undefined) =>
+    planDeadkeyApply({
+      currentChar: "á",
+      baseLetterInput: "a",
+      baseLetterOptions: {},
+      triggerKey: "K_QUOTE",
+      triggerKeyCustomChar: "",
+      workingIr: null,
+      sessionAssignments: [graveOnQuote],
+      slotOccupancy: new Map(),
+      needSets: buildNeedSets(["á", "é", "í"], new Set()),
+      characterClass,
+    });
+
+  it("blocks the class apply when a member's base already maps elsewhere on the trigger", () => {
+    // è already rides K_QUOTE at base e, so class member é would be
+    // unreachable in the merged store.
+    expect(plan(acuteClass)).toBeNull();
+  });
+
+  it("still allows the individual apply for the current character", () => {
+    expect(plan(undefined)?.assignment.scope).toBe("individual");
   });
 });
 

@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import type { MechanismAssignment } from "@keyboard-studio/contracts";
 import { latinDeadkeyAcuteSingle } from "@keyboard-studio/contracts/fixtures";
 import type { Pattern } from "@keyboard-studio/contracts";
-import { makePattern } from "@keyboard-studio/contracts";
+import { classIdsForChar, makePattern } from "@keyboard-studio/contracts";
 import { parse as parseKmn, emit as emitKmn } from "../codec/index.js";
 import { loadPatterns, getById } from "../pattern-library/index.js";
 import {
@@ -541,6 +541,41 @@ describe("resolveRenderableMechanisms — §7.7 precedence", () => {
     const patIds = refs.map((r) => r.patternId);
     expect(patIds).toContain("pat_class");
     expect(patIds).toContain("pat_default");
+  });
+
+  it("character-class membership recorded on the assignment drives precedence end-to-end", () => {
+    const assignments: MechanismAssignment[] = [
+      {
+        scope: "keyboard-default",
+        target: "",
+        modality: "physical",
+        mechanisms: [{ patternId: "pat_default" }],
+      },
+      {
+        scope: "character-class",
+        target: "mark:U+0301",
+        members: ["á", "é"],
+        modality: "physical",
+        mechanisms: [{ patternId: "pat_class" }],
+      },
+      {
+        scope: "individual",
+        target: "é",
+        modality: "physical",
+        mechanisms: [{ patternId: "pat_individual" }],
+      },
+    ];
+    const classesOf = (c: string) => classIdsForChar(assignments, c, "physical");
+    // á resolves via the class, é via its individual override, b via default.
+    const refs = resolveRenderableMechanisms(assignments, ["á", "é", "b"], classesOf, "physical");
+    expect(refs.map((r) => r.patternId).sort()).toEqual([
+      "pat_class",
+      "pat_default",
+      "pat_individual",
+    ]);
+    // A non-member never resolves to the class mechanism.
+    const nonMember = resolveRenderableMechanisms(assignments, ["b"], classesOf, "physical");
+    expect(nonMember.map((r) => r.patternId)).toEqual(["pat_default"]);
   });
 
   it("returns empty array when no assignments cover any inventory target", () => {

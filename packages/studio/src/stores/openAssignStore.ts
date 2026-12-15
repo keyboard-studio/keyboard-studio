@@ -81,6 +81,7 @@ export function assignmentFingerprint(a: MechanismAssignment): string {
     a.modality,
     a.scope,
     a.target,
+    a.members ?? [],
     a.mechanisms.map((m) => [m.patternId, m.strategyId, sorted(m.slotValues)]),
   ]);
 }

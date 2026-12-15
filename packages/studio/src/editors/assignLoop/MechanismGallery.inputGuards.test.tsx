@@ -356,7 +356,7 @@ describe("MechanismGallery — delimiter guard (straight quotes)", () => {
 // ---------------------------------------------------------------------------
 
 describe("MechanismGallery — single-grapheme guard on character boxes", () => {
-  it("rejects a two-character literal paste in the deadkey base-letter box with the 'coming later' reason", async () => {
+  it("rejects a two-character literal paste in the deadkey base-letter box with the character-class hint reason", async () => {
     seedInventory(["ā"]);
     await act(async () => {
       render(<MechanismGallery selectedStartKeyboard={basicKbdus} />);
@@ -367,7 +367,7 @@ describe("MechanismGallery — single-grapheme guard on character boxes", () => 
     });
     expect(
       screen.getByText(
-        "Enter one base character. (Covering several base letters with one dead key is coming later.)",
+        "Enter one base character. (To cover several base letters with one dead key, tick the character-class option below.)",
       ),
     ).toBeTruthy();
     const addBtn = screen.getByRole("button", { name: /Apply method for ā/i });
@@ -423,7 +423,7 @@ describe("MechanismGallery — multi-token compose (deadkey base-letter box)", (
     });
     expect(
       screen.getByText(
-        "Enter one base character. (Covering several base letters with one dead key is coming later.)",
+        "Enter one base character. (To cover several base letters with one dead key, tick the character-class option below.)",
       ),
     ).toBeTruthy();
     const addBtn = screen.getByRole("button", { name: /Apply method for ā/i });

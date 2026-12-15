@@ -39,6 +39,7 @@ import {
   sessionDeadkeys,
 } from "./deadkeyPurpose.ts";
 import { PATTERN_DEADKEY, PATTERN_RALT, PATTERN_SWAP } from "./patternIds.ts";
+import type { CharacterClassProposal } from "./characterClass.ts";
 
 // The S-02 deadkey trigger's resolved custom character is reused as
 // `accentChar` — the deadkey's own literal output — so it needs the same
@@ -67,26 +68,47 @@ export function buildDeadkeyAssignment(params: {
   accentChar: string;
   /** Set only on a deadkey's FIRST placement (see deadkeyPurpose.ts's trigger escapes). */
   escapes?: string | undefined;
+  /**
+   * Character-class scope (spec §7.7): when the author opted to cover the
+   * whole mark class with this deadkey, the assignment is recorded at
+   * `character-class` scope with its member list, and the mechanism's
+   * base/accented stores carry every member (index-aligned) instead of the
+   * single current character. Absent = the individual assignment.
+   */
+  characterClass?: CharacterClassProposal | undefined;
 }): MechanismAssignment {
-  const { currentChar, baseLetter, triggerVkey, deadkeyName, accentChar, escapes } = params;
+  const { currentChar, baseLetter, triggerVkey, deadkeyName, accentChar, escapes, characterClass } =
+    params;
+  const slotValues = {
+    triggerKey: triggerVkey,
+    deadkeyName,
+    baseLetters:
+      characterClass !== undefined
+        ? characterClass.members.map((m) => m.base).join("")
+        : baseLetter,
+    accentedForms:
+      characterClass !== undefined
+        ? characterClass.members.map((m) => m.char).join("")
+        : currentChar,
+    accentChar,
+    ...(escapes !== undefined ? { escapes } : {}),
+  };
+  const mechanisms = [{ patternId: PATTERN_DEADKEY, strategyId: "S-02" as const, slotValues }];
+  if (characterClass !== undefined) {
+    return {
+      scope: "character-class",
+      target: characterClass.classId,
+      members: characterClass.members.map((m) => m.char),
+      modality: "physical",
+      mechanisms,
+      source: "user",
+    };
+  }
   return {
     scope: "individual",
     target: currentChar,
     modality: "physical",
-    mechanisms: [
-      {
-        patternId: PATTERN_DEADKEY,
-        strategyId: "S-02",
-        slotValues: {
-          triggerKey: triggerVkey,
-          deadkeyName,
-          baseLetters: baseLetter,
-          accentedForms: currentChar,
-          accentChar,
-          ...(escapes !== undefined ? { escapes } : {}),
-        },
-      },
-    ],
+    mechanisms,
     source: "user",
   };
 }
@@ -131,6 +153,8 @@ export function deadkeyPlacementFor(params: {
   workingIr: KeyboardIR | null;
   sessionAssignments: readonly MechanismAssignment[];
   slotOccupancy: ReadonlyMap<string, SlotOccupant>;
+  /** Character-class scope opt-in; see {@link buildDeadkeyAssignment}. */
+  characterClass?: CharacterClassProposal | undefined;
 }): DeadkeyPlacement | null {
   const {
     currentChar,
@@ -140,6 +164,7 @@ export function deadkeyPlacementFor(params: {
     workingIr,
     sessionAssignments,
     slotOccupancy,
+    characterClass,
   } = params;
   const triggerVkey = resolvedVkeyOf(triggerResolution);
   if (triggerVkey === null) return null;
@@ -161,6 +186,7 @@ export function deadkeyPlacementFor(params: {
       deadkeyName,
       accentChar,
       escapes: newTriggerEscapes(triggerVkey, sessionAssignments, slotOccupancy),
+      characterClass,
     }),
     triggerVkey,
     deadkeyName,
