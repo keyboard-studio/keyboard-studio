@@ -112,6 +112,8 @@ import {
   collectCharContributors,
   sliceContributorDescriptors,
   collectCompositionMethod,
+  reResolveStrategy,
+  type StrategyReResolveRecord,
   type ModifierToken,
   type CharContributors,
   OUTPUT_FORM_SEAM_PATTERN_IDS,
@@ -150,6 +152,11 @@ import {
 } from "../../lib/charInput.ts";
 import { useCasePairCompanion, type CasePairProposal } from "./casePairCompanion.ts";
 import { CasePairProposalBanner } from "./CasePairProposalBanner.tsx";
+import { StrategyReResolveBanner } from "./StrategyReResolveBanner.tsx";
+import {
+  acknowledgeStrategyReResolve,
+  recordStrategyReResolve,
+} from "../../lib/strategyReResolve.ts";
 import { useDisplacementProposal } from "./useDisplacementProposal.ts";
 import { DisplacementModal } from "./DisplacementModal.tsx";
 import { useLikelyBaseLayouts } from "../../lib/layoutFamily.ts";
@@ -1512,6 +1519,23 @@ export function MechanismGallery({
   // Declared once, early, so both can share it.
   const sessionAssignments = useSessionAssignments();
 
+  // GC -> SS re-resolve edge: the last complete axis vector this gallery
+  // ranked patterns on, per starting keyboard. When a two-phase axis
+  // (A4-cycling/A5/A6/A2a/A7a) resolves or changes while the gallery is
+  // live, the pattern-loading effect below runs reResolveStrategy against
+  // it, records the outcome in the decision record, and — on a strategy
+  // change — raises StrategyReResolveBanner instead of silently
+  // re-ranking. Assignments are read through a ref so assignment edits
+  // alone never re-run the edge.
+  const [strategyReResolve, setStrategyReResolve] =
+    useState<StrategyReResolveRecord | null>(null);
+  const prevRankedAxesRef = useRef<{
+    keyboardId: string;
+    axes: DiscoveryAxisVector;
+  } | null>(null);
+  const sessionAssignmentsRef = useRef(sessionAssignments);
+  sessionAssignmentsRef.current = sessionAssignments;
+
   // BASE-DIRECT signal (a) of the 3-signal producer badge (charMechanisms.ts's
   // getProducerBadge) — the PRISTINE base-only produced set: no session
   // assignments folded in at all, no `augmentWithComposable`. Contrast with
@@ -1811,6 +1835,32 @@ export function MechanismGallery({
       candidateAxes.spareKeyAvailability !== undefined
         ? (candidateAxes as DiscoveryAxisVector)
         : undefined;
+
+    // GC -> SS re-resolve edge: if a two-phase axis resolved or changed
+    // since this gallery last ranked patterns for this keyboard, re-run
+    // strategy selection through the named seam and record the outcome
+    // (confirmation included; no prompt on a confirmation). A change
+    // raises the banner; assignments are retained verbatim either way.
+    if (fullAxes !== undefined) {
+      const prev = prevRankedAxesRef.current;
+      if (prev !== null && prev.keyboardId === selectedStartKeyboard.id) {
+        const record = reResolveStrategy({
+          previousAxes: prev.axes,
+          nextAxes: fullAxes,
+          assignments: sessionAssignmentsRef.current,
+        });
+        if (record.outcome !== "no-two-phase-change") {
+          recordStrategyReResolve(record);
+          if (record.outcome === "changed") setStrategyReResolve(record);
+        }
+      } else {
+        setStrategyReResolve(null);
+      }
+      prevRankedAxesRef.current = {
+        keyboardId: selectedStartKeyboard.id,
+        axes: fullAxes,
+      };
+    }
 
     svc
       .filterFor(selectedStartKeyboard, fullAxes)
@@ -4165,6 +4215,20 @@ export function MechanismGallery({
                 handleApply();
               }}
             />
+
+            {/* Strategy re-resolution — a two-phase axis changed the
+                  recommended approach at the gallery. Shown with its
+                  provenance; assignments are kept, acknowledgement is
+                  recorded, nothing is removed or blocked. */}
+            {strategyReResolve !== null && (
+              <StrategyReResolveBanner
+                record={strategyReResolve}
+                onKeepAssignments={() => {
+                  acknowledgeStrategyReResolve(strategyReResolve);
+                  setStrategyReResolve(null);
+                }}
+              />
+            )}
 
             {/* Case-pair companion proposal — propose-then-confirm, never
                   apply silently (spec v1.3.1 §3c). Shown after a base-layer

@@ -38,6 +38,7 @@ import { normalizeDecisionRecord } from "@keyboard-studio/engine";
 import { questionRegistry } from "../survey/questions/registry.ts";
 import { deepEqual } from "./deepEqual.ts";
 import { setTrailRollback } from "../lib/decisionJournal.ts";
+import { setStrategyReResolveAppender } from "../lib/strategyReResolve.ts";
 
 /**
  * A decision to record. The store owns `entryId`, `recordedAt`, and `supersedes`
@@ -452,6 +453,14 @@ export function applyDecisionRecordSnapshot(
 ): void {
   useDecisionLogStore.getState().hydrate(snapshot, droppedCount);
 }
+
+// The gallery's GC -> SS strategy re-resolution records through the same
+// registration arrangement as trail rollback below: lib/strategyReResolve
+// cannot import this store (the registry import above would close a cycle
+// through the gallery), so the store registers its append there on load.
+setStrategyReResolveAppender(
+  (input) => useDecisionLogStore.getState().append(input) !== null,
+);
 
 // A change on a keyboard opened for update that is declined or fails takes its
 // decisions back out of the record (spec 111 FR-009/FR-042); this is the trail
