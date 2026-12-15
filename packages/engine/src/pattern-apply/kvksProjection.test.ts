@@ -26,6 +26,7 @@ const BASE = [
   "    <flags>",
   "      <key102/>",
   "      <displayunderlying/>",
+  "      <useunderlying/>",
   "    </flags>",
   "  </header>",
   '  <encoding name="unicode" fontname="Arial" fontsize="-12">',
@@ -57,6 +58,7 @@ describe("projectKvksText — decided cell lands, the rest is preserved", () => 
     expect(text).toContain('<key vkey="K_R">r</key>');
     expect(text).toContain("<key102/>");
     expect(text).toContain("<displayunderlying/>");
+    expect(text).toContain("<useunderlying/>");
     expect(text).toContain('fontname="Arial" fontsize="-12"');
     // Edit locality: exactly one CRLF line differs from the base.
     const before = BASE.split("\r\n");
@@ -94,6 +96,9 @@ describe("projectKvksText — decided cell lands, the rest is preserved", () => 
     expect(ra.text).toContain('<layer shift="RA">');
     expect(ra.text).toContain("<usealtgr/>");
     expect(ra.text).toContain("<key102/>");
+    // The shipped <useunderlying/> survives, ahead of the derived <usealtgr/> (#3119).
+    expect(ra.text.indexOf("<useunderlying/>")).toBeGreaterThan(-1);
+    expect(ra.text.indexOf("<useunderlying/>")).toBeLessThan(ra.text.indexOf("<usealtgr/>"));
 
     const ctrl = projectKvksText(BASE, [
       cell({ shift: "C", synthesizeLayer: true, useAltGr: false }),

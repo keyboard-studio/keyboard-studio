@@ -25,6 +25,7 @@
  *       <flags>
  *         <key102/>
  *         <displayunderlying/>
+ *         <useunderlying/>
  *         <usealtgr/>
  *       </flags>
  *     </header>
@@ -73,6 +74,7 @@ export function emitKvks(ir: KvksIR): string {
   const flags: string[] = [];
   if (ir.key102) flags.push("key102");
   if (ir.displayUnderlying) flags.push("displayunderlying");
+  if (ir.useUnderlying) flags.push("useunderlying");
   if (ir.usealtgr) flags.push("usealtgr");
   if (flags.length > 0) {
     out += at(2) + "<flags>";

@@ -802,6 +802,8 @@ export interface KvksIR {
   key102?: boolean;
   /** Show the underlying physical layout's key labels. Maps to `<displayunderlying/>`. */
   displayUnderlying?: boolean;
+  /** Use the underlying physical layout. Maps to `<useunderlying/>` (DTD order: after displayunderlying, before usealtgr). */
+  useUnderlying?: boolean;
   /**
    * Map from shift-state+vkey to IR node reference, as an entry array for JSON
    * round-trip compatibility (spec §11).

@@ -93,10 +93,11 @@ const KVKS_PATH = `source/${ID}.kvks`;
 const TOUCH_PATH = `source/${ID}.keyman-touch-layout`;
 
 // Canonical shipped form (ADR 0005: the codec round-trips shipped .kvks
-// byte-for-byte; header flags are key102/displayunderlying/usealtgr).
-// The previous compact fixture used a non-existent <useunderlying/> flag
-// and non-canonical formatting, which the single producer legitimately
-// rewrites — that broke the byte-equality assertion below (#3117).
+// byte-for-byte; header flags are key102/displayunderlying/useunderlying/
+// usealtgr, in DTD order). The previous compact fixture's non-canonical
+// formatting is what the single producer legitimately rewrites — that broke
+// the byte-equality assertion below (#3117; <useunderlying/> itself is a
+// valid flag and round-trips since #3119).
 const KVKS = [
   '<?xml version="1.0" encoding="utf-8"?>',
   "<visualkeyboard>",

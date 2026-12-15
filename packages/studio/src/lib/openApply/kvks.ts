@@ -66,7 +66,7 @@ export function patchKvksKeyLabel(xml: string, shift: string, vkey: string, labe
   return xml.slice(0, at) + escapeText(label) + xml.slice(at + content.length);
 }
 
-type FlagName = "key102" | "displayunderlying" | "usealtgr";
+type FlagName = "key102" | "displayunderlying" | "useunderlying" | "usealtgr";
 
 /** `xml` with the header flag element present or absent; null when that cannot be done in place. */
 export function patchKvksFlag(xml: string, flag: FlagName, on: boolean): string | null {
@@ -134,6 +134,7 @@ function canonical(ir: KvksIR): string {
     usealtgr: ir.usealtgr === true,
     key102: ir.key102 === true,
     displayUnderlying: ir.displayUnderlying === true,
+    useUnderlying: ir.useUnderlying === true,
     kvksVersion: ir.kvksVersion ?? null,
     kbdname: ir.kbdname ?? null,
     fontFamily: ir.fontFamily ?? null,
@@ -168,6 +169,7 @@ export function patchKvksLabels(before: string, next: KvksIR): string | null {
   const flags: [FlagName, boolean, boolean][] = [
     ["key102", start.key102 === true, next.key102 === true],
     ["displayunderlying", start.displayUnderlying === true, next.displayUnderlying === true],
+    ["useunderlying", start.useUnderlying === true, next.useUnderlying === true],
     ["usealtgr", start.usealtgr === true, next.usealtgr === true],
   ];
   for (const [flag, was, now] of flags) {

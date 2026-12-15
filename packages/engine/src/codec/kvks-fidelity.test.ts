@@ -93,6 +93,22 @@ describe("kvks fidelity: committed fixtures", () => {
     expect(emitKvks(ir)).toBe(xml);
   });
 
+  it("all four header flags round-trip byte for byte, in DTD order (#3119)", () => {
+    const xml =
+      '<?xml version="1.0" encoding="utf-8"?>\r\n<visualkeyboard>\r\n  <header>\r\n' +
+      "    <version>10.0</version>\r\n    <kbdname>flags</kbdname>\r\n    <flags>\r\n" +
+      "      <key102/>\r\n      <displayunderlying/>\r\n      <useunderlying/>\r\n      <usealtgr/>\r\n" +
+      "    </flags>\r\n  </header>\r\n" +
+      '  <encoding name="unicode">\r\n    <layer shift="">\r\n      <key vkey="K_A">a</key>\r\n' +
+      "    </layer>\r\n  </encoding>\r\n</visualkeyboard>\r\n";
+    const ir = parseKvks(xml);
+    expect(ir.key102).toBe(true);
+    expect(ir.displayUnderlying).toBe(true);
+    expect(ir.useUnderlying).toBe(true);
+    expect(ir.usealtgr).toBe(true);
+    expect(emitKvks(ir)).toBe(xml);
+  });
+
   it("an escaped entity is not decoded twice", () => {
     const ir = parseKvks('<visualkeyboard><encoding><layer shift=""><key vkey="K_A">&amp;lt;</key></layer></encoding></visualkeyboard>');
     expect(ir.layers[0]?.keys[0]?.label).toBe("&lt;");
