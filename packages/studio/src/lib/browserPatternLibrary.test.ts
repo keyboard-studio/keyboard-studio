@@ -38,6 +38,9 @@ describe("browserPatternLibrary", () => {
     // null-fragment schema handling both work against the real catalog).
     expect((await svc.getById("deadkey_single_tap"))?.id).toBe("deadkey_single_tap");
     expect((await svc.getById("multi_char_sequence"))?.id).toBe("multi_char_sequence");
+    // The desktop rota (repeat-press cycle) is a catalog pattern like the
+    // others: it must load through the same glob and resolve by id.
+    expect((await svc.getById("desktop_rota"))?.id).toBe("desktop_rota");
   });
 
   it("getById() returns undefined for an unknown id", async () => {

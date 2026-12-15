@@ -27,9 +27,11 @@ import { compile } from "../compiler/index.js";
 import { loadPatterns } from "../pattern-library/index.js";
 import { simulate } from "../simulator/index.js";
 import { substituteSlots } from "./substitute.js";
+import { applyAssignments } from "./applyAssignments.js";
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 const CONTRACTS_PATTERNS = resolve(__dir, "../../../contracts/data/patterns");
+const CONTENT_PATTERNS = resolve(__dir, "../../../../content/patterns");
 
 const PRELUDE = [
   "store(&NAME) 'PatternFragmentProbe'",
@@ -106,5 +108,55 @@ describe("deadkey pattern fragments on the real engine (#3058)", () => {
     // (that drift is how the artifacts came to contradict each other).
     expect(latinDeadkeyAcuteSingle.kmnFragment).toBe(acute!.kmnFragment);
     await expectVectorsPass(latinDeadkeyAcuteSingle);
+  }, 60_000);
+});
+
+describe("desktop rota pattern fragment on the real engine", () => {
+  it("desktop_rota: every yaml vector simulates as authored", async () => {
+    const { patterns } = await loadPatterns(CONTENT_PATTERNS);
+    const rota = patterns.find((p) => p.id === "desktop_rota");
+    expect(rota, "rota pattern must load from the content catalog").toBeDefined();
+    // The vectors pin the whole cycle contract: first press, advance,
+    // wrap after the last character, and an intervening different key
+    // restarting instead of advancing.
+    await expectVectorsPass(rota!);
+  }, 60_000);
+
+  it("desktop_rota assignment applies into a host keyboard and simulates", async () => {
+    const { patterns } = await loadPatterns(CONTENT_PATTERNS);
+    const rota = patterns.find((p) => p.id === "desktop_rota");
+    expect(rota).toBeDefined();
+    const host = PRELUDE + "group(main) using keys\n\n+ [K_B] > 'b'\n";
+    const applied = applyAssignments(
+      [
+        {
+          scope: "individual",
+          target: "ɛ",
+          modality: "physical",
+          mechanisms: [
+            { patternId: rota!.id, strategyId: "S-07", slotValues: defaults(rota!) },
+          ],
+        },
+      ],
+      (id) => patterns.find((p) => p.id === id),
+      host,
+    );
+    expect(applied.warnings).toEqual([]);
+    expect(applied.kmn).toContain("any(rota_rota_cycle) + [K_COLON]");
+    const vfs = createVirtualFS([
+      { path: "source/probe.kmn", content: applied.kmn, isBinary: false },
+    ]);
+    const compiled = await compile(vfs, "probe");
+    expect(compiled.success, "applied rota keyboard must compile").toBe(true);
+    const cycle = simulate(
+      compiled,
+      ["K_COLON", "K_COLON", "K_COLON", "K_COLON"].map(parseKey),
+    );
+    expect(cycle.finalOutput).toBe("ɛ");
+    const restart = simulate(
+      compiled,
+      ["K_COLON", "K_B", "K_COLON"].map(parseKey),
+    );
+    expect(restart.finalOutput).toBe("ɛbɛ");
   }, 60_000);
 });
