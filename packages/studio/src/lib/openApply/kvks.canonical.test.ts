@@ -35,6 +35,20 @@ describe("patchKvksLabels read-back check", () => {
     expect(patchKvksLabels(before, next)).toBeNull();
   });
 
+  it("places a useUnderlying flag change in place (#3119)", () => {
+    const flagged = before.replace(
+      "<flags/>",
+      "<flags>\r\n      <useunderlying/>\r\n    </flags>",
+    );
+    const next = parseKvks(flagged);
+    expect(next.useUnderlying).toBe(true);
+    delete next.useUnderlying;
+    const patched = patchKvksLabels(flagged, next);
+    expect(patched).not.toBeNull();
+    expect(patched).not.toContain("<useunderlying/>");
+    expect(parseKvks(patched!).useUnderlying).toBeUndefined();
+  });
+
   it("ignores trivia: a formatting-only difference writes nothing", () => {
     const next = parseKvks(before);
     next.layers[0]!.keys[1]!.trivia = { labelPrefix: "      ", labelSuffix: "" };

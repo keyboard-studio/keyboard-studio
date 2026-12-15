@@ -130,6 +130,7 @@ export function parseKvks(input: string): KvksIR {
   let usealtgr = false;
   let key102 = false;
   let displayUnderlying = false;
+  let useUnderlying = false;
   let flagsSeen = false;
   let encodingSeen = false;
   let encodingName: string | undefined;
@@ -172,6 +173,9 @@ export function parseKvks(input: string): KvksIR {
         break;
       case "displayunderlying":
         displayUnderlying = true;
+        break;
+      case "useunderlying":
+        useUnderlying = true;
         break;
       case "encoding": {
         const a = splitAttrs(t.attrs, ["name", "fontname", "fontsize"]);
@@ -280,6 +284,7 @@ export function parseKvks(input: string): KvksIR {
   if (fontFamily) result.fontFamily = fontFamily;
   if (key102) result.key102 = true;
   if (displayUnderlying) result.displayUnderlying = true;
+  if (useUnderlying) result.useUnderlying = true;
   // LF and name="unicode" are the emitter's defaults, so they stay implicit:
   // a KvksIR built from scratch then round-trips through parse unchanged.
   if (encodingName !== undefined && encodingName !== "unicode") result.encodingName = encodingName;

@@ -46,12 +46,19 @@ describe("emitKvks round-trip", () => {
       usealtgr: true,
       key102: true,
       displayUnderlying: true,
+      useUnderlying: true,
       nodeIds: [],
     };
     const xml = emitKvks(ir);
     expect(xml).toContain("<key102/>");
     expect(xml).toContain("<displayunderlying/>");
+    expect(xml).toContain("<useunderlying/>");
     expect(xml).toContain("<usealtgr/>");
+    // Canonical DTD flag order: key102, displayunderlying, useunderlying, usealtgr.
+    const order = ["<key102/>", "<displayunderlying/>", "<useunderlying/>", "<usealtgr/>"].map((f) =>
+      xml.indexOf(f),
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
     const back = parseKvks(xml);
     expect(stripNodeIds(back)).toEqual(stripNodeIds(ir));
   });
