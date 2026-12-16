@@ -25,6 +25,27 @@ describe("checkBodyParity (11.9 KM_LINT_PHP_HTM_BODY_MISMATCH)", () => {
     expect(checkBodyParity(makeInput(members)).findings).toEqual([]);
   });
 
+  it("passes on the US Basic shape: welcome title heading plus inline style attribute", () => {
+    const members = {
+      "welcome-htm":
+        "<html><head><title>Start Using US Basic</title></head><body>" +
+        "<h1>Start Using US Basic</h1>" +
+        "<p>This keyboard is designed for the English language.</p></body></html>",
+      "help-php":
+        "<?php\n  $pagename = 'US Basic Help';\n  require_once('header.php');\n?>\n" +
+        "<p style='margin: 16px 0 0 0'>This keyboard is designed for the English language.</p>",
+    };
+    expect(checkBodyParity(makeInput(members)).findings).toEqual([]);
+  });
+
+  it("still fires when a heading other than the welcome title differs", () => {
+    const members = {
+      "welcome-htm": "<html><body><h1>About this keyboard</h1><p>Hi</p></body></html>",
+      "help-php": "<p>Hi</p>",
+    };
+    expect(checkBodyParity(makeInput(members)).findings).toHaveLength(1);
+  });
+
   it("fires when the bodies genuinely differ", () => {
     const members = {
       "welcome-htm": "<html><body><p>Welcome to Test</p></body></html>",

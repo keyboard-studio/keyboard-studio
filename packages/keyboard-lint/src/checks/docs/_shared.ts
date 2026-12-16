@@ -273,31 +273,82 @@ export function stripKeyboardLayoutSection(html: string): string {
   return html.replace(/<h2>Keyboard Layout<\/h2>[\s\S]*?(?=<h2>|<\/body>|$)/i, "");
 }
 
+// A tag, quote-aware so a `>` inside a quoted attribute value does not end it.
+const QUOTED_TAG_RE = /<(?:"[^"]*"|'[^']*'|[^>"'])*>/g;
+// Inside one tag: a quoted span (kept verbatim — `style=` inside another
+// attribute's value is that attribute's content, not a style attribute), or
+// a whitespace-anchored `style` attribute with a quoted or unquoted value
+// (the whitespace anchor is what keeps `data-style=` out). Group 2 captures
+// an unquoted value so a self-closing tag's trailing `/` can be re-emitted.
+const STYLE_ATTR_IN_TAG_RE =
+  /("[^"]*"|'[^']*')|\s+style\s*=\s*(?:"[^"]*"|'[^']*'|([^\s>"']+))/gi;
+
+/**
+ * Remove inline `style` attributes from tags. Text content that merely
+ * mentions `style="..."` is body content and stays; only attributes go.
+ * Style parity itself is check 11.10's comparison (`extractInlineStyles`
+ * reads the same quoted and unquoted values), not 11.9's.
+ */
+function stripInlineStyleAttributes(html: string): string {
+  return html.replace(QUOTED_TAG_RE, (tag) =>
+    tag.replace(STYLE_ATTR_IN_TAG_RE, (_match, quoted: string | undefined, unquoted: string | undefined) => {
+      if (quoted !== undefined) return quoted;
+      return unquoted !== undefined && unquoted.endsWith("/") ? "/" : "";
+    }),
+  );
+}
+
+const LEADING_H1_RE = /^\s*<h1\b(?:"[^"]*"|'[^']*'|[^>"'])*>([\s\S]*?)<\/h1\s*>/i;
+
+/**
+ * Strip a leading `Start Using <name>` title heading — welcome-page chrome
+ * in the same sense as the "Keyboard Layout" section (the help page's title
+ * lives in its PHP header). Only that title shape, only leading, only `h1`:
+ * any other heading, or the same words mid-document, is body content.
+ */
+function stripWelcomeTitleHeading(body: string): string {
+  const m = LEADING_H1_RE.exec(body);
+  if (m === null) return body;
+  const text = (m[1] ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^start using\s+\S/i.test(text) ? body.slice(m[0].length) : body;
+}
+
 /**
  * Normalize a welcome/help body for 11.9 parity: strip the PHP header, the
  * "Keyboard Layout" section (welcome-only), and document chrome — doctype,
  * comments, whole `<head>` (title/meta/link are the site header's), `<style>`
- * blocks (11.10 compares those), `<html>`/`<body>` tags — so a help fragment
- * compares equal to a full welcome.htm document; normalize sibling `.htm`/`.php`
- * link extensions (same logical page, different container); collapse whitespace.
+ * blocks and inline `style` attributes (11.10 compares those), `<html>`/`<body>`
+ * tags — so a help fragment compares equal to a full welcome.htm document;
+ * normalize sibling `.htm`/`.php` link extensions (same logical page, different
+ * container); collapse whitespace. With `welcomeTitle`, also strip the leading
+ * `Start Using <name>` title heading; the help side never passes it, so a title
+ * heading there still registers as a body difference.
  */
-export function normalizeDocBody(html: string): string {
-  return stripKeyboardLayoutSection(stripPhpHeader(html))
+export function normalizeDocBody(html: string, options?: { welcomeTitle?: boolean }): string {
+  let body = stripKeyboardLayoutSection(stripPhpHeader(html))
     .replace(/<!DOCTYPE[^>]*>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, "")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
-    .replace(/<\/?(?:html|head|body)\b[^>]*>/gi, "")
+    .replace(/<\/?(?:html|head|body)\b[^>]*>/gi, "");
+  if (options?.welcomeTitle === true) body = stripWelcomeTitleHeading(body);
+  return stripInlineStyleAttributes(body)
     .replace(/\.(?:htm|php)(?=["'#])/gi, ".page")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-// Style sources, in document order per kind: `style="..."` attributes, then
-// `<style>` blocks, then a help page's `$pagestyle` heredoc (raw CSS in the
-// PHP header). Group 1 or 2 holds the CSS in each.
+// Style sources, in document order per kind: `style` attributes (quoted or
+// unquoted — the `(?<![-\w])` guard keeps `data-style=` out, and the unquoted
+// arm keeps 11.10 seeing every value 11.9 strips), then `<style>` blocks, then
+// a help page's `$pagestyle` heredoc (raw CSS in the PHP header). Group 1, 2,
+// or 3 holds the CSS (group 2 for the heredoc).
 const STYLE_RES = [
-  /\bstyle\s*=\s*"([^"]*)"|\bstyle\s*=\s*'([^']*)'/gi,
+  /(?<![-\w])style\s*=\s*"([^"]*)"|(?<![-\w])style\s*=\s*'([^']*)'|(?<![-\w])style\s*=\s*([^\s>"']+)/gi,
   /<style\b[^>]*>([\s\S]*?)<\/style>/gi,
   /\$pagestyle\s*=\s*<<<\s*'?(\w+)'?\s*\n([\s\S]*?)\n\s*\1\s*;/g,
 ];
@@ -311,8 +362,11 @@ const STYLE_RES = [
 export function extractInlineStyles(html: string): string[] {
   const styles: string[] = [];
   STYLE_RES.forEach((re, kind) => {
-    for (const m of html.matchAll(re))
-      styles.push((kind === 2 ? (m[2] ?? "") : (m[1] ?? m[2] ?? "")).replace(/\s+/g, ""));
+    for (const m of html.matchAll(re)) {
+      // An unquoted value on a self-closing tag captures the trailing `/`.
+      const css = kind === 2 ? (m[2] ?? "") : (m[1] ?? m[2] ?? (m[3] ?? "").replace(/\/$/, ""));
+      styles.push(css.replace(/\s+/g, ""));
+    }
   });
   return styles;
 }

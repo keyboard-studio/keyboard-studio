@@ -105,12 +105,26 @@ describe("bodyParitySnippets", () => {
     expect(snippets.help).not.toContain("<");
   });
 
-  it("keeps the welcome-only title visible in the welcome snippet (US Basic shape)", () => {
+  it("shows no snippet for the US Basic shape: title + style attr is no longer a difference", () => {
     const snippets = bodyParitySnippets(
       inputs({ startWelcomeHtmText: WELCOME_TITLED, startHelpPhpText: HELP_STYLED }),
     );
-    expect(snippets.welcome).toContain("Start Using US Basic");
-    expect(snippets.help).toContain("This keyboard is designed for the English language");
+    expect(snippets).toEqual({ welcome: "", help: "" });
+  });
+
+  it("keeps a genuinely differing titled pair's body text visible in the snippets", () => {
+    const snippets = bodyParitySnippets(
+      inputs({
+        startWelcomeHtmText: WELCOME_TITLED,
+        startHelpPhpText: HELP_STYLED.replace(
+          "This keyboard is designed for the English language.",
+          "Something totally different.",
+        ),
+      }),
+    );
+    expect(snippets.welcome).toContain("This keyboard is designed for the English language");
+    expect(snippets.welcome).not.toContain("Start Using US Basic");
+    expect(snippets.help).toContain("Something totally different");
     expect(snippets.welcome).not.toContain("<");
     expect(snippets.help).not.toContain("<");
   });
@@ -158,7 +172,7 @@ describe("liveness agrees with the real 11.9 check", () => {
   it.each([
     ["differing bodies", WELCOME, HELP_DIFFERENT, true],
     ["matching bodies", WELCOME, HELP_SAME, false],
-    ["US Basic shape (title + style attr)", WELCOME_TITLED, HELP_STYLED, true],
+    ["US Basic shape (title + style attr)", WELCOME_TITLED, HELP_STYLED, false],
   ])("%s: helper live === check fails", (_name, welcome, help, live) => {
     expect(isBodyParityLive(inputs({ startWelcomeHtmText: welcome, startHelpPhpText: help }))).toBe(
       live,

@@ -7,7 +7,7 @@ import type { DocLintInput } from "@keyboard-studio/contracts";
 import { docFail, docMemberPath, normalizeDocBody, passedFile } from "./_shared.js";
 import { checkPassed, type CheckResult } from "../criteria/_shared.js";
 
-/** Welcome and help pages render the same body, once headers/layout strip. */
+/** Welcome and help pages render the same body, once headers/layout/title/styles strip. */
 export function checkBodyParity(input: DocLintInput): CheckResult {
   const code = "KM_LINT_PHP_HTM_BODY_MISMATCH";
   const welcome = input.members["welcome-htm"];
@@ -15,12 +15,12 @@ export function checkBodyParity(input: DocLintInput): CheckResult {
   if (welcome === undefined || help === undefined)
     return checkPassed(code, ["welcome.htm or help.php absent — nothing to compare."]);
   const path = docMemberPath("help-php", input.keyboardId);
-  if (normalizeDocBody(welcome) === normalizeDocBody(help))
+  if (normalizeDocBody(welcome, { welcomeTitle: true }) === normalizeDocBody(help))
     return passedFile(code, path, "welcome.htm and help.php bodies match after normalization.");
   return docFail(code, {
     code: "KM_LINT_PHP_HTM_BODY_MISMATCH", file: path,
     message: `source/welcome/welcome.htm and ${path} bodies differ after stripping headers and normalizing whitespace.`,
     hint: `Keep the welcome page and help page body content identical — ` +
-      `only the help page's header (and the welcome page's own layout images) may differ.`,
+      `only the help page's header, the welcome page's title heading and layout images, and inline styles may differ.`,
   });
 }
