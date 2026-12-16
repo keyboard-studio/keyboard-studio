@@ -104,7 +104,10 @@ export function isBodyParityLive(inputs: BodyParityInputs): boolean {
   if (decision === "welcome" || decision === "help" || decision === "keep-different") return true;
   const { startWelcomeHtmText, startHelpPhpText } = inputs;
   if (startWelcomeHtmText === null || startHelpPhpText === null) return false;
-  return normalizeDocBody(startWelcomeHtmText) !== normalizeDocBody(startHelpPhpText);
+  return (
+    normalizeDocBody(startWelcomeHtmText, { welcomeTitle: true }) !==
+    normalizeDocBody(startHelpPhpText)
+  );
 }
 
 /**
@@ -119,7 +122,7 @@ export function bodyParitySnippets(inputs: BodyParityInputs): BodyDifference {
   if (startWelcomeHtmText === null || startHelpPhpText === null) {
     return { welcome: "", help: "" };
   }
-  const welcomeBody = normalizeDocBody(startWelcomeHtmText);
+  const welcomeBody = normalizeDocBody(startWelcomeHtmText, { welcomeTitle: true });
   const helpBody = normalizeDocBody(startHelpPhpText);
   // No difference, no preview: firstBodyDifference would otherwise
   // window the whole matching text and present it as a divergence —

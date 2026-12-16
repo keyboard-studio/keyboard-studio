@@ -9,8 +9,10 @@ import { checkFailed, checkPassed, type CheckResult } from "../criteria/_shared.
 
 /**
  * Check that the welcome page and the help page render the same body
- * content, once the help page's PHP header and the welcome-only "Keyboard
- * Layout" section are stripped and whitespace is normalized.
+ * content, once the help page's PHP header, the welcome-only "Keyboard
+ * Layout" section and `Start Using <name>` title heading, and inline
+ * `style` attributes (11.10's comparison) are stripped and whitespace is
+ * normalized.
  *
  * @param input - Documentation check input (uses `members["welcome-htm"]`
  *   and `members["help-php"]`).
@@ -23,7 +25,7 @@ export function checkBodyParity(input: DocLintInput): CheckResult {
     return checkPassed(code, ["welcome.htm or help.php absent — nothing to compare."]);
 
   const path = docMemberPath("help-php", input.keyboardId);
-  if (normalizeDocBody(welcome) === normalizeDocBody(help))
+  if (normalizeDocBody(welcome, { welcomeTitle: true }) === normalizeDocBody(help))
     return checkPassed(code, [
       "File: " + path,
       "welcome.htm and help.php bodies match after normalization.",
@@ -36,7 +38,7 @@ export function checkBodyParity(input: DocLintInput): CheckResult {
       layer: "C",
       message: `source/welcome/welcome.htm and ${path} bodies differ after stripping headers and normalizing whitespace.`,
       location: { file: path, line: 0 },
-      hint: `Keep the welcome page and help page body content identical — only the help page's header (and the welcome page's own layout images) may differ.`,
+      hint: `Keep the welcome page and help page body content identical — only the help page's header, the welcome page's title heading and layout images, and inline styles may differ.`,
     },
   ]);
 }
