@@ -37,7 +37,7 @@ describe("Copy carve through both splice callers", () => {
 
   it("carveViaSplice output is the delete-only text, byte for byte", () => {
     const r = carveViaSplice(KMN, startIr(), new Set(ids(["K_B", "K_C"])));
-    expect(r).toEqual({ ok: true, text: expected });
+    expect(r).toEqual({ ok: true, text: expected, warnings: [], notices: [] });
   });
 
   it("the same carve as an IR diff makes no insert edit and projects to the same text", () => {
