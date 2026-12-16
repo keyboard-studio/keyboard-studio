@@ -46,6 +46,14 @@ describe("checkBodyParity (11.9 KM_LINT_PHP_HTM_BODY_MISMATCH)", () => {
     expect(checkBodyParity(makeInput(members)).findings).toHaveLength(1);
   });
 
+  it("still fires when the Start Using title is on the help side", () => {
+    const members = {
+      "welcome-htm": "<html><body><p>Hi</p></body></html>",
+      "help-php": "<h1>Start Using Test</h1><p>Hi</p>",
+    };
+    expect(checkBodyParity(makeInput(members)).findings).toHaveLength(1);
+  });
+
   it("fires when the bodies genuinely differ", () => {
     const members = {
       "welcome-htm": "<html><body><p>Welcome to Test</p></body></html>",

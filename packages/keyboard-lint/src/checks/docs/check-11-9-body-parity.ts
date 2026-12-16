@@ -36,7 +36,7 @@ export function checkBodyParity(input: DocLintInput): CheckResult {
       code: "KM_LINT_PHP_HTM_BODY_MISMATCH",
       severity: "warning",
       layer: "C",
-      message: `source/welcome/welcome.htm and ${path} bodies differ after stripping headers and normalizing whitespace.`,
+      message: `source/welcome/welcome.htm and ${path} bodies differ after stripping headers, the welcome title heading, and inline styles, and normalizing whitespace.`,
       location: { file: path, line: 0 },
       hint: `Keep the welcome page and help page body content identical — only the help page's header, the welcome page's title heading and layout images, and inline styles may differ.`,
     },
