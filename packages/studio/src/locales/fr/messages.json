@@ -1018,6 +1018,7 @@
   "editor.assignLoop.mechanisms.code.lateSource.caps": "le choix de gestion des majuscules",
   "editor.assignLoop.mechanisms.code.lateSource.contextTolerance": "la correction de tolérance au contexte",
   "editor.assignLoop.mechanisms.code.lateSource.markGuards": "l'étape des marques",
+  "editor.assignLoop.mechanisms.code.lateSource.touchForm": "l'étape de forme de sortie tactile",
   "editor.assignLoop.mechanisms.code.loading": "Chargement de l'éditeur de code…",
   "editor.assignLoop.mechanisms.code.overriddenByBuild": "Une étape de construction ultérieure annule cette modification : le clavier construit ne correspondrait pas à ce que vous avez écrit. Modifiez-le dans l'étape qui le produit.",
   "editor.assignLoop.mechanisms.code.owner.anotherStep": "une autre étape",

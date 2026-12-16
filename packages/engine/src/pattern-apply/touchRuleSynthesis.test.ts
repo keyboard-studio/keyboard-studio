@@ -108,6 +108,27 @@ describe("idempotence: re-running ensureTouchKeyRule adds nothing", () => {
   });
 });
 
+describe("output form preservation (#2335)", () => {
+  it("emits a decomposed outputText code point for code point, never re-composed", () => {
+    const ir0 = makeTouchKeyRuleJoinFixture({ withoutOpaqueFragments: true });
+    const idx0 = buildTouchKeyRuleIndex(ir0);
+    // a + combining acute: the base-plus-mark form of á. The old hard-coded
+    // NFC in outputElementsFor silently turned this into the single á.
+    const outcome = ensureTouchKeyRule(ir0, idx0, {
+      keyId: "T_FORM",
+      combo: [],
+      outputText: "a\u0301",
+    });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const rule = mainGroupRules(outcome.ir).find((r) => vkeyNameOf(r) === "T_FORM");
+    expect(rule?.output).toEqual([
+      { kind: "char", value: "a" },
+      { kind: "char", value: "\u0301" },
+    ]);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 2. Semantic dedupe against a hand-written Cameroon rule
 // ---------------------------------------------------------------------------

@@ -5,7 +5,8 @@
 // and live here, as pure functions over text and IR:
 //
 // - `findGeneratedRuleTouches`: the projection generates some rules after the Layout-tab edits
-//   (mark guards 2.6, context tolerance 2.7, caps handling 2.8) and replays the Code-tab edits
+//   (mark guards 2.6, context tolerance 2.7, caps handling 2.8, touch form 2.8b) and replays
+//   the Code-tab edits
 //   after them (2.9), so an edit to such a rule is kept like any other. It is still worth naming:
 //   the author is asked to confirm that the edit overrides that step, and the entry is flagged for
 //   review. A generated rule is found by differential, not by looking at the rule: the projection
@@ -25,7 +26,7 @@ import type { KmnStage } from "./projectWorkingCopyVfs.ts";
  * forces on Copy (the only source an Apply refuses). The identity steps (3 and 4) own the header
  * stores, whose edits keep the identity confirm, so they are never a source.
  */
-export type GeneratedSource = "mark-guards" | "context-tolerance" | "caps" | "targets";
+export type GeneratedSource = "mark-guards" | "context-tolerance" | "caps" | "touch-form" | "targets";
 
 export interface GeneratedRuleTouch {
   /** Index into the Apply's changes. */
@@ -39,11 +40,9 @@ export interface GeneratedRuleTouch {
 export type KmnStageTexts = ReadonlyMap<KmnStage, string>;
 
 /** The stages that can make or rewrite a rule between the Layout-tab edits and the Code-tab edits, in build order. */
-const GENERATING_STAGES: ReadonlyArray<KmnStage & ("mark-guards" | "context-tolerance" | "caps")> = [
-  "mark-guards",
-  "context-tolerance",
-  "caps",
-];
+const GENERATING_STAGES: ReadonlyArray<
+  KmnStage & ("mark-guards" | "context-tolerance" | "caps" | "touch-form")
+> = ["mark-guards", "context-tolerance", "caps", "touch-form"];
 
 /** System stores the identity steps (3, 4) write: an edit to one keeps the FR-062 identity confirm. */
 const IDENTITY_STORES = new Set(["name", "copyright", "version", "keyboardversion", "bcp47", "languages", "message", "bitmap", "keyboardid"]);

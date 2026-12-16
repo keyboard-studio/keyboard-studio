@@ -96,8 +96,8 @@ const HEX_GROUP_RE = /^[0-9A-Fa-f]{4,6}$/;
 
 /**
  * Decode a `U_<HEX>[_<HEX>]*` touch key id into the character(s) it encodes
- * (inverse of `charToUnicodeKeyId` in `engine/src/shared/touch-ids.ts` for the
- * single-codepoint case; the encoder stays single-codepoint-only). Accepts
+ * (inverse of `charToUnicodeKeyId` in `engine/src/shared/touch-ids.ts`,
+ * which encodes every code point of the NFC form — issue #2335). Accepts
  * one or more underscore-separated hex groups (Keyman 15+ multi-codepoint
  * ids, e.g. base+combining sequences) — each group must be 4-6 hex digits and
  * a valid Unicode scalar value. Returns `undefined` for any id that is not a
