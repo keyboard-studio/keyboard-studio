@@ -115,6 +115,13 @@ jobs:
       # looks identical to the 403 this token exists to avoid. Read into an env
       # var rather than interpolated into the script body, so the secret is never
       # expanded onto a command line.
+      #
+      # Presence alone is not enough: an expired or revoked PAT passes the
+      # empty check, the whole download/normalize/commit/push pipeline runs (the
+      # push succeeds on checkout's GITHUB_TOKEN extraheader, not the PAT), and
+      # the job only dies at `gh pr list` with a bare "HTTP 401: Bad
+      # credentials". So also make one authenticated call with the token
+      # against this repo before doing any work.
       - name: Require L10N_PR_TOKEN
         env:
           L10N_PR_TOKEN: ${{ secrets.L10N_PR_TOKEN }}
@@ -126,6 +133,17 @@ jobs:
             exit 1
           fi
           echo "[OK] L10N_PR_TOKEN is present."
+
+          if ! GH_TOKEN="$L10N_PR_TOKEN" gh api "repos/${GITHUB_REPOSITORY}" --silent 2>/tmp/token-check.err; then
+            echo "[ERROR] Repo secret L10N_PR_TOKEN was rejected by the GitHub API:"
+            sed 's/^/[ERROR]   /' /tmp/token-check.err
+            echo "[ERROR] The PAT has most likely expired or been revoked. Generate a"
+            echo "[ERROR] new one with 'repo' scope on ${GITHUB_REPOSITORY} and update"
+            echo "[ERROR] the secret (gh secret set L10N_PR_TOKEN). See the TOKEN note"
+            echo "[ERROR] at the top of this workflow file."
+            exit 1
+          fi
+          echo "[OK] L10N_PR_TOKEN authenticates and can read ${GITHUB_REPOSITORY}."
 
       # push_translations/create_pull_request are deliberately false here --
       # see the NORMALIZE STEP note in the file header. This call only writes
