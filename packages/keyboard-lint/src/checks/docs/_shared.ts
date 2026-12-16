@@ -287,7 +287,7 @@ const STYLE_ATTR_IN_TAG_RE =
  * Remove inline `style` attributes from tags. Text content that merely
  * mentions `style="..."` is body content and stays; only attributes go.
  * Style parity itself is check 11.10's comparison (`extractInlineStyles`
- * reads the same quoted and unquoted values), not 11.9's.
+ * reads every value stripped here, quoted or unquoted), not 11.9's.
  */
 function stripInlineStyleAttributes(html: string): string {
   return html.replace(QUOTED_TAG_RE, (tag) =>
@@ -311,7 +311,7 @@ function stripWelcomeTitleHeading(body: string): string {
   if (m === null) return body;
   const text = (m[1] ?? "")
     .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/gi, " ")
+    .replace(/&(?:nbsp|#160|#xa0);/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
   return /^start using\s+\S/i.test(text) ? body.slice(m[0].length) : body;

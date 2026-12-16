@@ -19,7 +19,7 @@ export function checkBodyParity(input: DocLintInput): CheckResult {
     return passedFile(code, path, "welcome.htm and help.php bodies match after normalization.");
   return docFail(code, {
     code: "KM_LINT_PHP_HTM_BODY_MISMATCH", file: path,
-    message: `source/welcome/welcome.htm and ${path} bodies differ after stripping headers and normalizing whitespace.`,
+    message: `source/welcome/welcome.htm and ${path} bodies differ after stripping headers, the welcome title heading, and inline styles, and normalizing whitespace.`,
     hint: `Keep the welcome page and help page body content identical — ` +
       `only the help page's header, the welcome page's title heading and layout images, and inline styles may differ.`,
   });
