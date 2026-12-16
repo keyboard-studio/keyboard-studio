@@ -113,34 +113,11 @@ import { markVisited } from "./lib/firstVisit.ts";
 import { instantiateAndSave } from "./test/draftSeeds.ts";
 
 // ---------------------------------------------------------------------------
-// Shared StudioShell harness (test/studioShellMocks/, one module per mocked
-// child): shallow child stubs and heavy-hook stubs, so SurveyView can mount
-// past "identity" without touching WASM/VFS/network.
+// Shallow child stubs and heavy-hook stubs are registered once for all shell
+// suites in test/studioShellMocks/setup.ts (issue #2943), so SurveyView can
+// mount past "identity" without touching WASM/VFS/network. The two mocks
+// below are this file's own deviations from that shared setup.
 // ---------------------------------------------------------------------------
-
-vi.mock("./survey/FlowStepHost.tsx", () => import("./test/studioShellMocks/FlowStepHost.tsx"));
-vi.mock("./survey/index.ts", () => import("./test/studioShellMocks/surveyIndex.tsx"));
-// CharactersStep imports Prefill/PhaseB by file since spec 090 T021 (not via
-// the barrel), so the shallow stubs must be registered for the files too.
-vi.mock("./survey/Prefill.tsx", () => import("./test/studioShellMocks/surveyIndex.tsx"));
-vi.mock("./survey/PhaseB.tsx", () => import("./test/studioShellMocks/surveyIndex.tsx"));
-vi.mock("./editors/panels/StartResolution.tsx", () => import("./test/studioShellMocks/StartResolution.tsx"));
-vi.mock("./editors/assignLoop/MechanismGallery.tsx", () => import("./test/studioShellMocks/MechanismGallery.tsx"));
-vi.mock("./editors/assignLoop/TouchGallery.tsx", () => import("./test/studioShellMocks/TouchGallery.tsx"));
-vi.mock("./survey/touchSeedSource/TouchSeedSourceHost.tsx", () =>
-  import("./test/studioShellMocks/TouchSeedSourceHost.tsx"),
-);
-vi.mock("./components/UnsupportedScriptStub.tsx", () => import("./test/studioShellMocks/UnsupportedScriptStub.tsx"));
-vi.mock("./components/OSKFrame.tsx", () => import("./test/studioShellMocks/OSKFrame.tsx"));
-vi.mock("./components/OskModeToggle.tsx", () => import("./test/studioShellMocks/OskModeToggle.tsx"));
-vi.mock("./components/CompareScreen.tsx", () => import("./test/studioShellMocks/CompareScreen.tsx"));
-vi.mock("./components/OutputRedirect.tsx", () => import("./test/studioShellMocks/OutputRedirect.tsx"));
-vi.mock("./components/WelcomeScreen.tsx", () => import("./test/studioShellMocks/WelcomeScreen.tsx"));
-vi.mock("./dashboard/DashboardView.tsx", () => import("./test/studioShellMocks/DashboardView.tsx"));
-vi.mock("./hooks/useKeyboardArtifact.ts", () => import("./test/studioShellMocks/useKeyboardArtifact.ts"));
-vi.mock("./hooks/useWorkingCopyTransform.ts", () => import("./test/studioShellMocks/useWorkingCopyTransform.ts"));
-vi.mock("./lib/confirmRebase.ts", () => import("./test/studioShellMocks/confirmRebase.ts"));
-vi.mock("./lib/buildTouchLayoutJson.ts", () => import("./test/studioShellMocks/buildTouchLayoutJson.ts"));
 
 // ---------------------------------------------------------------------------
 // Guest posture for "My keyboards": signed out, empty cloud list — same idiom
@@ -153,7 +130,11 @@ vi.mock("./lib/buildTouchLayoutJson.ts", () => import("./test/studioShellMocks/b
 // value fires no hashchange (see the file header).
 // ---------------------------------------------------------------------------
 
+// Guest posture (see above): signed out, so "My keyboards" never networks.
 vi.mock("./hooks/useGitHubAuth.ts", () => import("./test/studioShellMocks/useGitHubAuth.ts"));
+// The shared setup spies on navigateTo; this suite needs the real module
+// (see above), so restore it.
+vi.mock("./lib/navigate.ts", async (importOriginal) => importOriginal());
 
 vi.mock("./lib/serverDraftStore.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/serverDraftStore.ts")>();

@@ -3,39 +3,8 @@
 
 import { describe, it, expect, afterEach, vi } from "vitest";
 
-// Shallow stubs for every child component plus the heavy hooks (shared harness:
-// test/studioShellMocks/). vi.mock hoists per file, so each file repeats them.
-vi.mock("./survey/FlowStepHost.tsx", () => import("./test/studioShellMocks/FlowStepHost.tsx"));
-vi.mock("./survey/index.ts", () => import("./test/studioShellMocks/surveyIndex.tsx"));
-// CharactersStep imports Prefill/PhaseB by file since spec 090 T021 (not via
-// the barrel), so the shallow stubs must be registered for the files too.
-vi.mock("./survey/Prefill.tsx", () => import("./test/studioShellMocks/surveyIndex.tsx"));
-vi.mock("./survey/PhaseB.tsx", () => import("./test/studioShellMocks/surveyIndex.tsx"));
-vi.mock("./editors/panels/StartResolution.tsx", () => import("./test/studioShellMocks/StartResolution.tsx"));
-vi.mock("./editors/carve/CarveGalleryV2.tsx", () => import("./test/studioShellMocks/CarveGalleryV2.tsx"));
-vi.mock("./editors/adapters/deadkeyAdapter.tsx", () => import("./test/studioShellMocks/deadkeyAdapter.tsx"));
-vi.mock("./editors/assignLoop/MechanismGallery.tsx", () => import("./test/studioShellMocks/MechanismGallery.tsx"));
-vi.mock("./editors/assignLoop/TouchGallery.tsx", () => import("./test/studioShellMocks/TouchGallery.tsx"));
-vi.mock("./survey/touchSeedSource/TouchSeedSourceHost.tsx", () =>
-  import("./test/studioShellMocks/TouchSeedSourceHost.tsx"),
-);
-vi.mock("./components/UnsupportedScriptStub.tsx", () => import("./test/studioShellMocks/UnsupportedScriptStub.tsx"));
-vi.mock("./components/OSKFrame.tsx", () => import("./test/studioShellMocks/OSKFrame.tsx"));
-vi.mock("./components/OskModeToggle.tsx", () => import("./test/studioShellMocks/OskModeToggle.tsx"));
-vi.mock("./components/CompareScreen.tsx", () => import("./test/studioShellMocks/CompareScreen.tsx"));
-vi.mock("./components/OutputRedirect.tsx", () => import("./test/studioShellMocks/OutputRedirect.tsx"));
-vi.mock("./components/WelcomeScreen.tsx", () => import("./test/studioShellMocks/WelcomeScreen.tsx"));
-vi.mock("./dashboard/DashboardView.tsx", () => import("./test/studioShellMocks/DashboardView.tsx"));
-// Controllable: static idle by default; the "resume draft banner" F1/P1
-// regression test below settles it through `artifactHoisted`.
-vi.mock("./hooks/useKeyboardArtifact.ts", () => import("./test/studioShellMocks/useKeyboardArtifact.ts"));
-vi.mock("./hooks/useWorkingCopyTransform.ts", () => import("./test/studioShellMocks/useWorkingCopyTransform.ts"));
-vi.mock("./lib/confirmRebase.ts", () => import("./test/studioShellMocks/confirmRebase.ts"));
-// Echoes the assignments into the JSON, so Defect B tests never call real engine code.
-vi.mock("./lib/buildTouchLayoutJson.ts", () => import("./test/studioShellMocks/buildTouchLayoutJson.ts"));
-// Spy on navigateTo so the done-stage routing test can assert it was called
-// without actually mutating window.location.
-vi.mock("./lib/navigate.ts", () => import("./test/studioShellMocks/navigate.ts"));
+// Shallow stubs for every child component plus the heavy hooks are registered
+// once for all shell suites in test/studioShellMocks/setup.ts (issue #2943).
 
 import { screen, fireEvent, act } from "@testing-library/react";
 import { render } from "./test/renderWithI18n.tsx";
