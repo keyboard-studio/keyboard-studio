@@ -170,26 +170,29 @@ export const PRIMARY_RULES: readonly PrimaryRuleDef[] = [
   },
   {
     rule: 5,
-    conditionText: "A3=strong AND A1 ∈ {medium, large}",
+    conditionText: "A3=strong AND A1 ∈ {medium, large} AND A4=none",
     when: (a) =>
       a.phoneticIntuition === "strong" &&
-      (a.scale === "medium" || a.scale === "large"),
+      (a.scale === "medium" || a.scale === "large") &&
+      a.diacriticBehavior === "none",
     primary: "S-05",
     secondaries: [{ strategy: "S-04" }],
   },
   {
     rule: 6,
-    conditionText: "A4=multi-family AND A1=large",
-    when: (a) => a.diacriticBehavior === "multi-family" && a.scale === "large",
+    conditionText: "A4=multi-family AND A1 ∈ {medium, large}",
+    when: (a) =>
+      a.diacriticBehavior === "multi-family" &&
+      (a.scale === "medium" || a.scale === "large"),
     primary: "S-06",
     secondaries: [{ strategy: "S-04" }],
   },
   {
     rule: 7,
-    conditionText: "A4=stacking-combining AND A1 ∈ {small, medium}",
+    conditionText: "A4=stacking-combining AND A1 ∈ {small, medium, large}",
     when: (a) =>
       a.diacriticBehavior === "stacking-combining" &&
-      (a.scale === "small" || a.scale === "medium"),
+      (a.scale === "small" || a.scale === "medium" || a.scale === "large"),
     primary: "S-02",
     secondaries: [{ strategy: "S-04" }],
   },
