@@ -1,6 +1,6 @@
 // layout-attribution barrel export — spec 117 (Layout tab), Phase 2.
 //
-// Per-key attribution of a desktop layout: which rule fires for each key in
+// Per-key attribution of a hardware layout: which rule fires for each key in
 // each layer, whether the Layout tab may edit it, and why not when it can't
 // (contracts/attribution.md).
 

@@ -16,7 +16,7 @@
 //
 // Fixture: bambara (Mande, Mali — see docs/keyboard-index.md), the SAME base
 // touch-derivation-us1.spec.ts / touch-derivation-us2.spec.ts already use.
-// "Reseed from desktop" (Case A) is chosen explicitly at the touch_seed_source
+// "Reseed from hardware layout" (Case A) is chosen explicitly at the touch_seed_source
 // fork (mirrors touch-derivation-us2.spec.ts's chooseReseedExplicitly): the
 // freshly-scaffolded touch layout is a deterministic, in-memory grid this spec
 // can navigate without depending on the exact shape of bambara's shipped
@@ -183,7 +183,7 @@ async function driveMechanisms(page: Page): Promise<void> {
 }
 
 /**
- * touch_seed_source fork step — explicitly choose "Reseed from desktop"
+ * touch_seed_source fork step — explicitly choose "Reseed from hardware layout"
  * (bambara's own default is "Import & adapt", since it ships a usable base
  * layout — mirrors touch-derivation-us2.spec.ts's chooseReseedExplicitly).
  */

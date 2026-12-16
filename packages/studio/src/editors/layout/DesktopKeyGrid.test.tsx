@@ -43,7 +43,7 @@ function Harness({ layer = [], initial = null }: { layer?: LayerCombo; initial?:
       cells={cellsFor(layer)}
       selectedVkey={selected}
       onSelectVkey={setSelected}
-      label="Desktop layout, Default layer"
+      label="Hardware layout, Default layer"
     />
   );
 }
@@ -53,7 +53,7 @@ const cell = (vkey: string): HTMLElement => screen.getByTestId(`layout-cell-${vk
 describe("DesktopKeyGrid structure", () => {
   it("is a role=grid of rows of gridcells, every one carrying 1-based row and column indexes", () => {
     render(<Harness />);
-    const grid = screen.getByRole("grid", { name: "Desktop layout, Default layer" });
+    const grid = screen.getByRole("grid", { name: "Hardware layout, Default layer" });
     const rows = within(grid).getAllByRole("row");
     expect(rows.length).toBeGreaterThanOrEqual(5);
     for (const [r, row] of rows.entries()) {

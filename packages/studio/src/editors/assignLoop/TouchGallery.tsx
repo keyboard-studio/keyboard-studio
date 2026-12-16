@@ -28,7 +28,7 @@
 //   - Positional Back/Next/last-character navigation walks inventory by
 //     index; an unaddressed character stays gated (see canGoNext) until it is
 //     either configured or marked.
-//   - Desktop work (carve removals + Phase C letter placements) IS replayed
+//   - Hardware-layout work (carve removals + Phase C letter placements) IS replayed
 //     onto the touch seed (spec 035 R3/R11): the touch layout is derived from
 //     scaffoldTouchLayout(startIr) (reseed) or the shipped .keyman-touch-layout
 //     (import-adapt), with the locked desktop modifications applied on BOTH
@@ -2222,19 +2222,19 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
     () => createEditPort({ applyOnOpen, isUpdate: () => openTouch }),
     [applyOnOpen, openTouch],
   );
-  // "Reseed touch from desktop" on Open (owner ruling 2026-11-14): the layout Copy
+  // "Reseed touch from hardware layout" on Open (owner ruling 2026-11-14): the layout Copy
   // builds, written as ONE agreed change that replaces the touch file (or creates
   // it when there is none). The host asks first, with what will change; a decline
   // leaves everything as it was. The label names the undo step.
   const reseedUndoLabel = openNoTouch
     ? t({ id: "editor.assignLoop.touch.open.createUndoLabel", message: "created the touch layout" })
-    : t({ id: "editor.assignLoop.touch.open.reseedUndoLabel", message: "reseeded the touch layout from the desktop keys" });
+    : t({ id: "editor.assignLoop.touch.open.reseedUndoLabel", message: "reseeded the touch layout from the hardware keys" });
   const [reseedFailed, setReseedFailed] = useState(false);
   const handleReseedOnOpen = useCallback(() => {
     setReseedFailed(false);
     const built = buildTouchReseedChange(reseedUndoLabel);
     if (!built.ok) {
-      devLog.error("[TouchGallery] the touch layout could not be built from the desktop keys:", built.reason);
+      devLog.error("[TouchGallery] the touch layout could not be built from the hardware keys:", built.reason);
       setReseedFailed(true);
       return;
     }
@@ -6740,15 +6740,15 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
         })}
         body={
           <Trans id="editor.assignLoop.touch.intro.body">
-            Your desktop layout is locked in. Now you&rsquo;ll set how each
+            Your hardware layout is locked in. Now you&rsquo;ll set how each
             character is reached on phones and tablets, where there is no
             physical keyboard.
           </Trans>
         }
         bullets={[
           <Trans id="editor.assignLoop.touch.intro.bullet1" key="bullet1">
-            You&rsquo;ll go character by character, just like the desktop
-            gallery.
+            You&rsquo;ll go character by character, just like the Mechanism
+            Gallery.
           </Trans>,
           <Trans
             id="editor.assignLoop.touch.intro.markForLaterBullet"
@@ -6759,7 +6759,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
             come back to it.
           </Trans>,
           <Trans id="editor.assignLoop.touch.intro.bullet3" key="bullet3">
-            These choices apply to touch only and never change your desktop
+            These choices apply to touch only and never change your hardware
             layout.
           </Trans>,
         ]}
@@ -7343,7 +7343,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
               (physical) concept — sourced from desktopAssignments — but
               still worth surfacing here: an author configuring touch access
               may need to know this character is already "in play" as a
-              sequence's content/indicator/output on the desktop layout.
+              sequence's content/indicator/output on the hardware layout.
               Read-only — mirrors the inline SequenceBuilderPanel's "Recorded
               sequences" card style; editing a sequence stays owned by the
               sequence builder. Shared with MechanismGallery's own bottom list — see
@@ -8218,7 +8218,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
             {t({
               id: "editor.assignLoop.touch.open.reseedHint",
               message:
-                "Make a new touch layout from your desktop keys, replacing this one. You are shown what will change and asked first, and you can undo it.",
+                "Make a new touch layout from your hardware keys, replacing this one. You are shown what will change and asked first, and you can undo it.",
             })}
           </p>
           <button
@@ -8228,13 +8228,13 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
             onClick={handleReseedOnOpen}
             style={ghostBtn}
           >
-            {t({ id: "editor.assignLoop.touch.open.reseedButton", message: "Reseed touch from desktop" })}
+            {t({ id: "editor.assignLoop.touch.open.reseedButton", message: "Reseed touch from hardware layout" })}
           </button>
           {reseedFailed && (
             <p role="alert" data-testid="touch-open-reseed-failed" style={{ margin: "6px 0" }}>
               {t({
                 id: "editor.assignLoop.touch.open.reseedFailed",
-                message: "The touch layout could not be made from the desktop keys. Your files are unchanged.",
+                message: "The touch layout could not be made from the hardware keys. Your files are unchanged.",
               })}
             </p>
           )}
@@ -8275,7 +8275,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
           >
             <Trans id="editor.assignLoop.touch.headerDescription">
               For each character, choose how it appears on the touch keyboard.
-              Your desktop layout is locked — these apply to phone and tablet
+              Your hardware layout is locked — these apply to phone and tablet
               only.
             </Trans>
           </span>
@@ -8321,7 +8321,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
             >
               <Trans id="editor.assignLoop.touch.keyMode.headerDescription">
                 Edit keys directly on the schematic layout below — add, remove, or
-                change what a key produces. Your desktop layout is locked — these
+                change what a key produces. Your hardware layout is locked — these
                 apply to phone and tablet only.
               </Trans>
             </span>
@@ -8408,7 +8408,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
               {t({
                 id: "editor.assignLoop.touch.open.noFile",
                 message:
-                  "This keyboard has no touch layout. You can create one from your desktop keys, which adds a phone and tablet layout. You are shown what it will contain and asked first, and you can undo it. Or continue without one, and the keyboard stays desktop only.",
+                  "This keyboard has no touch layout. You can create one from your hardware keys, which adds a phone and tablet layout. You are shown what it will contain and asked first, and you can undo it. Or continue without one, and the keyboard stays hardware only.",
               })}
             </p>
             <div>
@@ -8426,7 +8426,7 @@ export function TouchGallery({ onComplete, onBack, placementMap }: TouchGalleryP
               <p role="alert" data-testid="touch-open-reseed-failed" style={{ margin: 0 }}>
                 {t({
                   id: "editor.assignLoop.touch.open.reseedFailed",
-                  message: "The touch layout could not be made from the desktop keys. Your files are unchanged.",
+                  message: "The touch layout could not be made from the hardware keys. Your files are unchanged.",
                 })}
               </p>
             )}

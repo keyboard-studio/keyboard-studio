@@ -20,7 +20,7 @@ import {
 import { usePublishStepNav } from "../../hooks/usePublishStepNav.ts";
 
 export interface GalleryIntroSplashProps {
-  /** Small uppercase label above the title, e.g. "Getting started · Desktop". */
+  /** Small uppercase label above the title, e.g. "Getting started · Hardware". */
   eyebrow: string;
   /** Heading, e.g. "Welcome to the Mechanism Gallery". */
   title: string;

@@ -1012,7 +1012,7 @@ async function assignToKey(page: Page, placement: MechanismPlacement): Promise<v
  *
  * Ahead of the per-character TouchGallery walk, TouchSeedSourcePanel.tsx
  * asks the author to pick a touch-layout starting point ("Import & adapt"
- * vs "Reseed from desktop" — data-testid="seed-source-import-adapt" /
+ * vs "Reseed from hardware layout" — data-testid="seed-source-import-adapt" /
  * "seed-source-reseed") and click data-testid="seed-source-confirm". This
  * helper accepts whichever option the panel defaults to (import-adapt when
  * the base ships a usable touch layout, else reseed-from-desktop — see

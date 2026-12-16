@@ -132,7 +132,7 @@ export function withMockedEngine<
   return {
     ...original,
     // The real emitter: the seed derivation emits the scaffolded layout before the raw
-    // operations replay desktop work onto it, so a stub would blank every seed.
+    // operations replay hardware-layout work onto it, so a stub would blank every seed.
     emitTouchLayout: vi.fn(original.emitTouchLayout),
     enumerateTouchMethodsForChar: enumerateTouchMethodsForCharSpy,
   };

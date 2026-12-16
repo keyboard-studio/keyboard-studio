@@ -62,7 +62,7 @@ this file is the durable summary the implementers need.
   24.0%, spacer 30.8%, text-only 9.1%. Only 184/809 T_-using keyboards
   have even one ruled T_ id. `T_new_*` appears in 77.1% of keyboards.
 - 2,115 rule-free T_<HEX> pairs (basic_* templates) — per §1's verdict
-  these are dead keys in production; the census's initial "keycap-text
+  these are misleading keys in production; the census's initial "keycap-text
   default" reading traced to a superseded Keyman-9-era blog line and is
   retracted.
 - Combining-mark (keyboard, char) pairs: K_ 3,497 (274 keyboards),
@@ -98,7 +98,7 @@ by adapt-flow impact, are FR-003/FR-019…FR-023's work items:
    is rule-join-only, so an intrinsically producing U_ key is re-minted.
 
 Studio editability itself is prefix-blind (no K_-only gating found);
-diagnostics deliberately target T_ for dead keys and treat K_ rules as
+diagnostics deliberately target T_ for misleading keys and treat K_ rules as
 never orphaned; keyboard-lint delegates classification to contracts.
 
 ## 4. Adjudication record (cycle 2)
@@ -117,5 +117,5 @@ never orphaned; keyboard-lint delegates classification to contracts.
   (FR-006 — gff fidel bases are producer + switch + host at once);
   store/pattern transplant (FR-008 — fv fans live in stores); the
   severance copy line (contracts §6).
-- km-verification: rule-free T_ is dead (§1) — the spec's P9/FR-009
+- km-verification: rule-free T_ is misleading (§1) — the spec's P9/FR-009
   repair arm exists because of this verdict.

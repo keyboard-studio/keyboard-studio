@@ -77,7 +77,7 @@ export function BecomesEditor({ vkey, layer, context, current, deadkeys, onDone,
   function problemText(reason: KmnEditRefusal): string {
     switch (reason) {
       case "locked":
-        return t({ id: "editor.layout.becomes.refusedLocked", message: "This desktop layout is complete, so rows cannot be changed here." });
+        return t({ id: "editor.layout.becomes.refusedLocked", message: "This hardware layout is complete, so rows cannot be changed here." });
       case "not-compiled":
         return t({ id: "editor.layout.becomes.refusedNotCompiled", message: "The keyboard has not compiled, so the change was not made. Fix the compile errors first." });
       case "read-only":

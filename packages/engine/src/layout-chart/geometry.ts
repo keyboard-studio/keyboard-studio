@@ -1,5 +1,5 @@
 /**
- * geometry — the fixed physical-grid table the desktop layout chart draws
+ * geometry — the fixed physical-grid table the hardware layout chart draws
  * against (spec 080 T047, research R2).
  *
  * `KvksIR` carries labels but no coordinates, and the IR-rule fallback carries

@@ -2,7 +2,7 @@
 //
 // Derives the DesktopModifications overlay (character removals + individual
 // letter placements) that the touch-layout replay (applyDesktopModificationsToRawJson,
-// R3) needs to carry the locked desktop work onto a touch seed.
+// R3) needs to carry the locked hardware-layout work onto a touch seed.
 //
 // See specs/035-mobile-touch-derivation/data-model.md Entity 2 and
 // research.md R3 for the governing contract:

@@ -1,4 +1,4 @@
-// openApply touchReseed -- "Reseed touch from desktop" on an opened keyboard
+// openApply touchReseed -- "Reseed touch from hardware layout" on an opened keyboard
 // (spec 111 FR-017, FR-009, FR-045; phase 16, owner rulings 2026-11-14).
 //
 // The layout is built exactly as Copy builds it (`buildTouchLayoutJson`, the
@@ -124,7 +124,7 @@ export function summarizeTouchReplacement(
 }
 
 /**
- * The change that reseeds the touch layout from the desktop keys, as Copy does.
+ * The change that reseeds the touch layout from the hardware keys, as Copy does.
  * `ok: false` when no keyboard is open or the layout could not be built (nothing
  * is written then, and the caller says so).
  */

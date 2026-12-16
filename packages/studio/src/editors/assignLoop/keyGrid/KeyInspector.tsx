@@ -776,7 +776,7 @@ export function KeyInspector({
                     })
                   : t({
                       id: "editor.assignLoop.keyGrid.inspector.provenanceDesktopSuggested",
-                      message: "Auto-suggested from the desktop layout.",
+                      message: "Auto-suggested from the hardware layout.",
                     })}
               </span>
             </>

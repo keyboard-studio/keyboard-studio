@@ -595,7 +595,7 @@ describe("MechanismGallery — edit after Continue (auto-unlock on first edit)",
     expect((markBtn as HTMLButtonElement).disabled).toBe(false);
     expect(useWorkingCopyStore.getState().desktopLocked).toBe(true);
 
-    // The first edit action (Mark for later) unlocks the desktop layout as a
+    // The first edit action (Mark for later) unlocks the hardware layout as a
     // side effect, in the same click — no throwaway first tap.
     fireEvent.click(markBtn);
 
@@ -618,7 +618,7 @@ describe("MechanismGallery — edit after Continue (auto-unlock on first edit)",
       screen.getByText(/editing it will flag your touch layout for re-review/i),
     ).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: /unlock desktop layout to edit/i }),
+      screen.queryByRole("button", { name: /unlock hardware layout to edit/i }),
     ).toBeNull();
   });
 
@@ -983,7 +983,7 @@ describe("MechanismGallery — full-inventory coverage + desktop auto-lock (T008
       ).toBe(true);
     }
 
-    // AS-5 auto-lock: reaching completion locks the desktop layout. This is
+    // AS-5 auto-lock: reaching completion locks the hardware layout. This is
     // the FUNCTIONAL auto-lock only — no lock-button UI is asserted here (it
     // is deliberately deferred).
     expect(useWorkingCopyStore.getState().desktopLocked).toBe(true);

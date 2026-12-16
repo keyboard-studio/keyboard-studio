@@ -200,11 +200,11 @@ describe("touch layout: preview chain vs projected output", () => {
     });
   });
 
-  it("reseed from desktop discards the shipped layout", () => {
+  it("reseed from hardware layout discards the shipped layout", () => {
     expectParity({ seedSource: "reseed-from-desktop" });
   });
 
-  it("reseed from desktop with an edit, a carve and a key edit", () => {
+  it("reseed from hardware layout with an edit, a carve and a key edit", () => {
     expectParity({
       seedSource: "reseed-from-desktop",
       assignments: [longpress("K_S", "ś")],

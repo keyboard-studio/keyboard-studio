@@ -549,14 +549,14 @@ export interface GuardSpecification {
   supersedes: string | null;
 }
 
-/** The repair actions FR-009 offers for a dead (rule-free producing) T_ key. */
+/** The repair actions FR-009 offers for a misleading (rule-free producing) T_ key. */
 export type RepairAction = "convert-to-u" | "mint-and-rule" | "blank";
 
 /** How a repair proposal ended. `"unvisited"` is a real, recorded outcome (FR-015). */
 export type RepairOutcome = "applied" | "changed" | "declined" | "unvisited";
 
 /**
- * A dead-key repair proposal (data-model.md §4, FR-009).
+ * A misleading-key repair proposal (data-model.md §4, FR-009).
  *
  * Invariant: a repair is never applied without an outcome of `"applied"` or
  * `"changed"` recorded first; `"unvisited"` at download passes the key
@@ -565,7 +565,7 @@ export type RepairOutcome = "applied" | "changed" | "declined" | "unvisited";
  */
 export interface RepairProposal {
   recordId: string;
-  /** The dead key's occurrence address (same format as {@link KeyIdentityDecision.keyRef}). */
+  /** The misleading key's occurrence address (same format as {@link KeyIdentityDecision.keyRef}). */
   keyRef: string;
   /** The criteria-supplied default for this key, preselected in the list. */
   defaultAction: RepairAction;

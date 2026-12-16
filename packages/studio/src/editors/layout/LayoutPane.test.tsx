@@ -124,9 +124,9 @@ describe("LayoutPane", () => {
     const tabs = within(screen.getByTestId("key-layer-selector")).getAllByRole("tab");
     // Each tab also carries its provisional key count.
     expect(tabs.map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual(["Default", "Shift"]);
-    expect(screen.getByRole("grid").getAttribute("aria-label")).toBe("Desktop layout, Default layer");
+    expect(screen.getByRole("grid").getAttribute("aria-label")).toBe("Hardware layout, Default layer");
     fireEvent.click(screen.getByTestId("key-layer-selector-option-SHIFT"));
-    expect(screen.getByRole("grid").getAttribute("aria-label")).toBe("Desktop layout, Shift layer");
+    expect(screen.getByRole("grid").getAttribute("aria-label")).toBe("Hardware layout, Shift layer");
   });
 
   it("keeps the selected key when the layer changes", async () => {
@@ -212,7 +212,7 @@ describe("LayoutPane", () => {
     publish();
     await settle();
     expect(screen.getByTestId("layout-banner-locked").textContent).toContain(
-      "This desktop layout is complete. Editing it will flag your touch layout for re-review.",
+      "This hardware layout is complete. Editing it will flag your touch layout for re-review.",
     );
     expect(cell("K_A").getAttribute("aria-readonly")).toBe("true");
     expect(cell("K_A").getAttribute("aria-label")).toContain("read-only");
