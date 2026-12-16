@@ -43,10 +43,11 @@
  *
  * ## Normalization
  *
- * Synthesized output text is NFC-normalized before being split into
- * `{kind:"char"}` elements — the same normalization `collectFromElements`
- * (contracts) applies when reading a rule's output back out. This module does
- * not invent a second normalization path.
+ * Synthesized output text is emitted exactly as given, code point for code
+ * point (issue #2335): the caller passes the target character already in the
+ * keyboard's output form, and re-normalizing here (the old hard-coded NFC)
+ * would silently override a base-plus-mark policy. This module does not
+ * invent a normalization path of its own.
  *
  * **Explicitly out of scope (stated decision, not a silent gap): canonical
  * ordering ACROSS successive keystrokes ("mark stacking").** If an author
@@ -193,7 +194,7 @@ export interface TouchRuleSynthesisBlocked {
 // ---------------------------------------------------------------------------
 
 function outputElementsFor(text: string): OutputElement[] {
-  return [...text.normalize("NFC")].map((value) => ({ kind: "char" as const, value }));
+  return [...text].map((value) => ({ kind: "char" as const, value }));
 }
 
 function buildProducingRule(nodeId: string, keyId: string, combo: readonly ModifierToken[], outputText: string): IRRule {

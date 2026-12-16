@@ -53,9 +53,9 @@ export function isFrameKeyClass(sp: number | undefined): boolean {
 /**
  * Character(s) a `U_<HEX>[_<HEX>]*` key id encodes; undefined unless every group is 4-6 hex
  * digits naming a Unicode scalar value (surrogates are not, and `String.fromCodePoint` would emit
- * an ill-formed UTF-16 unit). Inverse of `charToUnicodeKeyId` in `engine/src/shared/touch-ids.ts`
- * for the single-codepoint case (the encoder stays single-codepoint-only); several groups are
- * Keyman 15+ multi-codepoint ids, e.g. base+combining sequences.
+ * an ill-formed UTF-16 unit). Inverse of `charToUnicodeKeyId` in `engine/src/shared/touch-ids.ts`,
+ * which encodes every code point of the NFC form (#2335); several groups are Keyman 15+
+ * multi-codepoint ids, e.g. base+combining sequences.
  */
 export function decodeUnicodeKeyId(id: string): string | undefined {
   if (!id.startsWith("U_")) return undefined;

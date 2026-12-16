@@ -18,6 +18,13 @@
 //   - S-08 keys whose output is more than one code point leave the
 //     altgrKeys/altgrOutput pair for a rule of their own.
 //   - S-01 and S-03 outputs are rewritten in place.
+//   - The desktop rota (S-07): cycle entries are graphemes (a base plus its
+//     marks), formed one by one. When every formed entry is one code point
+//     the any()/index() store pair still aligns and the slots are rewritten
+//     from the entries; when any entry forms to more than one code point —
+//     under either form (a ready-made entry with no single character, or a
+//     base-plus-mark entry recorded decomposed) — explicit context rules
+//     match the formed sequence instead (issue #2335).
 //   - Under ready-made, a key that types a lone mark composes it onto the
 //     letter before it (`postfix_compose`), over the attachment matrix's
 //     allowed bases only; the bare mark stays typeable after anything else.
@@ -37,6 +44,7 @@ export const LAYER_SWITCH_PATTERN = "modifier_as_layer_switch";
 export const SWAP_PATTERN = "simple_swap";
 export const SEQUENCE_PATTERN = "multi_char_sequence";
 export const POSTFIX_COMPOSE_PATTERN = "postfix_compose";
+export const ROTA_PATTERN = "desktop_rota";
 /**
  * Patterns this seam may emit in place of a stored ref. Stored assignments
  * never name them, so every pattern resolver that feeds `applyAssignments`
@@ -266,46 +274,138 @@ function rewriteSwapRules(rules: string, form: OutputForm): string {
     .join("\n");
 }
 
-// Anchored without the m flag: a multi-line (CAPS-aware) rule list never
-// matches, so only a single plain lone-mark rule is composed.
 const LONE_MARK_RULE = /^\s*\+\s*\[([^\]]+)\]\s*>\s*U\+([0-9A-Fa-f]{4,6})\s*$/;
 
 /**
  * Under ready-made, an S-01 key that types one lone mark composes it onto an
- * allowed base before it (R5: postfix compose). `null` when the ref is not a
- * single lone-mark rule or no allowed base has a single composed character.
+ * allowed base before it (R5: postfix compose). The rule list may carry
+ * several lines for the same mark on the same base key — the CAPS/NCAPS
+ * pair a caps-aware assignment records (issue #2335) — and each distinct
+ * key spec gets its own compose ref, so neither caps state is left typing
+ * the bare mark (a plain `[K_5]` rule's caps behaviour is not relied on).
+ * `null` when the ref is not a lone-mark rule list for one mark on one base
+ * key, or no allowed base has a single composed character. The refs share
+ * the `pc_<hex>_` store names; the injector replaces a same-name store in
+ * place, and the stores are identical, so the pair lands once.
  */
 function planPostfixCompose(
   ref: MechanismRef,
   attachments: Readonly<Record<string, readonly string[]>>,
-): MechanismRef | null {
-  const m = LONE_MARK_RULE.exec(ref.slotValues?.["kmnRules"] ?? "");
-  if (m === null) return null;
-  const mark = String.fromCodePoint(parseInt(m[2]!, 16));
-  const allowed = attachments[mark];
+): MechanismRef[] | null {
+  const lines = (ref.slotValues?.["kmnRules"] ?? "")
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+  if (lines.length === 0) return null;
+  const specs: string[] = [];
+  let mark: string | undefined;
+  let baseKey: string | undefined;
+  for (const line of lines) {
+    const m = LONE_MARK_RULE.exec(line);
+    if (m === null) return null;
+    const lineMark = String.fromCodePoint(parseInt(m[2]!, 16));
+    const spec = m[1]!.trim().replace(/\s+/g, " ");
+    // The base key is the spec with the caps-state tokens removed: CAPS and
+    // NCAPS lines for one physical key are the same mark key.
+    const lineBaseKey = spec
+      .split(" ")
+      .filter((t) => t !== "CAPS" && t !== "NCAPS")
+      .join(" ");
+    if (mark === undefined) {
+      mark = lineMark;
+      baseKey = lineBaseKey;
+    } else if (lineMark !== mark || lineBaseKey !== baseKey) {
+      return null;
+    }
+    if (!specs.includes(spec)) specs.push(spec);
+  }
+  const allowed = attachments[mark!];
   if (allowed === undefined) return null;
   let bases = "";
   let composed = "";
   for (const base of allowed) {
-    const c = (base + mark).normalize("NFC");
-    if (cps(base).length === 1 && cps(c).length === 1) {
+    const c = (base + mark!).normalize("NFC");
+    if (cps(base).length === 1 && cps(c).length === 1 && !bases.includes(base)) {
       bases += base;
       composed += c;
     }
   }
   if (bases === "") return null;
-  return {
+  return specs.map((spec) => ({
     patternId: POSTFIX_COMPOSE_PATTERN,
     ...(ref.strategyId !== undefined ? { strategyId: ref.strategyId } : {}),
     slotValues: {
-      markName: hexOf(mark),
-      markKey: m[1]!.trim(),
-      markChar: mark,
+      markName: hexOf(mark!),
+      markKey: spec,
+      markChar: mark!,
       baseChars: bases,
       composedChars: composed,
       // No escape answer exists yet: the bare mark stays typeable, as before.
       escapes: "bare",
     },
+  }));
+}
+
+/**
+ * The desktop rota (S-07) under `form`. The recorded cycle is segmented
+ * into grapheme entries (a base plus its following combining marks) and
+ * each entry is formed on its own — forming the slot string whole would
+ * leave a multi-code-point entry sitting in the cycle store, where
+ * any()/index() alignment counts code points, not entries. When every
+ * formed entry is one code point the store pair still aligns, so the
+ * pattern is kept with its slots rewritten from the entries (next is the
+ * rotation, first is the first entry; the recorded nextChars/firstChar
+ * alignment does not survive forming, so neither is trusted). When any
+ * formed entry is more than one code point — under either form: a
+ * ready-made entry with no single character (ɛ + U+0301), or a
+ * base-plus-mark entry recorded decomposed (a + U+0301) — each entry's
+ * formed sequence gets an explicit context rule instead.
+ */
+function planRota(ref: MechanismRef, form: OutputForm): EmitUnit {
+  const sv = ref.slotValues ?? {};
+  const cycle = sv["cycleChars"] ?? "";
+  const hostKey = sv["hostKey"] ?? "";
+  if (cycle === "" || hostKey === "") return { kind: "ref", ref };
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const entries = [...segmenter.segment(cycle)].map(({ segment }) =>
+    outputFormString(segment, form),
+  );
+  if (entries.every((formed) => cps(formed).length === 1)) {
+    return {
+      kind: "ref",
+      ref: {
+        ...ref,
+        slotValues: {
+          ...sv,
+          cycleChars: entries.join(""),
+          ...(sv["nextChars"] !== undefined
+            ? { nextChars: entries.map((_, i) => entries[(i + 1) % entries.length]!).join("") }
+            : {}),
+          ...(sv["firstChar"] !== undefined ? { firstChar: entries[0]! } : {}),
+        },
+      },
+    };
+  }
+  const seen = new Set<string>();
+  const contextRules: Array<{ formed: string; rule: string }> = [];
+  entries.forEach((formed, i) => {
+    if (seen.has(formed)) return;
+    seen.add(formed);
+    const next = entries[(i + 1) % entries.length]!;
+    contextRules.push({
+      formed,
+      rule: `${toUPlusSequence(formed)} + [${hostKey}] > ${toUPlusSequence(next)}`,
+    });
+  });
+  // Longest formed sequence first, so a cycle entry that is a suffix of
+  // another cannot shadow it.
+  contextRules.sort((a, b) => cps(b.formed).length - cps(a.formed).length);
+  return {
+    kind: "raw",
+    patternId: ROTA_PATTERN,
+    text: [
+      ...contextRules.map(({ rule }) => rule),
+      `+ [${hostKey}] > ${toUPlusSequence(entries[0]!)}`,
+    ].join("\n"),
   };
 }
 
@@ -344,10 +444,16 @@ export function applyOutputFormSeam(refs: readonly MechanismRef[], options: Outp
         form === "ready-made" && options.markAttachments !== undefined
           ? planPostfixCompose(ref, options.markAttachments)
           : null;
-      units.push({
-        kind: "ref",
-        ref: compose ?? { ...ref, slotValues: { ...sv, kmnRules: rewriteSwapRules(sv["kmnRules"], form) } },
-      });
+      if (compose !== null) {
+        for (const composeRef of compose) units.push({ kind: "ref", ref: composeRef });
+      } else {
+        units.push({
+          kind: "ref",
+          ref: { ...ref, slotValues: { ...sv, kmnRules: rewriteSwapRules(sv["kmnRules"], form) } },
+        });
+      }
+    } else if (ref.patternId === ROTA_PATTERN) {
+      units.push(planRota(ref, form));
     } else if (ref.patternId === SEQUENCE_PATTERN && sv["collapsedChar"] !== undefined) {
       units.push({
         kind: "ref",

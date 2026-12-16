@@ -24,10 +24,11 @@ describe("findGeneratedRuleTouches", () => {
     ["mark-guards", "mark-guards"],
     ["context-tolerance", "context-tolerance"],
     ["caps", "caps"],
+    ["touch-form", "touch-form"],
   ])("names %s as the source of a rule that stage made, with its line", (stage, source) => {
     const changes = changesFor(WITH_LATE, WITH_LATE.replace("'z'", "'y'"));
     const entries: Array<[KmnStage, string]> = [["kmn-edits", BASE]];
-    const order: KmnStage[] = ["mark-guards", "context-tolerance", "caps"];
+    const order: KmnStage[] = ["mark-guards", "context-tolerance", "caps", "touch-form"];
     order.forEach((st, i) => entries.push([st, i >= order.indexOf(stage) ? WITH_LATE : BASE]));
     const touches = findGeneratedRuleTouches(changes, stages(entries), WITH_LATE, "k");
     expect(touches).toHaveLength(1);

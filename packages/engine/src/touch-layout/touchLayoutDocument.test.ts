@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createVirtualFS } from "@keyboard-studio/contracts";
 import {
   forEachTouchKey,
+  forEachTouchKeyWithSubkeys,
   serializeTouchLayoutDocument,
   setRawSp,
   spliceTouchLayoutText,
@@ -46,6 +47,37 @@ describe("touch layout document", () => {
     ]);
     expect(touchLayerKeys({ row: [{ key: "bad" }, { key: [{ id: "K_Z" }] }] }).map((k) => k.id)).toEqual(["K_Z"]);
     expect(touchLayerKeys({})).toEqual([]);
+  });
+
+  it("the subkey walker visits keys and sk/flick/multitap subkeys, never layer or row ids", () => {
+    const doc = tryParseTouchLayoutDocument(
+      serializeTouchLayoutDocument({
+        phone: {
+          layer: [
+            {
+              id: "U_00E0", // a layer id that merely looks like a key id
+              row: [
+                {
+                  id: "U_00E1", // likewise a row id
+                  key: [
+                    {
+                      id: "K_A",
+                      sk: [{ id: "U_00E0" }],
+                      flick: { n: { id: "U_00E1" }, s: "bad" },
+                      multitap: [{ id: "U_0065" }],
+                    },
+                    { text: "spacer" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    )!;
+    const seen: Array<string | undefined> = [];
+    forEachTouchKeyWithSubkeys(doc, (key) => seen.push(key.id));
+    expect(seen).toEqual(["K_A", "U_00E0", "U_00E1", "U_0065", undefined]);
   });
 
   it("an edit that changes nothing returns the input string untouched", () => {

@@ -27,12 +27,23 @@
 //
 //   3. WHOLE-STACK BACKSPACE (issue #2302; spec 071 amendment 2026-10-19 —
 //      the R7 family the AS-BUILT flagged as net-new): when the recorded
-//      backspace answer is `whole-stack` under the base-plus-mark output
-//      form, one rule per reachable base+marks sequence (every attested
-//      stack and each of its emitted prefixes) deletes the whole sequence
-//      on a single backspace press. (Under ready-made output the whole-
-//      stack clear is native — the letter is one character — so no rules
-//      are generated.)
+//      backspace answer is `whole-stack`, one rule per covered emitted
+//      sequence that is more than one code point deletes the whole sequence
+//      on a single backspace press. Coverage is deliberately BOUNDED, not
+//      every guard-reachable sequence: the attested stacks and each of
+//      their emitted prefixes, plus — under base-plus-mark — every allowed
+//      one-mark letter+mark pair, attested or not (issue #2335 — the guard
+//      lets those through, so they are reachable on screen). Under
+//      ready-made the single character clears natively, EXCEPT fallback
+//      combinations with no single character, which emit base+mark and
+//      need the rule too (#2335). The residual is the unattested
+//      multi-mark stack: the guard can still let one through (a mark
+//      allowed after the previous mark by some other base's attested
+//      stack, or a producing rule emitting base+mark for the next mark to
+//      land on), and no rule covers it whole — one press clears only a
+//      covered suffix of it. Enumerating every guard-reachable stack is
+//      combinatorial in the mark set; the bound above is the recorded
+//      decision, not an oversight.
 //
 // Backspace behaviour is its OWN recorded answer (contracts'
 // `BackspaceBehaviour`), interrelated with the output form yet
@@ -69,18 +80,32 @@ import {
 // backspace-unwrap generator — see mark-decomposition.ts's module doc.
 import { oneMarkShorterPair, type OneMarkShorterPair } from "./mark-decomposition.js";
 import { ruleLhsKind } from "../shared/rule-shape.js";
+import { outputFormString } from "../marks/output-form-policy.js";
 
 export const MARKS_GUARD_GROUP = "generated_marks_guard";
 export const MARKS_ALLOWED_STORE_PREFIX = "generated_marks_allowed_";
 export const MARKS_UNWRAP_FROM_STORE = "generated_marks_unwrap_from";
 export const MARKS_UNWRAP_TO_STORE = "generated_marks_unwrap_to";
 export const MARKS_WHOLESTACK_RULE_PREFIX = "gen-marks-wholestack-rule-";
+export const MARKS_WHOLESTACK_COMMENT = "generated: whole-stack backspace (marks series)";
+
+/**
+ * Whether a rule is one this module generated for whole-stack backspace.
+ * Recognized by nodeId prefix OR trailing comment: the projection re-parses
+ * KMN text, where nodeIds are lost but the comment survives (issue #2335).
+ */
+function isWholeStackRule(rule: IRRule): boolean {
+  return (
+    rule.nodeId.startsWith(MARKS_WHOLESTACK_RULE_PREFIX) ||
+    rule.trailingComment === MARKS_WHOLESTACK_COMMENT
+  );
+}
 
 export interface MarkGuardsResult {
   ir: KeyboardIR;
   blockingRuleCount: number;
   unwrapPairCount: number;
-  /** Whole-stack deletion rules generated (base-plus-mark + `whole-stack` only). */
+  /** Whole-stack deletion rules generated (`whole-stack` answer; see module doc point 3). */
   wholeStackRuleCount: number;
   /**
    * Set when an existing match rule already ends with a `use(...)` to a
@@ -416,21 +441,35 @@ function buildUnwrap(
 }
 
 /**
- * The base+marks sequences a whole-stack backspace press must clear, in
- * the order their rules must be tried: longest first, so a multi-mark
- * stack clears in one press instead of matching its own shorter prefix's
- * rule. Every attested stack contributes itself and each emitted prefix
- * (base + first k marks) — a typist passes through the prefixes while
- * building the stack, and each is a complete on-screen sequence in its
- * own right. A sequence is reachable only when none of its base×mark
- * pairs is blocked (the worklist's blocked combinations); prefixes of a
- * reachable stack are nested, so the first blocked pair ends the run.
- * Plain base letters (no marks) are deliberately absent: they carry no
- * rule and backspace keeps its native one-character behaviour for them.
+ * The emitted sequences a whole-stack backspace press clears whole, in the
+ * order their rules must be tried: longest first, so a multi-mark stack
+ * clears in one press instead of matching its own shorter prefix's rule.
+ * This is the deliberate bound stated in the module doc (point 3) —
+ * attested stacks and their prefixes, plus allowed one-mark pairs under
+ * base-plus-mark — NOT every guard-reachable sequence: an unattested
+ * multi-mark stack is the residual and is not cleared whole.
+ *
+ * Every attested stack contributes itself and each emitted prefix (base +
+ * first k marks, formed under `outputForm`) — a typist passes through the
+ * prefixes while building the stack, and each is a complete on-screen
+ * sequence in its own right. A sequence is reachable only when none of its
+ * base×mark pairs is blocked (the worklist's blocked combinations);
+ * prefixes of a reachable stack are nested, so the first blocked pair ends
+ * the run. Under ready-made a prefix that forms a single character is
+ * absent: it clears natively. A fallback prefix (no single character)
+ * stays — it is on screen as base+mark (issue #2335).
+ *
+ * Under base-plus-mark, allowed-but-unattested letter+mark pairs join the
+ * set (#2335): the guard lets an allowed mark follow its letter whether or
+ * not the pair was attested, so the sequence is reachable and one press
+ * must clear it whole. Plain base letters (no marks) are deliberately
+ * absent under both forms: they carry no rule and backspace keeps its
+ * native one-character behaviour for them.
  */
 function wholeStackSequences(
   worklist: PlacementWorklist,
   stacks: readonly AttestedStack[],
+  outputForm: "ready-made" | "base-plus-mark",
 ): string[] {
   const blocked = new Set(
     worklist.blockedCombinations.map((b) => `${b.base}\u0000${b.mark}`),
@@ -440,7 +479,23 @@ function wholeStackSequences(
     for (let k = 1; k <= stack.marks.length; k++) {
       const prefix = stack.marks.slice(0, k);
       if (prefix.some((m) => blocked.has(`${stack.base}\u0000${m}`))) break;
-      sequences.add(stack.base + prefix.join(""));
+      const formed = outputFormString(stack.base + prefix.join(""), outputForm);
+      if ([...formed].length > 1) sequences.add(formed);
+    }
+  }
+  if (outputForm === "base-plus-mark") {
+    for (const unit of worklist.ownLetterUnits) {
+      // Blocked combinations are recorded against the bare base; a composed
+      // own-letter unit (é) is blocked through its base (e) as well as
+      // through itself.
+      const bareBase = [...unit.normalize("NFD")][0] ?? unit;
+      for (const { mark } of worklist.markUnits) {
+        if (blocked.has(`${unit}\u0000${mark}`) || blocked.has(`${bareBase}\u0000${mark}`)) {
+          continue;
+        }
+        const formed = outputFormString(unit + mark, outputForm);
+        if ([...formed].length > 1) sequences.add(formed);
+      }
     }
   }
   return [...sequences].sort(
@@ -454,17 +509,18 @@ function buildWholeStack(
   backspace: BackspaceBehaviour,
   stacks: readonly AttestedStack[],
 ): IRRule[] {
-  // Whole-stack under base-plus-mark is the generated pairing; every
-  // other combination is native (see buildUnwrap's note).
-  if (outputForm !== "base-plus-mark" || backspace !== "whole-stack") return [];
-  return wholeStackSequences(worklist, stacks).map((sequence, i) =>
+  // Whole-stack is the generated pairing under base-plus-mark, and under
+  // ready-made for fallback combinations only (wholeStackSequences omits
+  // every single-character prefix there). Peel generates none of these.
+  if (backspace !== "whole-stack") return [];
+  return wholeStackSequences(worklist, stacks, outputForm).map((sequence, i) =>
     makeRule(
       {
         nodeId: `${MARKS_WHOLESTACK_RULE_PREFIX}${i + 1}`,
         preContext: [...sequence].map((ch) => ({ kind: "char" as const, value: ch })),
         keystroke: { kind: "vkey", name: "K_BKSP", modifiers: [] },
         output: [{ kind: "nul" }],
-        trailingComment: "generated: whole-stack backspace (marks series)",
+        trailingComment: MARKS_WHOLESTACK_COMMENT,
       },
       { usingKeys: true },
     ),
@@ -513,7 +569,7 @@ export function applyMarkGuards(
       g.rules.some(
         (r) =>
           r.nodeId === "gen-marks-unwrap-rule" ||
-          r.nodeId.startsWith(MARKS_WHOLESTACK_RULE_PREFIX) ||
+          isWholeStackRule(r) ||
           (ruleLhsKind(r) !== "input" && Object.values(GUARD_HOP_NODE_ID).includes(r.nodeId)) ||
           r.output.some((o) => isUseGroupOutputFor(o, MARKS_GUARD_GROUP)),
       ),
@@ -535,7 +591,7 @@ export function applyMarkGuards(
         .filter(
           (r) =>
             r.nodeId !== "gen-marks-unwrap-rule" &&
-            !r.nodeId.startsWith(MARKS_WHOLESTACK_RULE_PREFIX) &&
+            !isWholeStackRule(r) &&
             !(ruleLhsKind(r) !== "input" && Object.values(GUARD_HOP_NODE_ID).includes(r.nodeId)),
         )
         .map((r) =>

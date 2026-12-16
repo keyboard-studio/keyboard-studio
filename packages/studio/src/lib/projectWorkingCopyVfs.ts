@@ -66,6 +66,11 @@
 //                         derived &CasedKeys store and the copied keyboard's
 //                         CAPS/NCAPS rules (research R10). After 2.7 so the
 //                         set is derived from the keyboard as the author left it
+//   2.8b Touch form    — generated rules carrying the recorded output form to
+//                         touch U_ ids (issue #2335), once the layout is final
+//                         (after 2.5 propagation and the 2.8 caps-layer sync);
+//                         rides the markGuards step, so Open behaviour is the
+//                         marks apply run's, unchanged
 //   2.9 Code-tab edits  — the `code-apply` entries of `kmn-edits` (spec 117
 //                         US8, R15), replayed AFTER the generating steps so an
 //                         edit to a generated rule stays in the build; so a code
@@ -141,6 +146,7 @@ import {
   applyIdentityToKps,
   applyContextToleranceOverlay,
   applyMarkGuards,
+  applyTouchOutputForm,
   replayKmnEdits,
   replaceCapsRules,
   writeCasedKeysStore,
@@ -162,7 +168,12 @@ import { withLayoutFileStore, withScriptFileEntry } from "./layoutFileStore.ts";
 import { surfaceLayerCombos, syncCapsLayer } from "./touchLayoutText.ts";
 import { readVfsText } from "./vfsText.ts";
 import { markAttachmentsFromWorklist } from "./markAttachments.ts";
-import { formViolations, outputFormWarning } from "./outputFormUniformity.ts";
+import {
+  formViolations,
+  outputFormWarning,
+  touchLayoutFormViolations,
+  touchLayoutFormWarning,
+} from "./outputFormUniformity.ts";
 import { claimedInputRuleIds } from "./claimedInputs.ts";
 import { deriveCasedKeys } from "./casedKeysDerivation.ts";
 import { isMnemonicLayout } from "../survey/caps/capsLogic.ts";
@@ -195,6 +206,7 @@ export type KmnStage =
   | "mark-guards"
   | "context-tolerance"
   | "caps"
+  | "touch-form"
   | "code-edits"
   | "identity"
   | "targets"
@@ -1187,7 +1199,7 @@ export function projectWorkingCopyVfs(
       marksGuards !== null
         ? {
             outputForm: marksGuards.outputForm,
-            markAttachments: markAttachmentsFromWorklist(marksGuards.worklist),
+            markAttachments: markAttachmentsFromWorklist(marksGuards.worklist, marksGuards.stacks ?? []),
           }
         : undefined;
     const kmnPathForForm = `source/${keyboardId}.kmn`;
@@ -1483,8 +1495,90 @@ export function projectWorkingCopyVfs(
 
   tapKmn("caps");
 
+  // Step 2.8b: Touch output form (issue #2335). The touch layout has no
+  // legal output member, so the recorded form reaches touch U_ ids through
+  // generated KMN rules (a matching rule beats the U_ decode fallback).
+  // Below &VERSION 15 a multi-part U_ id cannot compile in the layout, so
+  // it ships renamed to a generated T_ id the generated rule keys.
+  // After layer propagation (2.5) and the caps-layer sync (2.8) so the
+  // layout read here is final; before code-tab edits (2.9), like the other
+  // generating steps. Gated on the markGuards step: on Open the rules are
+  // written when the author finishes the marks series (the `marks` apply
+  // run), exactly like the guard rules, and no other Open run replays them.
+  if (marksGuards !== null && runs("markGuards")) {
+    const touchPathForForm = findTouchLayoutPath(vfs);
+    const touchTextForForm =
+      touchPathForForm !== undefined ? readVfsText(vfs, touchPathForForm) : undefined;
+    const kmnPathForTouchForm = `source/${keyboardId}.kmn`;
+    const kmnTextForTouchForm = readVfsText(vfs, kmnPathForTouchForm);
+    if (touchTextForForm !== undefined && kmnTextForTouchForm !== undefined) {
+      try {
+        const parsedForTouchForm = parseKmn(kmnTextForTouchForm, keyboardId).ir;
+        const touchForm = applyTouchOutputForm(
+          parsedForTouchForm,
+          touchTextForForm,
+          marksGuards.outputForm,
+        );
+        if (touchForm.layoutParseFailed === true) {
+          warnings.push(
+            "[project-working-copy] touch output form skipped: touch layout did not parse",
+          );
+        } else if (touchForm.noEntryGroup === true) {
+          warnings.push(
+            "[project-working-copy] touch output form not applied: no writable using-keys group to host the generated rules",
+          );
+        } else {
+          if (touchForm.ir !== parsedForTouchForm) {
+            writeKmn(kmnPathForTouchForm, kmnTextForTouchForm, parsedForTouchForm, touchForm.ir);
+          }
+          // Below &VERSION 15 a multi-part U_ id cannot compile in the
+          // layout at all, so it ships renamed to a generated T_ id ruled
+          // by the generated rule above (&VERSION itself is not raised).
+          if (touchPathForForm !== undefined && touchForm.touchLayoutJson !== touchTextForForm) {
+            vfs.set(touchPathForForm, touchForm.touchLayoutJson, false);
+          }
+          if (touchForm.skippedRuledIds.length > 0) {
+            warnings.push(
+              `[project-working-copy] touch output form: hand-written rule already keys ${touchForm.skippedRuledIds.join(", ")}; generated rule skipped`,
+            );
+          }
+          if (touchForm.orphanedRuledIds.length > 0) {
+            const renamed = new Map(touchForm.renamedIds.map(({ from, to }) => [from, to]));
+            warnings.push(
+              `[project-working-copy] touch output form: hand-written rule keys ${touchForm.orphanedRuledIds
+                .map((id) => `${id} (touch key renamed to ${renamed.get(id) ?? "?"})`)
+                .join(", ")}, which cannot compile in a touch layout below &VERSION 15; the hand-written rule no longer fires from that touch key`,
+            );
+          }
+          // Uniformity (diagnostic only): wrong-form touch ids no generated
+          // rule covers — the skipped hand-ruled ids above, or a regression.
+          // Checked against the shipped (possibly renamed) layout, so a
+          // renamed T_ key is not flagged as uncovered.
+          const finalKmn = readVfsText(vfs, kmnPathForTouchForm);
+          if (finalKmn !== undefined) {
+            const warning = touchLayoutFormWarning(
+              touchLayoutFormViolations(
+                touchForm.touchLayoutJson,
+                finalKmn,
+                keyboardId,
+                marksGuards.outputForm,
+              ),
+              marksGuards.outputForm,
+            );
+            if (warning !== undefined) warnings.push(warning);
+          }
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        warnings.push(`[project-working-copy] touch output form projection skipped: ${msg}`);
+      }
+    }
+  }
+
+  tapKmn("touch-form");
+
   // Step 2.9: Code-tab edits (spec 117 US8, research R15, owner ruling 2026-11-13). The generated
-  // rules (mark guards, context tolerance, caps handling) are ordinary text by the time the author
+  // rules (mark guards, context tolerance, caps handling, touch form) are ordinary text by the time the author
   // edits code, so a kept `code-apply` entry replays here, over the keyboard exactly as the author
   // was shown it, and an edit to a generated rule stays in the build. Consequence: a code edit is
   // applied after ALL Layout-tab edits, whatever order they were recorded in; a code change whose

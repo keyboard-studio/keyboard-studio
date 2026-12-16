@@ -195,6 +195,30 @@ export function forEachTouchKey(
   }
 }
 
+/**
+ * Visit every key AND subkey (`sk[]`, `flick{}`, `multitap[]`) of every
+ * layer of every platform: each main key first, then its subkeys in
+ * sk/flick/multitap order. Layer and row ids are never visited — only
+ * objects that carry a key id. Malformed subkey members (a non-array
+ * `sk`, a non-object flick entry) are skipped, never materialized.
+ */
+export function forEachTouchKeyWithSubkeys(
+  doc: RawTouchLayout,
+  visit: (key: RawKey | RawSubKey, at: { platform: string; layer: RawLayer }) => void,
+): void {
+  forEachTouchKey(doc, (key, at) => {
+    visit(key, at);
+    const subkeys: unknown[] = [
+      ...(Array.isArray(key.sk) ? key.sk : []),
+      ...(key.flick !== null && typeof key.flick === "object" ? Object.values(key.flick) : []),
+      ...(Array.isArray(key.multitap) ? key.multitap : []),
+    ];
+    for (const sub of subkeys) {
+      if (sub !== null && typeof sub === "object") visit(sub as RawSubKey, at);
+    }
+  });
+}
+
 /** The wire property carrying per-key provenance (see the codec's PROVENANCE_WIRE_KEY). */
 const PROVENANCE_TAG = "p";
 

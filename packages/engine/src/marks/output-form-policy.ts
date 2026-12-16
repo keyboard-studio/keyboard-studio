@@ -75,9 +75,12 @@ export interface OutputFormProposal {
  * the produced-vs-needed comparison, generated rules) shares, so they can
  * never disagree about what a combination IS under a policy.
  *
- * - `"base-plus-mark"` (NFD): the literal base followed by its marks, even
- *   where a ready-made single character exists — and however the combination
- *   was called up (a mark key after the letter, a mark key before it, a
+ * - `"base-plus-mark"` (NFD): the base followed by its marks, fully
+ *   decomposed and canonically reordered (issue #2335) — a precomposed base
+ *   (`ê` + acute) decomposes too, and marks recorded out of canonical order
+ *   (`a` + acute + dot-below) come out in canonical order, even where a
+ *   ready-made single character exists and however the combination was
+ *   called up (a mark key after the letter, a mark key before it, a
  *   waiting mark key, or a dedicated key of its own).
  * - `"ready-made"` (NFC, also the unset default): the sequence composed as
  *   far as single characters exist. A combination with a ready-made form
@@ -89,7 +92,7 @@ export function outputStringForStack(
   outputForm: OutputForm | undefined,
 ): string {
   const literal = stack.base + stack.marks.join("");
-  return outputForm === "base-plus-mark" ? literal : literal.normalize("NFC");
+  return literal.normalize(outputForm === "base-plus-mark" ? "NFD" : "NFC");
 }
 
 /**

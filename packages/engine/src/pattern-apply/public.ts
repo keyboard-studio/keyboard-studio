@@ -29,6 +29,14 @@ export {
   applyMarkGuards,
 } from "./mark-guards.js";
 
+// Issue #2335 — touch output-form rules: the recorded output form carried
+// to touch U_ ids by generated KMN rules (the layout has no output member).
+export {
+  applyTouchOutputForm,
+  collectTouchUnicodeKeyIds,
+  TOUCH_FORM_COMMENT,
+} from "./touchOutputForm.js";
+
 // spec 065 US5 — id and keycap proposals (FR-029…FR-037). The studio's only
 // sanctioned door to the inherit-first proposer and the keycap judgement.
 export {
