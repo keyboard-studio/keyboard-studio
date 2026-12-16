@@ -387,7 +387,7 @@ run on the schedule, not on pull requests.
 
 | Where | `e2e desktop` runs | Approx. time |
 |---|---|---|
-| Pull request | `boot-smoke`, `decision-store-reload`, and spec 104 walk 1 (`touch-key-identity`, narrowed by `--grep "boot-smoke|decision-store-reload|spec 104 walk 1:"`; one command, so one results summary) | about 3 min |
+| Pull request | `boot-smoke`, `decision-store-reload`, spec 104 walk 1, and walk 2's Cameroon copy-parity test (`touch-key-identity`, narrowed by `--grep "boot-smoke|decision-store-reload|spec 104 walk 1:|copying sil_cameroon_qwerty"`; one command, so one results summary). The Cameroon test (~1.1 min) joined by #2419: it is the only e2e check of FR-014 copy parity against a real corpus keyboard, and its absence let a walk-2 breakage stay invisible to PRs while main was red for 25+ runs. Walk 2's basic_kbdus repair-list test stays full-set-only (unit-pinned; walk 3 covers the same rows). Walk 1 is currently `test.skip`'d (retired KeyGrid UI) and rejoins automatically when rewritten | about 4 min |
 | Nightly schedule (07:17 UTC), push to `main`, `workflow_dispatch`, the nightly dev soak | `boot-smoke`, `copy-edit`, `decision-store-reload`, `touch-key-identity` (all walks), `preview-longpress-popup`, `preview-touch-height`, `docs-code-height` | about 19 min |
 
 - **Playwright container image.** The three e2e jobs (`e2e-desktop`, `e2e-mobile`,
@@ -451,7 +451,9 @@ Live and passing:
 - [touch-key-identity.spec.ts](../packages/studio/e2e/touch-key-identity.spec.ts) — spec 104
   T023: guard-station creation walk, Cameroon copy parity + basic_kbdus repair list,
   adapt-with-repair (OSK-verified), Track 2 choice + FR-017 decline suppression. Added
-  to the CI `e2e` job's desktop filter list by the spec 104 close-out (walk 1 only on PRs, all walks nightly); its first lane
+  to the CI `e2e` job's desktop filter list by the spec 104 close-out (walk 1 plus walk 2's
+  Cameroon copy-parity test on PRs since #2419, all walks nightly; walks 1/3/4 are currently
+  `test.skip`'d pending a TouchBuilderPane rewrite, walk 2 is live); its first lane
   run is the passing verdict.
 - [touch-derivation-us1.spec.ts](../packages/studio/e2e/touch-derivation-us1.spec.ts) — spec 035
   US1, bambara import-and-adapt walk
