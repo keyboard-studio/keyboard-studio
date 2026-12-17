@@ -59,7 +59,7 @@ const A = (o: Partial<DiscoveryAxisVector>): DiscoveryAxisVector => ({
 
 const EXEMPLARS: Exemplar[] = [
   { name: "akan", axes: A({ scale: "tiny", phoneticIntuition: "strong" }), primary: "S-01", secondariesContain: [], secondariesEqual: [] },
-  { name: "sil_euro_latin", axes: A({ scale: "large", phoneticIntuition: "strong", diacriticBehavior: "multi-family", spareKeyAvailability: "RAlt only" }), primary: "S-05", secondariesContain: ["S-04"] },
+  { name: "sil_euro_latin", axes: A({ scale: "large", phoneticIntuition: "strong", diacriticBehavior: "multi-family", spareKeyAvailability: "RAlt only" }), primary: "S-06", secondariesContain: ["S-04"] },
   { name: "sil_ipa", axes: A({ scale: "medium", phoneticIntuition: "strong" }), primary: "S-05", secondariesContain: ["S-04"] },
   { name: "sil_devanagari_phonetic", axes: A({ scale: "medium", scriptClass: "abugida", clusterSensitivity: true, phoneticIntuition: "strong", remapPosture: undefined }), primary: "S-09", secondariesContain: ["S-05"] },
   { name: "vietnamese_telex", axes: A({ scale: "medium", phoneticIntuition: "strong", diacriticBehavior: "replacing-cycling" }), primary: "S-07", secondariesContain: ["S-04"] },

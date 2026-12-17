@@ -108,20 +108,11 @@ const ROUND_TRIP_CASES: RoundTripCase[] = [
     expected: { triggeredRule: 11, primary: "S-01", secondaries: [] },
   },
   {
-    // NOTE: the §7.5 table text (specs/007-strategy-selection/spec.md line 437)
-    // reads "rule 6 -> S-06" in its "Tree -> strategy" column, but the *actual*
-    // PRIMARY_RULES firing order matches rule 5 (A3=strong AND A1 in
-    // {medium,large}) BEFORE rule 6 is ever reached for this vector — rule 5
-    // precedes rule 6 in rules.ts, and this vector satisfies both predicates.
-    // index.test.ts's own pre-existing "sil_euro_latin" fixture (this suite's
-    // sibling file) already pins S-05/rule 5 as the real selectStrategy()
-    // output, consistent with spec.md's own EuroLatin discussion (§7.5 line
-    // 454, "Reclassified 2026-06-15 as out-of-scope (MML), not a tree gap" —
-    // EuroLatin is documented as an acknowledged real-keyboard divergence, not
-    // a fixture the tree is expected to reproduce exactly). This case locks
-    // the CODE's actual behavior (rule 5) through default-fill, matching the
-    // pre-existing pinned unit test, rather than the table's aspirational
-    // "rule 6" text.
+    // Rule 5 is conditioned on A4=none, so this strong+multi-family vector
+    // reaches rule 6 (family selection) — matching the §7.5 table's
+    // "rule 6 -> S-06" text. The row still diverges from the actual S-02
+    // primary; EuroLatin is reclassified out-of-scope (MML), not a tree gap
+    // (spec §7.5 EuroLatin note).
     name: "sil_euro_latin",
     partial: {
       scale: "large",
@@ -130,7 +121,7 @@ const ROUND_TRIP_CASES: RoundTripCase[] = [
       diacriticBehavior: "multi-family",
       spareKeyAvailability: "RAlt only",
     },
-    expected: { triggeredRule: 5, primary: "S-05", secondaries: ["S-04"] },
+    expected: { triggeredRule: 6, primary: "S-06", secondaries: ["S-04"] },
   },
   {
     name: "sil_ipa",

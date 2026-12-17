@@ -193,11 +193,11 @@ export interface DisagreementInputs extends MarksReconcileInputs {
  * surface. Only a recorded answer that the *selected mechanism* cannot honour
  * counts (SC-011).
  *
- * The surfacing half is NOT made redundant by the derivation: §7.2 rule 5 fires
- * on `A3=strong AND A1 ∈ {medium, large}` alone, so a keyboard can select a
- * compose-as-you-type primary on phonetic-intuition grounds even when the
- * derived A4 is `"none"`. That is precisely the contradiction FR-024 exists to
- * catch, and no amount of deriving A4 correctly would prevent it.
+ * The surfacing half is NOT made redundant by the derivation: a selection can
+ * still land on a compose-as-you-type primary the recorded treatment cannot
+ * honour (e.g. rule 3a's postfix S-03, the rule-12 fallback, or a vector whose
+ * A4 never reached the selector). That is precisely the contradiction FR-024
+ * exists to catch, and no amount of deriving A4 correctly would prevent it.
  *
  * The messages are designer-facing: plain language, no production jargon.
  */
