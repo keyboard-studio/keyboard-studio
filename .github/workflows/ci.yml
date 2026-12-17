@@ -601,10 +601,13 @@ jobs:
   # target 5). Measured on run 41069595484: boot-smoke ~48 s,
   # decision-store-reload ~21 s, touch-key-identity ~4.3 m (walk 1 ~50 s),
   # copy-edit ~10.6 m - 16.1 m of tests in total. Pull requests therefore
-  # run only the quick slice (boot-smoke, decision-store-reload and spec
-  # 104 walk 1), and only when the `changes` job says the PR can reach the
-  # SPA (outputs.e2e). Every non-PR event (the nightly schedule, push to
-  # main, workflow_dispatch, the nightly dev soak) runs the full set, and
+  # run only the quick slice (boot-smoke, decision-store-reload, spec
+  # 104 walk 1, and walk 2's Cameroon copy-parity test, ~1.1 m — added by
+  # #2419 after a walk-2 breakage stayed invisible to PRs while main's
+  # e2e desktop job was red for 25+ runs), and only when the `changes`
+  # job says the PR can reach the SPA (outputs.e2e). Every non-PR event
+  # (the nightly schedule, push to main, workflow_dispatch, the nightly
+  # dev soak) runs the full set, and
   # a failure there is filed by the `e2e-nightly-report` job below.
   e2e-desktop:
     name: e2e desktop (Playwright, non-blocking)
@@ -697,17 +700,25 @@ jobs:
 
       # PR lane: the quick slice only, in ONE command so one results.json
       # feeds the summary step. The positional args pick the three spec
-      # files; --grep then narrows touch-key-identity to spec 104 walk 1 by
-      # describe title (never by line number). Playwright tests --grep
-      # against the project name, file name, describe titles and test title
-      # joined by spaces, so the boot-smoke and decision-store-reload
-      # alternatives match every test in those files by file name, and no
+      # files; --grep then narrows touch-key-identity to spec 104 walk 1
+      # plus walk 2's Cameroon copy-parity test (#2419 — the only e2e check
+      # of FR-014 copy parity against a real corpus keyboard; walk 2's
+      # basic_kbdus repair-list test stays full-set-only, its assertions
+      # are unit-pinned and walk 3 covers the same rows). Matching is by
+      # title (never by line number), so both titles are load-bearing:
+      # renaming either test silently drops it from this lane, because the
+      # other alternatives still match. Playwright tests --grep against the
+      # project name, file name, describe titles and test title joined by
+      # spaces, so the boot-smoke and decision-store-reload alternatives
+      # match every test in those files by file name, and no
       # touch-key-identity title contains either string. A grep that matches
-      # nothing makes Playwright exit non-zero ("No tests found").
-      - name: Playwright (PR quick slice - boot-smoke + decision-store-reload + spec 104 walk 1)
+      # nothing makes Playwright exit non-zero ("No tests found"). Note
+      # walk 1 is currently test.skip'd in the spec (retired KeyGrid UI);
+      # it rejoins this lane automatically when rewritten.
+      - name: Playwright (PR quick slice - boot-smoke + decision-store-reload + spec 104 walk 1 + walk 2 Cameroon copy parity)
         id: pw_pr
         if: ${{ github.event_name == 'pull_request' }}
-        run: pnpm --filter @keyboard-studio/studio test:e2e --project=desktop boot-smoke decision-store-reload touch-key-identity --grep "boot-smoke|decision-store-reload|spec 104 walk 1:"
+        run: pnpm --filter @keyboard-studio/studio test:e2e --project=desktop boot-smoke decision-store-reload touch-key-identity --grep "boot-smoke|decision-store-reload|spec 104 walk 1:|copying sil_cameroon_qwerty"
 
       # Full set (nightly schedule, push to main, workflow_dispatch):
       # boot-smoke + copy-edit + spec 088 live gate + spec 104 walks +

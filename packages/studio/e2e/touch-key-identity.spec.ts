@@ -45,13 +45,16 @@
 import { test, expect, type Page, type FrameLocator } from "playwright/test";
 
 // ---------------------------------------------------------------------------
-// SKIPPED (km/touch-builder-port): this spec drives the retired KeyGrid "By
-// key" UI (key-grid / assign-panel / remove-key-dialog testids), which the
-// TIKE touch-builder port replaced with TouchBuilderPane. The behavior it
-// covered now has vitest coverage (touchBuilder/*.test.ts*). Rewriting this
-// walk against the TouchBuilderPane UI is a follow-on work item.
+// PARTIALLY SKIPPED (km/touch-builder-port, scoped by #2419): walks 1, 3
+// and 4 drive the retired KeyGrid "By key" UI (key-grid / assign-panel /
+// remove-key-dialog testids), which the TIKE touch-builder port replaced
+// with TouchBuilderPane; each carries its own test.skip below. The behavior
+// they covered now has vitest coverage (touchBuilder/*.test.ts*). Rewriting
+// those walks against the TouchBuilderPane UI is a follow-on work item.
+// Walk 2 never touches the touch editor — it copies a corpus keyboard,
+// downloads, and asserts artefact parity / the repair list — so it stays
+// live, and its Cameroon copy-parity test runs in the PR e2e lane (#2419).
 // ---------------------------------------------------------------------------
-test.skip(true, "retired KeyGrid UI — needs a TouchBuilderPane rewrite");
 import { unzipSync } from "fflate";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -247,6 +250,7 @@ async function assignCharToSelectedKey(page: Page, notation: string): Promise<vo
 // ---------------------------------------------------------------------------
 
 test.describe("spec 104 walk 1: creation with the start-of-line default", () => {
+  test.skip(true, "retired KeyGrid UI — needs a TouchBuilderPane rewrite");
   test("start-of-line box unticked → a mark assigned in the editor mints T_0301, severs with the line shown, and the OSK guard swallows a lone mark", async ({
     page,
   }) => {
@@ -448,6 +452,7 @@ test.describe("spec 104 walk 2: copy parity and the repair list", () => {
 // ---------------------------------------------------------------------------
 
 test.describe("spec 104 walk 3: open with repair", () => {
+  test.skip(true, "retired KeyGrid UI — needs a TouchBuilderPane rewrite");
   test("applying the default repair to dead T_0031 makes it produce '1' in the OSK preview", async ({
     page,
   }) => {
@@ -500,6 +505,7 @@ test.describe("spec 104 walk 3: open with repair", () => {
 // ---------------------------------------------------------------------------
 
 test.describe("spec 104 walk 4: Track 2 identity choice and decline suppression", () => {
+  test.skip(true, "retired KeyGrid UI — needs a TouchBuilderPane rewrite");
   test("keep-the-link is recorded and not re-presented for the identical edit; a different edit re-presents and severs on accept", async ({
     page,
   }) => {
