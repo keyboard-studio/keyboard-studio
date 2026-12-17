@@ -1279,7 +1279,10 @@ export function useKeyboardArtifact(
           // Open/adapt (Track 2): seed working-copy attribution from the package's
           // .kps / .kmn so Output does not block on fields the walk never asks for
           // when the opened keyboard already declares them (spec 111 FR-012).
-          if (wc.instantiationMode === "adapt-existing" && wc.attribution === null) {
+          // Keyed on the recorded Open choice as well as the mode: on Open this
+          // fetch runs before the working copy is instantiated, so the mode is
+          // still null here and a mode-only check never seeded.
+          if ((isOpen || wc.instantiationMode === "adapt-existing") && wc.attribution === null) {
             const kmnPathForAttr = findKmnPath(vfs);
             const pathsForKps = vfs.list();
             const kpsPathForAttr =
