@@ -1,9 +1,10 @@
-# Crowdin Tier A `upload sources + translations` (spec 046 T023 + T037).
-# Pushes the English source catalog AND every target-locale catalog
-# (packages/studio/src/locales/*/messages.json) to the live Crowdin project
-# per crowdin.yml. Runs automatically on every merge to main that touches any
-# locale's messages.json or the Crowdin config, plus workflow_dispatch for a
-# manual one-off run. Credentials only exist as CI secrets.
+# Crowdin `upload sources + translations` (spec 046 T023 + T037).
+# Pushes the English source catalogs AND every target-locale catalog -- Tier A
+# (packages/studio/src/locales/*/messages.json) and Tier B
+# (content/i18n/<locale>/*.json) -- to the live Crowdin project per
+# crowdin.yml. Runs automatically on every merge to main that touches either
+# tier's catalogs or the Crowdin config, plus workflow_dispatch for a manual
+# one-off run. Credentials only exist as CI secrets.
 #
 # The download half of the round-trip (scheduled `download` -> translations PR)
 # is the sibling workflow crowdin-download-translations.yml (T038).
@@ -49,6 +50,11 @@ on:
     branches: [main]
     paths:
       - "packages/studio/src/locales/*/messages.json"
+      # Tier B. Without this, a new content key (en + hand-written fr) merged
+      # to main never reached Crowdin, and every scheduled download then
+      # deleted it from the target-locale catalog -- a sync PR whose only diff
+      # was dropping keys, failing content-i18n-lint's key-set parity check.
+      - "content/i18n/**"
       - "crowdin.yml"
   workflow_dispatch:
     inputs:
