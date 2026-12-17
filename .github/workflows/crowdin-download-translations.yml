@@ -100,8 +100,10 @@ jobs:
   download:
     runs-on: ubuntu-latest
     # These govern the BUILT-IN GITHUB_TOKEN, which actions/checkout still uses
-    # for the initial clone. Every git/PR write in this job (commit, force-push,
-    # gh pr create) uses the PAT below instead -- see the TOKEN note in the header.
+    # for the initial clone. Every git/PR write in this job (fetch, force-push,
+    # gh pr create) uses the PAT instead -- see the TOKEN note in the header,
+    # and the extraheader swap at the top of the commit step for how the git
+    # half is actually enforced.
     permissions:
       contents: write
       pull-requests: write
@@ -115,6 +117,13 @@ jobs:
       # looks identical to the 403 this token exists to avoid. Read into an env
       # var rather than interpolated into the script body, so the secret is never
       # expanded onto a command line.
+      #
+      # Presence alone is not enough: an expired or revoked PAT passes the
+      # empty check, the whole download/normalize/commit/push pipeline runs (the
+      # push succeeds on checkout's GITHUB_TOKEN extraheader, not the PAT), and
+      # the job only dies at `gh pr list` with a bare "HTTP 401: Bad
+      # credentials". So also make one authenticated call with the token
+      # against this repo before doing any work.
       - name: Require L10N_PR_TOKEN
         env:
           L10N_PR_TOKEN: ${{ secrets.L10N_PR_TOKEN }}
@@ -126,6 +135,17 @@ jobs:
             exit 1
           fi
           echo "[OK] L10N_PR_TOKEN is present."
+
+          if ! GH_TOKEN="$L10N_PR_TOKEN" gh api "repos/${GITHUB_REPOSITORY}" --silent 2>/tmp/token-check.err; then
+            echo "[ERROR] Repo secret L10N_PR_TOKEN was rejected by the GitHub API:"
+            sed 's/^/[ERROR]   /' /tmp/token-check.err
+            echo "[ERROR] The PAT has most likely expired or been revoked. Generate a"
+            echo "[ERROR] new one with 'repo' scope on ${GITHUB_REPOSITORY} and update"
+            echo "[ERROR] the secret (gh secret set L10N_PR_TOKEN). See the TOKEN note"
+            echo "[ERROR] at the top of this workflow file."
+            exit 1
+          fi
+          echo "[OK] L10N_PR_TOKEN authenticates and can read ${GITHUB_REPOSITORY}."
 
       # push_translations/create_pull_request are deliberately false here --
       # see the NORMALIZE STEP note in the file header. This call only writes
@@ -216,6 +236,19 @@ jobs:
           # exists on disk. A variable has no such dependency on what's
           # currently checked out.
           PR_BODY="$(cat .github/workflows/crowdin-sync-pr-body.md)"
+
+          # actions/checkout persists the BUILT-IN GITHUB_TOKEN as an
+          # http.extraheader, and git sends that header in preference to the
+          # PAT embedded in the push URL below. Left alone, the force-push is
+          # made as github-actions[bot] -- and GitHub does not run CI for a
+          # bot push to an already-open PR (the run sits at "action_required"),
+          # so a second sync onto an open PR arrives unchecked. Swap the header
+          # for the PAT here, in this step only, so the third-party crowdin
+          # action above never had the PAT in .git/config.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
 
           git config user.name "l10n-crowdin-sync"
           git config user.email "l10n-crowdin-sync@users.noreply.github.com"
