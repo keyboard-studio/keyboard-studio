@@ -15,7 +15,13 @@ import type { DocMemberState } from "@keyboard-studio/contracts";
 import { deriveDocMemberStates } from "@keyboard-studio/engine";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { resolveOutputKeyboardId } from "../lib/outputKeyboardId.ts";
-import { missingInheritedImageRefs, welcomeFolderFileNames } from "../lib/welcomeFolder.ts";
+import { isLiveOpen } from "../lib/openMode.ts";
+import {
+  filesBesidePage,
+  missingInheritedImageRefs,
+  welcomeFolderFileNames,
+  welcomePagePath,
+} from "../lib/welcomeFolder.ts";
 
 /** Warning text the welcome row carries when the carried images did not survive a reload. */
 export const WELCOME_IMAGES_DROPPED_WARNING =
@@ -33,11 +39,20 @@ export function useDocMemberStates(): DocMemberState[] {
   const startWelcomeImagesDropped = useWorkingCopyStore((s) => s.startWelcomeImagesDropped);
   const identity = useWorkingCopyStore((s) => s.identity);
   const startKeyboard = useWorkingCopyStore((s) => s.startKeyboard);
+  const startVfs = useWorkingCopyStore((s) => s.startVfs);
+  const startWelcomeConvention = useWorkingCopyStore((s) => s.startWelcomeConvention);
 
   return useMemo(() => {
     const carriedNames = welcomeFolderFileNames(startWelcomeImages, instantiationMode !== "adapt-existing");
+    // On Open the keyboard's own files are in the working copy: a reference is
+    // satisfied by the file beside the page, on either convention.
+    const open = isLiveOpen({ instantiationMode, startVfs, startKeyboard });
+    const satisfying =
+      open && startVfs !== null
+        ? filesBesidePage(startVfs, welcomePagePath(true, startWelcomeConvention))
+        : carriedNames;
     const missingInheritedImages =
-      startWelcomeHtmText !== null ? missingInheritedImageRefs(startWelcomeHtmText, carriedNames) : [];
+      startWelcomeHtmText !== null ? missingInheritedImageRefs(startWelcomeHtmText, satisfying) : [];
     const states = deriveDocMemberStates({
       instantiationMode,
       helpDocs,
@@ -69,5 +84,7 @@ export function useDocMemberStates(): DocMemberState[] {
     startWelcomeImagesDropped,
     identity,
     startKeyboard,
+    startVfs,
+    startWelcomeConvention,
   ]);
 }

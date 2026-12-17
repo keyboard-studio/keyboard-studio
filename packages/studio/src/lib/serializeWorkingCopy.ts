@@ -61,6 +61,7 @@ import {
   welcomeFolderFileNames,
   missingInheritedImageRefs,
   effectiveChartPreference,
+  filesBesidePage,
   welcomePagePath,
 } from "./welcomeFolder.ts";
 import { readVfsText } from "./vfsText.ts";
@@ -867,8 +868,13 @@ export async function projectWorkingCopyForOutput(
   // spec 079 edge case: the base's page references images the base did not
   // ship (unlisted in its `.kps`, or 404 at fetch). Named, not swallowed — the
   // checklist annotates the welcome row and the author can supply them.
+  // On Open the keyboard's own files are in the output: a reference is
+  // satisfied by the file beside the page, on either convention.
+  const satisfyingFiles = isOpen
+    ? filesBesidePage(clonedVfs, welcomePagePath(true, state.startWelcomeConvention))
+    : welcomeFolderFiles;
   const missingInheritedImages =
-    inheritedWelcomeHtmText !== null ? missingInheritedImageRefs(inheritedWelcomeHtmText, welcomeFolderFiles) : [];
+    inheritedWelcomeHtmText !== null ? missingInheritedImageRefs(inheritedWelcomeHtmText, satisfyingFiles) : [];
   if (missingInheritedImages.length > 0) {
     docWarnings.push(
       `[docs] the base welcome page references images that were not carried: ${missingInheritedImages.join(", ")}`,

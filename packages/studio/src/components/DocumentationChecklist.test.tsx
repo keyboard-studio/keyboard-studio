@@ -126,6 +126,23 @@ describe("DocumentationChecklist — rows", () => {
     expect(within(row).getByText(/missing inherited image: phone.png/)).toBeTruthy();
     expect(within(row).queryByText(/missing inherited image: desktop.png/)).toBeNull();
   });
+
+  it("on Open, judges a flat page's images by the files beside it in the opened keyboard", () => {
+    const page = '<html><body><img src="Chart_.png"><img src="Gone.png"></body></html>';
+    const vfs = createVirtualFS([
+      { path: "source/basic_kbdus.kmn", content: "c test\n", isBinary: false },
+      { path: "source/basic_kbdus.kps", content: "<Package/>", isBinary: false },
+      { path: "source/welcome.htm", content: page, isBinary: false },
+      { path: "source/Chart_.png", content: new Uint8Array([1]), isBinary: true },
+    ]);
+    useWorkingCopyStore.getState().instantiateFromExisting(basicKbdus, { vfs, ir: makeTestIR([]) });
+    useWorkingCopyStore.getState().setStartWelcomeConvention("flat");
+    useWorkingCopyStore.getState().setStartWelcomeHtmText(page);
+    render(<DocumentationChecklist />);
+    const row = screen.getByTestId("doc-member-welcome-htm");
+    expect(within(row).queryByText(/missing inherited image: Chart_.png/)).toBeNull();
+    expect(within(row).getByText(/missing inherited image: Gone.png/)).toBeTruthy();
+  });
 });
 
 describe("DocumentationChecklist — Go to (never advance)", () => {

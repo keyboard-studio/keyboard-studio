@@ -1054,4 +1054,74 @@ describe("fetchKeyboardSourceToVfs — keepKps (Open mode)", () => {
     await fetchKeyboardSourceToVfs(euroLatinKb, vfs, { proxyBase: PROXY, fetchImpl });
     expect(vfs.get("source/sil_euro_latin.kps")).toBeUndefined();
   });
+
+  // The opened keyboard's .kps ships unchanged, so every file it lists inside
+  // source/ must come along — a flat welcome page's images and readme.htm
+  // were left behind (the keyboard `way` lost both).
+  describe("carries every file the .kps lists inside source/", () => {
+    const LISTED_KPS = [
+      "<Package>\r\n",
+      "  <Options>\r\n    <ReadMeFile>readme.htm</ReadMeFile>\r\n    <WelcomeFile>welcome.htm</WelcomeFile>\r\n  </Options>\r\n",
+      "  <Files>\r\n",
+      "    <File>\r\n      <Name>..\\build\\sil_euro_latin.kmx</Name>\r\n    </File>\r\n",
+      "    <File>\r\n      <Name>welcome.htm</Name>\r\n    </File>\r\n",
+      "    <File>\r\n      <Name>readme.htm</Name>\r\n    </File>\r\n",
+      "    <File>\r\n      <Name>Chart_.png</Name>\r\n    </File>\r\n",
+      "    <File>\r\n      <Name>..\\LICENSE.md</Name>\r\n    </File>\r\n",
+      "    <File>\r\n      <Name>..\\..\\..\\shared\\fonts\\x.ttf</Name>\r\n    </File>\r\n",
+      "  </Files>\r\n",
+      "</Package>\r\n",
+    ].join("");
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9]);
+    const README = "<html><body>readme</body></html>";
+    const listed = {
+      [sourceUrl(euroLatinKb, "sil_euro_latin.kmn")]: { ok: true, status: 200, body: kmnMinimal },
+      [sourceUrl(euroLatinKb, "sil_euro_latin.kps")]: { ok: true, status: 200, body: LISTED_KPS },
+      [sourceUrl(euroLatinKb, "welcome.htm")]: { ok: true, status: 200, body: '<html><img src="Chart_.png"></html>' },
+      [sourceUrl(euroLatinKb, "readme.htm")]: { ok: true, status: 200, body: README },
+      [sourceUrl(euroLatinKb, "Chart_.png")]: { ok: true, status: 200, body: PNG },
+    };
+
+    it("carries readme.htm as text", async () => {
+      const vfs = createVirtualFS();
+      const { fetchImpl } = makeMockFetch(listed);
+      await fetchKeyboardSourceToVfs(euroLatinKb, vfs, { proxyBase: PROXY, fetchImpl, keepKps: true });
+      expect(vfs.get("source/readme.htm")?.content).toBe(README);
+    });
+
+    it("carries an image beside a flat welcome page, byte-exact and flagged binary", async () => {
+      const vfs = createVirtualFS();
+      const { fetchImpl } = makeMockFetch(listed);
+      const result = await fetchKeyboardSourceToVfs(euroLatinKb, vfs, { proxyBase: PROXY, fetchImpl, keepKps: true });
+      const entry = vfs.get("source/Chart_.png");
+      expect(entry?.isBinary).toBe(true);
+      expect(Array.from(entry?.content as Uint8Array)).toEqual(Array.from(PNG));
+      expect(result.filesLoaded).toContain("source/Chart_.png");
+    });
+
+    it("never fetches a listed file outside source/ through this rule", async () => {
+      const vfs = createVirtualFS();
+      const { fetchImpl, calls } = makeMockFetch(listed);
+      await fetchKeyboardSourceToVfs(euroLatinKb, vfs, { proxyBase: PROXY, fetchImpl, keepKps: true });
+      expect(calls.some((u) => u.includes("/build/"))).toBe(false);
+      expect(vfs.list().some((p) => p.includes(".."))).toBe(false);
+    });
+
+    it("warns, and does not throw, when a listed file is missing", async () => {
+      const vfs = createVirtualFS();
+      const { [sourceUrl(euroLatinKb, "Chart_.png")]: _gone, ...withoutPng } = listed;
+      const { fetchImpl } = makeMockFetch(withoutPng);
+      const result = await fetchKeyboardSourceToVfs(euroLatinKb, vfs, { proxyBase: PROXY, fetchImpl, keepKps: true });
+      expect(vfs.get("source/Chart_.png")).toBeUndefined();
+      expect(result.warnings.some((w) => w.includes("Chart_.png"))).toBe(true);
+    });
+
+    it("carries none of them on Copy", async () => {
+      const vfs = createVirtualFS();
+      const { fetchImpl } = makeMockFetch(listed);
+      await fetchKeyboardSourceToVfs(euroLatinKb, vfs, { proxyBase: PROXY, fetchImpl });
+      expect(vfs.get("source/readme.htm")).toBeUndefined();
+      expect(vfs.get("source/Chart_.png")).toBeUndefined();
+    });
+  });
 });

@@ -807,6 +807,27 @@ export async function fetchKeyboardSourceToVfs(
     }
     carry(`source/help/${startKeyboard.id}.php`, startHelpPhpText);
     for (const css of startDocCssTexts) carry(css.path, css.text);
+    // The .kps above ships unchanged, so every file it lists inside source/
+    // comes along too — readme.htm, and the images beside a flat welcome page,
+    // which nothing above fetches. Files outside source/ (../build, ../LICENSE.md,
+    // shared fonts) have their own paths; anything already loaded is kept.
+    if (kpsText !== undefined) {
+      for (const { name } of parseKpsFiles(kpsText)) {
+        const rel = kpsRefToPosix(name);
+        if (rel === "" || rel.startsWith("/") || hasTraversal(rel)) continue;
+        const path = `source/${rel}`;
+        if (vfs.get(path) !== undefined) continue;
+        const r = await getBytes(`${baseUrl}/${path}`, fetchImpl);
+        if (!r.ok || r.bytes === undefined) {
+          const detail = r.networkError ? `network error: ${r.networkError}` : `HTTP ${r.status}`;
+          warnings.push(`file ${rel} listed in the .kps was not found (${detail}); skipped`);
+          continue;
+        }
+        if (LISTED_TEXT_FILE_RE.test(rel)) vfs.set(path, new TextDecoder().decode(r.bytes));
+        else vfs.set(path, r.bytes, true);
+        filesLoaded.push(path);
+      }
+    }
   }
 
   return {
@@ -921,6 +942,9 @@ async function collectPackageFonts(args: {
 function hasTraversal(rel: string): boolean {
   return rel.split("/").includes("..");
 }
+
+/** Listed files carried on Open as text; everything else (images, fonts, .ico, .pdf) as bytes. */
+const LISTED_TEXT_FILE_RE = /\.(kmn|keyman-touch-layout|kvks|js|css|htm|html|php|md|txt|xml|json)$/i;
 
 const WELCOME_FOLDER_PREFIX = "welcome/";
 const FOLDER_WELCOME_PAGE = "welcome/welcome.htm";
