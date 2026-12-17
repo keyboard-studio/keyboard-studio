@@ -104,6 +104,20 @@ describe("outputStringForStack (the emission seam under the global policy)", () 
     expect(outputStringForStack(stack, "base-plus-mark")).toBe("e" + "̂" + ACUTE);
   });
 
+  it("(b) global NFD canonically reorders marks recorded out of order (#2335)", () => {
+    // a + acute (ccc 230) + dot-below (ccc 220) must emit dot-below first.
+    const out = outputStringForStack({ base: "a", marks: [ACUTE, "̣"] }, "base-plus-mark");
+    expect(out).toBe("a" + "̣" + ACUTE);
+    expect(out).toBe(out.normalize("NFD"));
+  });
+
+  it("(b) global NFD decomposes a precomposed base too (#2335)", () => {
+    // ê + acute must not stay mixed: the base decomposes with the stack.
+    const out = outputStringForStack({ base: "ê", marks: [ACUTE] }, "base-plus-mark");
+    expect(out).toBe("e" + "̂" + ACUTE);
+    expect([...out]).toHaveLength(3);
+  });
+
   it("an unset policy degrades to the ready-made (NFC) default", () => {
     expect(outputStringForStack({ base: "a", marks: [GRAVE] }, undefined)).toBe("à");
   });

@@ -544,6 +544,97 @@ describe("applyMarkGuards — whole-stack backspace (base-plus-mark + whole-stac
   });
 });
 
+describe("applyMarkGuards — whole-stack coverage gaps (#2335)", () => {
+  function wholeStackContexts(ir: ReturnType<typeof parse>["ir"]): string[] {
+    const main = ir.groups.find((g) => g.name === "main");
+    return (main?.rules ?? [])
+      .filter((r) => r.nodeId.startsWith(MARKS_WHOLESTACK_RULE_PREFIX))
+      .map((r) =>
+        r.context
+          .filter((el) => el.kind === "char")
+          .map((el) => (el.kind === "char" ? el.value : ""))
+          .join(""),
+      );
+  }
+
+  it("ready-made + whole-stack: fallback combinations (no single character) get a rule; composed ones do not", () => {
+    const { ir } = parse(BASE_KMN, "guards");
+    const result = applyMarkGuards(ir, worklist(), "ready-made", "whole-stack", [
+      { base: "ɛ", marks: [ACUTE] }, // no precomposed form: emits ɛ + acute
+      { base: "e", marks: [ACUTE] }, // é: single character, native clear
+      { base: "e", marks: [CIRCUMFLEX, ACUTE] }, // ê then ế: both single
+    ]);
+    expect(wholeStackContexts(result.ir)).toEqual(["ɛ" + ACUTE]);
+    expect(result.wholeStackRuleCount).toBe(1);
+  });
+
+  it("base-plus-mark + whole-stack: allowed-but-unattested letter+mark pairs are covered, blocked pairs are not", () => {
+    const { ir } = parse(BASE_KMN, "guards");
+    const result = applyMarkGuards(
+      ir,
+      worklist({
+        ownLetterUnits: ["a", "e", "k"],
+        markUnits: [{ mark: ACUTE, inputOrder: "postfix" }],
+        blockedCombinations: [{ base: "k", mark: ACUTE }],
+      }),
+      "base-plus-mark",
+      "whole-stack",
+      [{ base: "e", marks: [ACUTE] }],
+    );
+    // e+acute attested, a+acute allowed-but-unattested, k+acute blocked.
+    expect(wholeStackContexts(result.ir).sort()).toEqual(["a" + ACUTE, "e" + ACUTE].sort());
+  });
+
+  it("is idempotent across an emit/parse round-trip (nodeIds lost, comment recognized)", () => {
+    const { ir } = parse(BASE_KMN, "guards");
+    const wl = worklist({
+      ownLetterUnits: ["a", "e"],
+      markUnits: [{ mark: ACUTE, inputOrder: "postfix" }],
+    });
+    const once = emit(applyMarkGuards(ir, wl, "base-plus-mark", "whole-stack", [
+      { base: "e", marks: [ACUTE] },
+    ]).ir);
+    const twice = emit(applyMarkGuards(parse(once, "guards").ir, wl, "base-plus-mark", "whole-stack", [
+      { base: "e", marks: [ACUTE] },
+    ]).ir);
+    expect(twice).toBe(once);
+  });
+
+  it("compiled: one backspace clears a ready-made fallback stack and an unattested base-plus-mark pair", async () => {
+    const KEYS = [
+      'store(&NAME) "Guard fixture"',
+      "store(&TARGETS) 'any'",
+      "begin Unicode > use(main)",
+      "group(main) using keys",
+      "+ [K_A] > U+0061",
+      "+ [K_E] > U+025B",
+      "+ [K_5] > U+0301",
+      "",
+    ].join("\n");
+    const wl = worklist({
+      ownLetterUnits: ["a", "ɛ"],
+      markUnits: [{ mark: ACUTE, inputOrder: "postfix" }],
+    });
+    const stacks: AttestedStack[] = [{ base: "ɛ", marks: [ACUTE] }];
+    const type = (vkeys: string[]): SimKeyInput[] =>
+      vkeys.map((vkey) => ({ vkey, modifiers: [], caps: false }));
+    for (const form of ["ready-made", "base-plus-mark"] as const) {
+      const guarded = applyMarkGuards(parse(KEYS, "guards").ir, wl, form, "whole-stack", stacks);
+      const vfs = createVirtualFS([
+        { path: "source/guards.kmn", content: emit(guarded.ir), isBinary: false },
+      ]);
+      const compiled = await compile(vfs, "guards");
+      expect(compiled.diagnostics.filter((d) => d.severity === "error" || d.severity === "fatal")).toEqual([]);
+      // Fallback stack ɛ+acute clears in one press under either form.
+      expect(simulate(compiled, type(["K_E", "K_5", "K_BKSP"])).finalOutput).toBe("");
+      if (form === "base-plus-mark") {
+        // a+acute is allowed but unattested: still one press.
+        expect(simulate(compiled, type(["K_A", "K_5", "K_BKSP"])).finalOutput).toBe("");
+      }
+    }
+  }, 60_000);
+});
+
 describe("applyMarkGuards — regression to an empty worklist (D-6)", () => {
   it("applying the same worklist twice yields byte-equal emitted .kmn", () => {
     const { ir } = parse(BASE_KMN, "guards");

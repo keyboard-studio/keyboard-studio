@@ -125,6 +125,8 @@ export function CodeReviewList({ flags, value, onViewInCode }: CodeReviewListPro
         return t({ id: "editor.assignLoop.mechanisms.code.lateSource.contextTolerance", message: "the context-tolerance fix" });
       case "caps":
         return t({ id: "editor.assignLoop.mechanisms.code.lateSource.caps", message: "the caps handling choice" });
+      case "touch-form":
+        return t({ id: "editor.assignLoop.mechanisms.code.lateSource.touchForm", message: "the touch output-form step" });
     }
   };
 

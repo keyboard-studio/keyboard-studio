@@ -40,9 +40,13 @@ export function unicodeCharHex(char: string): string {
  * kmc-kmn). The hex is uppercase, zero-padded to at least 4 digits (5 for
  * astral planes, e.g. U_1F600).
  *
- * The input is normalized to NFC before extracting the code point so that
- * NFD inputs (base + combining mark as separate code points) yield the same
- * id as their precomposed NFC equivalent — e.g. "á" → "U_00E1".
+ * The input is normalized to NFC first, then EVERY code point is encoded
+ * (issue #2335): NFD inputs (base + combining mark as separate code points)
+ * yield the same id as their precomposed NFC equivalent, and a combination
+ * with no precomposed form keeps all of its code points as
+ * underscore-separated groups (Keyman 15+ multi-codepoint id form, e.g.
+ * U_025B_0301 for open-e plus combining acute) instead of silently dropping
+ * the mark.
  *
  * Returns `"U_FFFD"` (REPLACEMENT CHARACTER) when the input string has no
  * valid code point (empty string edge case).
@@ -54,13 +58,15 @@ export function unicodeCharHex(char: string): string {
  *   charToUnicodeKeyId("$")  // "U_0024"
  */
 export function charToUnicodeKeyId(char: string): string {
-  return `U_${unicodeCharHex(char)}`;
+  const cps = [...char.normalize("NFC")];
+  if (cps.length === 0) return "U_FFFD";
+  return `U_${cps.map((c) => toHex4(c.codePointAt(0) ?? 0xfffd)).join("_")}`;
 }
 
 /**
  * Decode a Keyman touch-layout `U_<HEX>[_<HEX>]*` key id back to the
  * character(s) it produces — the inverse of {@link charToUnicodeKeyId} for
- * the single-codepoint case (the encoder itself stays single-codepoint-only).
+ * every case (the encoder writes all code points of the NFC form, #2335).
  * Delegates to the canonical decode in @keyboard-studio/contracts so this
  * package's callers (e.g. `keyMatchesRemovalSet` in
  * pattern-apply/touch-mechanism-shared.ts) get Keyman 15+ multi-codepoint id

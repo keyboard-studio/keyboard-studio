@@ -9,7 +9,12 @@ import type { MechanismAssignment, OutputForm, Pattern } from "@keyboard-studio/
 import { parseKmn } from "@keyboard-studio/engine";
 
 import { projectWorkingCopyVfs, type MarksGuardsInput } from "./projectWorkingCopyVfs.ts";
-import { formViolations, outputFormWarning } from "./outputFormUniformity.ts";
+import {
+  formViolations,
+  outputFormWarning,
+  touchLayoutFormViolations,
+  touchLayoutFormWarning,
+} from "./outputFormUniformity.ts";
 
 const CARON = "̌";
 
@@ -121,5 +126,161 @@ describe("formViolations / outputFormWarning", () => {
     const before = new Set(["ǒ"]);
     expect(outputFormWarning(before, new Set(["ǒ"]), "base-plus-mark")).toBeUndefined();
     expect(outputFormWarning(before, new Set(["ǒ", "ǎ"]), "base-plus-mark")).toContain("U+01CE");
+  });
+});
+
+describe("projectWorkingCopyVfs — touch output form (#2335)", () => {
+  const LAYOUT = JSON.stringify({
+    tablet: {
+      layer: [
+        {
+          id: "default",
+          row: [
+            {
+              id: 1,
+              key: [
+                { id: "K_A", text: "a", sk: [{ id: "U_00E0", text: "à" }] },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  function projectWithLayout(
+    kmn: string,
+    marksGuards: MarksGuardsInput | null,
+    layoutJson: string = LAYOUT,
+  ) {
+    const vfs = createVirtualFS();
+    vfs.set("source/projected.kmn", kmn, false);
+    vfs.set("source/projected.keyman-touch-layout", layoutJson, false);
+    const result = projectWorkingCopyVfs({
+      vfs,
+      keyboardId: "projected",
+      startIr: parseKmn(kmn, "projected").ir,
+      deletedNodeIds: new Set(),
+      assignments: [],
+      getPattern: (id) => patterns.get(id),
+      identity: null,
+      marksGuards,
+    });
+    const entry = vfs.get("source/projected.kmn");
+    const layoutEntry = vfs.get("source/projected.keyman-touch-layout");
+    return {
+      kmn: typeof entry?.content === "string" ? entry.content : "",
+      layout: typeof layoutEntry?.content === "string" ? layoutEntry.content : "",
+      warnings: result.warnings,
+    };
+  }
+
+  it("generates the touch-form rule for a wrong-form longpress id, with no uniformity warning", () => {
+    const { kmn, warnings } = projectWithLayout(KMN, guards("base-plus-mark"));
+    expect(kmn).toContain("+ [U_00E0] > U+0061 U+0300");
+    expect(warnings.filter((w) => w.includes("output form"))).toEqual([]);
+  });
+
+  it("generates nothing with no marks decision", () => {
+    const { kmn } = projectWithLayout(KMN, null);
+    expect(kmn).not.toContain("U_00E0");
+  });
+
+  // KMN is &VERSION 14.0: a multi-part U_ id cannot compile in the layout,
+  // so it ships renamed to T_0061_0300 with a generated rule, &VERSION
+  // untouched, and the uniformity scan does not flag the renamed key.
+  const MULTI_LAYOUT = JSON.stringify({
+    tablet: {
+      layer: [
+        {
+          id: "default",
+          row: [
+            {
+              id: 1,
+              key: [{ id: "K_A", text: "a", sk: [{ id: "U_0061_0300", text: "à" }] }],
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  it("below &VERSION 15 a multi-part id ships renamed to a T_ id with its rule, no uniformity warning", () => {
+    const { kmn, layout, warnings } = projectWithLayout(
+      KMN,
+      guards("base-plus-mark"),
+      MULTI_LAYOUT,
+    );
+    expect(layout).toContain('"T_0061_0300"');
+    expect(layout).not.toContain("U_0061_0300");
+    expect(kmn).toContain("+ [T_0061_0300] > U+0061 U+0300");
+    expect(kmn).toContain("store(&VERSION) '14.0'");
+    expect(warnings.filter((w) => w.includes("output form"))).toEqual([]);
+  });
+
+  it("a hand-written rule keying a multi-part id below 15 warns as orphaned; the rename still ships", () => {
+    const handRuled = `${KMN}+ [U_0061_0300] > 'x'\n`;
+    const { kmn, layout, warnings } = projectWithLayout(
+      handRuled,
+      guards("base-plus-mark"),
+      MULTI_LAYOUT,
+    );
+    expect(layout).toContain('"T_0061_0300"');
+    expect(kmn).toContain("+ [U_0061_0300] > U+0078"); // never rewritten
+    expect(kmn).toContain("+ [T_0061_0300] > U+0061 U+0300");
+    expect(
+      warnings.some(
+        (w) =>
+          w.includes("hand-written rule keys U_0061_0300") &&
+          w.includes("renamed to T_0061_0300") &&
+          w.includes("no longer fires"),
+      ),
+    ).toBe(true);
+    expect(warnings.some((w) => w.includes("not uniform in touch layout ids"))).toBe(false);
+  });
+
+  it("warns when no writable using-keys group can host the touch-form rules", () => {
+    const noEntry = KMN.replace("group(main) using keys", "group(main)");
+    const { kmn, warnings } = projectWithLayout(noEntry, guards("base-plus-mark"));
+    expect(kmn).not.toContain("U_00E0");
+    expect(
+      warnings.some(
+        (w) =>
+          w.startsWith("[project-working-copy] touch output form not applied:") &&
+          w.includes("no writable using-keys group"),
+      ),
+    ).toBe(true);
+  });
+
+  it("a hand-written rule for the id wins and the uniformity scan surfaces it", () => {
+    const handRuled = `${KMN}+ [U_00E0] > 'x'\n`;
+    const { kmn, warnings } = projectWithLayout(handRuled, guards("base-plus-mark"));
+    expect(kmn).not.toContain("generated: touch output form");
+    expect(warnings.some((w) => w.includes("hand-written rule already keys U_00E0"))).toBe(true);
+    expect(
+      warnings.some((w) => w.includes("not uniform in touch layout ids: U_00E0")),
+    ).toBe(true);
+  });
+});
+
+describe("touchLayoutFormViolations / touchLayoutFormWarning (#2335)", () => {
+  const layout = JSON.stringify({
+    tablet: { layer: [{ id: "default", row: [{ id: 1, key: [{ id: "U_00E0", text: "à" }] }] }] },
+  });
+
+  it("flags a wrong-form id with no generated rule, and clears it once covered", () => {
+    expect([...touchLayoutFormViolations(layout, KMN, "projected", "base-plus-mark")]).toEqual([
+      "U_00E0",
+    ]);
+    const covered = `${KMN}+ [U_00E0] > U+0061 U+0300 c generated: touch output form (issue #2335)\n`;
+    expect(touchLayoutFormViolations(layout, covered, "projected", "base-plus-mark").size).toBe(0);
+    expect(touchLayoutFormViolations(layout, KMN, "projected", "ready-made").size).toBe(0);
+  });
+
+  it("warning text names the form and the ids", () => {
+    expect(touchLayoutFormWarning(new Set(["U_00E0"]), "base-plus-mark")).toBe(
+      "[project-working-copy] output form base-plus-mark not uniform in touch layout ids: U_00E0",
+    );
+    expect(touchLayoutFormWarning(new Set(), "base-plus-mark")).toBeUndefined();
   });
 });

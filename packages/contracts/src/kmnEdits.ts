@@ -69,7 +69,7 @@ export interface OwnerRef {
   change: number;
   owner: "deadkeys" | "rules-step" | "layout-tab" | "code-tab" | "identity" | "assign-tab" | "another-step";
   /** With `another-step`: the build step that generated the rule (named in the review list). */
-  step?: "mark-guards" | "context-tolerance" | "caps";
+  step?: "mark-guards" | "context-tolerance" | "caps" | "touch-form";
 }
 
 /** One Code-tab Apply. */
