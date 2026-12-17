@@ -80,6 +80,7 @@ import { useOpenInventorySeed } from "./hooks/useOpenInventorySeed.ts";
 import { useOe2SoleSourceFindings } from "./hooks/useOe2SoleSourceFindings.ts";
 import { useLdmlFindings } from "./hooks/useLdmlFindings.ts";
 import { useFontGlyphCoverageFindings } from "./hooks/useFontGlyphCoverageFindings.ts";
+import { useMergedFindings } from "./hooks/useMergedFindings.ts";
 import { findKmnPath } from "./lib/findKmnPath.ts";
 import { readVfsText } from "./lib/vfsText.ts";
 import { useContextToleranceApply } from "./hooks/useContextToleranceApply.ts";
@@ -1052,48 +1053,29 @@ export function SurveyView({ startKeyboard }: SurveyViewProps) {
     return typeof raw === "string" ? raw : null;
   }, [startVfs]);
   const { findings: validatorFindingsOnly } = useValidator(kmnSource);
-  // spec 080 FR-019 (research R7): the Layer C documentation checks ride the
-  // SAME findings array — a memoised synchronous hook, no second timer (D3) —
-  // so they render, publish, and classify exactly like every other finding.
-  // Warning-severity by the Layer C ceiling, so they can never block (FR-018).
-  const documentationFindings = useDocumentationFindings();
   // Spec 111: an opened keyboard's Touch step walks an inventory the skipped character survey would have built.
   useOpenInventorySeed();
-  // The sole-source oe2 Layer C warning rides the same findings array on
-  // the same terms (memoised synchronous hook, no second timer): it is
-  // owned by the mechanisms step via the lintToQuestion mapping for its
-  // code, so it chips and badges there rather than rendering here.
-  const oe2Findings = useOe2SoleSourceFindings();
-  // The LDML export's A/N warnings and hints ride the same array on the same terms (spec 108):
-  // a memoised synchronous hook over the published preview projection. They never gate an output.
-  const ldmlFindings = useLdmlFindings();
-  // Issue #2593: the packaged-font glyph-coverage warning (18.13) rides
-  // the same array on the same terms — a memoised synchronous hook over
-  // the working copy's VFS + IR. It has no owning question, so it renders
-  // as an unmapped finding on the Output screen.
-  const fontGlyphCoverageFindings = useFontGlyphCoverageFindings();
-  const findings = useMemo(
-    () =>
-      documentationFindings.length === 0 &&
-      oe2Findings.length === 0 &&
-      ldmlFindings.length === 0 &&
-      fontGlyphCoverageFindings.length === 0
-        ? validatorFindingsOnly
-        : [
-            ...validatorFindingsOnly,
-            ...documentationFindings,
-            ...oe2Findings,
-            ...ldmlFindings,
-            ...fontGlyphCoverageFindings,
-          ],
-    [
-      validatorFindingsOnly,
-      documentationFindings,
-      oe2Findings,
-      ldmlFindings,
-      fontGlyphCoverageFindings,
-    ],
-  );
+  // Extra findings sources (issue #2943): ONE list, one hook call per entry,
+  // merged after the validator's findings in list order by useMergedFindings.
+  // Adding a source is adding an entry here — the merge never changes. Every
+  // source is a memoised synchronous hook, no second timer (D3), so its
+  // findings render, publish, and classify exactly like the validator's.
+  const findings = useMergedFindings(validatorFindingsOnly, [
+    // spec 080 FR-019 (research R7): the Layer C documentation checks.
+    // Warning-severity by the Layer C ceiling, so they can never block (FR-018).
+    useDocumentationFindings(),
+    // The sole-source oe2 Layer C warning: owned by the mechanisms step via
+    // the lintToQuestion mapping for its code, so it chips and badges there
+    // rather than rendering here.
+    useOe2SoleSourceFindings(),
+    // The LDML export's A/N warnings and hints (spec 108), over the published
+    // preview projection. They never gate an output.
+    useLdmlFindings(),
+    // Issue #2593: the packaged-font glyph-coverage warning (18.13), over the
+    // working copy's VFS + IR. It has no owning question, so it renders as an
+    // unmapped finding on the Output screen.
+    useFontGlyphCoverageFindings(),
+  ]);
   // spec-014 US5/T034 — publish the SINGLE debounced `useValidator` findings to
   // the store so the sibling `StudioShell` can feed C4 spine-prefix shippability
   // the REAL Layer-A findings WITHOUT a second `useValidator`/debounce (V3 /
@@ -1623,12 +1605,26 @@ function StudioShellContent() {
     id: "studio.nav.outputBlocked.title",
     message: "Finish every inventory character before you can access Output",
   });
-  return (
+  // App-level providers and hosts (issue #2943): ONE list, outermost first,
+  // folded around the shell root below. Adding one is adding an entry here —
+  // the root JSX never reshapes.
+  const shellWrappers: Array<(children: ReactNode) => ReactNode> = [
     // The Documentation step's preview needs the output projection but cannot
     // import it (see lib/docPreviewProjection.ts); the shell supplies it.
-    <DocPreviewProjectionContext.Provider value={projectWorkingCopyForOutput}>
-    <OpenApplyHost>
-    <UnappliedTextDialog />
+    (children) => (
+      <DocPreviewProjectionContext.Provider value={projectWorkingCopyForOutput}>
+        {children}
+      </DocPreviewProjectionContext.Provider>
+    ),
+    (children) => (
+      <OpenApplyHost>
+        <UnappliedTextDialog />
+        {children}
+      </OpenApplyHost>
+    ),
+  ];
+  return shellWrappers.reduceRight<ReactNode>(
+    (children, wrap) => wrap(children),
     <div
       style={{
         display: "flex",
@@ -1705,8 +1701,6 @@ function StudioShellContent() {
           project yet (Q6). A route-by-route conditional here would be a second
           place to keep that rule, and the two would drift. */}
       <StudioFooter activeRoute={route} />
-    </div>
-    </OpenApplyHost>
-    </DocPreviewProjectionContext.Provider>
+    </div>,
   );
 }

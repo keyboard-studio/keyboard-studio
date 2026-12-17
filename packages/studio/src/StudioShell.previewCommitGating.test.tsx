@@ -45,7 +45,9 @@ import type { StartKeyboard } from "@keyboard-studio/contracts";
 import type { Stage } from "./hooks/useKeyboardArtifact.ts";
 
 // ---------------------------------------------------------------------------
-// Mocks. useKeyboardArtifact is the shared controllable stub: every mounted
+// Mocks are the shared shell setup (test/studioShellMocks/setup.ts, issue
+// #2943) plus the StartResolution panel below. useKeyboardArtifact is the
+// shared controllable stub: every mounted
 // hook registers its setState in `artifactHoisted.stageSetters`, so a test can
 // push a new stage into the LIVE hook instance (forcing SurveyView to re-render
 // with the new artifactStage, exactly as a real pipeline transition would).
@@ -53,13 +55,6 @@ import type { Stage } from "./hooks/useKeyboardArtifact.ts";
 // (afterEach resets it), where the real predicate would already return true,
 // so these tests exercise ONLY the commit-gating effect under test.
 // ---------------------------------------------------------------------------
-
-vi.mock("./hooks/useKeyboardArtifact.ts", () => import("./test/studioShellMocks/useKeyboardArtifact.ts"));
-vi.mock("./hooks/useWorkingCopyTransform.ts", () => import("./test/studioShellMocks/useWorkingCopyTransform.ts"));
-vi.mock("./lib/confirmRebase.ts", () => import("./test/studioShellMocks/confirmRebase.ts"));
-vi.mock("./lib/navigate.ts", () => import("./test/studioShellMocks/navigate.ts"));
-vi.mock("./components/OSKFrame.tsx", () => import("./test/studioShellMocks/OSKFrame.tsx"));
-vi.mock("./components/OskModeToggle.tsx", () => import("./test/studioShellMocks/OskModeToggle.tsx"));
 
 import { artifactHoisted as hoisted } from "./test/studioShellMocks/useKeyboardArtifact.ts";
 
