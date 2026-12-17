@@ -428,15 +428,63 @@ function collapseWhitespace(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+// A tag, quote-aware so a `>` inside a quoted attribute value does not end it.
+const QUOTED_TAG_RE = /<(?:"[^"]*"|'[^']*'|[^>"'])*>/g;
+// Inside one tag: a quoted span (kept verbatim — `style=` inside another
+// attribute's value is that attribute's content, not a style attribute), or
+// a whitespace-anchored `style` attribute with a quoted or unquoted value
+// (the whitespace anchor is what keeps `data-style=` out). Group 2 captures
+// an unquoted value so a self-closing tag's trailing `/` can be re-emitted.
+const STYLE_ATTR_IN_TAG_RE =
+  /("[^"]*"|'[^']*')|\s+style\s*=\s*(?:"[^"]*"|'[^']*'|([^\s>"']+))/gi;
+
+/**
+ * Remove inline `style` attributes from tags. Text content that merely
+ * mentions `style="..."` is body content and stays; only attributes go.
+ * Style parity itself is check 11.10's comparison (`extractInlineStyles`
+ * reads every value stripped here, quoted or unquoted), not 11.9's.
+ */
+function stripInlineStyleAttributes(html: string): string {
+  return html.replace(QUOTED_TAG_RE, (tag) =>
+    tag.replace(STYLE_ATTR_IN_TAG_RE, (_match, quoted: string | undefined, unquoted: string | undefined) => {
+      if (quoted !== undefined) return quoted;
+      return unquoted !== undefined && unquoted.endsWith("/") ? "/" : "";
+    }),
+  );
+}
+
+const LEADING_H1_RE = /^\s*<h1\b(?:"[^"]*"|'[^']*'|[^>"'])*>([\s\S]*?)<\/h1\s*>/i;
+
+/**
+ * Strip a leading `Start Using <name>` title heading — welcome-page chrome
+ * in the same sense as the "Keyboard Layout" section (the help page's title
+ * lives in its PHP header). Only that title shape, only leading, only `h1`:
+ * any other heading, or the same words mid-document, is body content.
+ */
+function stripWelcomeTitleHeading(body: string): string {
+  const m = LEADING_H1_RE.exec(body);
+  if (m === null) return body;
+  const text = collapseWhitespace(
+    (m[1] ?? "").replace(/<[^>]*>/g, " ").replace(/&(?:nbsp|#160|#xa0);/gi, " "),
+  );
+  return /^start using\s+\S/i.test(text) ? body.slice(m[0].length) : body;
+}
+
 /**
  * Normalize a welcome/help body for the 11.9 parity comparison: strip the PHP
  * header (help-only), the document chrome — `<html>`/`<body>` tags and the
  * whole `<head>` (welcome always; older help pages sometimes) — any `<style>`
- * block (11.10 compares those), and the "Keyboard Layout"
- * section (welcome-only), then collapse whitespace so formatting differences
- * don't register as content differences (criterion 11.9 wording).
+ * block and inline `style` attributes (11.10 compares those), and the
+ * "Keyboard Layout" section (welcome-only), then collapse whitespace so
+ * formatting differences don't register as content differences (criterion
+ * 11.9 wording). With `welcomeTitle`, also strip the welcome page's leading
+ * `Start Using <name>` title heading; the help side never passes it, so a
+ * title heading there still registers as a body difference.
  */
-export function normalizeDocBody(html: string): string {
+export function normalizeDocBody(
+  html: string,
+  options?: { welcomeTitle?: boolean },
+): string {
   let body = stripKeyboardLayoutSection(stripPhpHeader(html));
   // Drop document chrome so a criteria-compliant help fragment (no
   // </body></html>) still compares equal to a full welcome.htm document.
@@ -452,14 +500,21 @@ export function normalizeDocBody(html: string): string {
     .replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, "")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<\/?(?:html|head|body)\b[^>]*>/gi, "");
+  if (options?.welcomeTitle === true) body = stripWelcomeTitleHeading(body);
+  body = stripInlineStyleAttributes(body);
   // Sibling documentation links name the same logical page in different
   // delivery containers: the welcome page links its `.htm` companions
   // while the help page links the `.php` twins. Normalize the extension so
   // the parity check compares the link target, not the container.
   body = body.replace(/\.(?:htm|php)(?=["'#])/gi, ".page");
-  return collapseWhitespace(body);}
+  return collapseWhitespace(body);
+}
 
-const STYLE_ATTR_RE = /\bstyle\s*=\s*"([^"]*)"|\bstyle\s*=\s*'([^']*)'/gi;
+// Quoted or unquoted `style` attribute values. The `(?<![-\w])` guard keeps
+// `data-style=` out; the unquoted arm keeps 11.10 seeing every value 11.9
+// strips, so an unquoted style divergence is still compared somewhere.
+const STYLE_ATTR_RE =
+  /(?<![-\w])style\s*=\s*"([^"]*)"|(?<![-\w])style\s*=\s*'([^']*)'|(?<![-\w])style\s*=\s*([^\s>"']+)/gi;
 const STYLE_BLOCK_RE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
 // A help page's styles live in its PHP header as raw CSS:
 // `$pagestyle = <<<END ... END;` (heredoc or nowdoc).
@@ -477,18 +532,20 @@ function stripAllWhitespace(s: string): string {
 }
 
 /**
- * Every inline style declaration in a document, in document order: `style="..."`
- * attribute values, then `<style>...</style>` block contents, then a help
- * page's `$pagestyle` heredoc (raw CSS the site header wraps), each with
- * whitespace stripped entirely (criterion 11.10: "identical modulo non-rendering
- * whitespace").
+ * Every inline style declaration in a document, in document order: `style`
+ * attribute values (quoted or unquoted), then `<style>...</style>` block
+ * contents, then a help page's `$pagestyle` heredoc (raw CSS the site header
+ * wraps), each with whitespace stripped entirely (criterion 11.10: "identical
+ * modulo non-rendering whitespace").
  */
 export function extractInlineStyles(html: string): string[] {
   const styles: string[] = [];
   let m: RegExpExecArray | null;
   STYLE_ATTR_RE.lastIndex = 0;
   while ((m = STYLE_ATTR_RE.exec(html)) !== null) {
-    styles.push(stripAllWhitespace(m[1] ?? m[2] ?? ""));
+    // An unquoted value on a self-closing tag captures the trailing `/`.
+    const unquoted = m[3]?.replace(/\/$/, "");
+    styles.push(stripAllWhitespace(m[1] ?? m[2] ?? unquoted ?? ""));
   }
   STYLE_BLOCK_RE.lastIndex = 0;
   while ((m = STYLE_BLOCK_RE.exec(html)) !== null) {
