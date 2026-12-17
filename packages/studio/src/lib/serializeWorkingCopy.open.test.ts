@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StartKeyboard } from "@keyboard-studio/contracts";
 import { createVirtualFS } from "@keyboard-studio/contracts";
-import { fetchKeyboardSourceToVfs, parseKmn, parseKps, parseKpsLanguages } from "@keyboard-studio/engine";
+import { fetchKeyboardSourceToVfs, parseKmn, parseKps, parseKpsFiles, parseKpsLanguages } from "@keyboard-studio/engine";
 import type { FetchFn } from "@keyboard-studio/engine";
 import { useWorkingCopyStore } from "../stores/workingCopyStore.ts";
 import { useDecisionStore } from "../stores/decisionStore.ts";
@@ -213,6 +213,30 @@ describe.skipIf(!CORPUS_PRESENT)("Open: no-edit round trip over the corpus sampl
     expect(before).toHaveLength(278);
     expect(after).toEqual(before);
   });
+
+  // `way` ships a flat welcome page whose two images sit beside it in source/,
+  // plus readme.htm: Open left all three behind while keeping the .kps that
+  // lists them, and then reported the images as missing.
+  it("way: every file the .kps lists inside source/ is opened and reaches the output", async () => {
+    const id = "way";
+    if (!existsSync(folderOf(id))) return;
+    const { opened } = await openKeyboard(id);
+    const listed = parseKpsFiles(opened.get(`source/${id}.kps`) as string)
+      .map(({ name }) => name.trim().replace(/\\/g, "/").replace(/^\.\//, ""))
+      .filter((rel) => !rel.split("/").includes(".."))
+      .map((rel) => `source/${rel}`);
+    expect(listed).toEqual(expect.arrayContaining(["source/readme.htm", "source/WayanaOSKU_.png"]));
+    // The page slices the app's open path records (useKeyboardArtifact), which
+    // the projection's missing-image check reads.
+    useWorkingCopyStore.getState().setStartWelcomeHtmText(opened.get("source/welcome.htm") as string);
+    useWorkingCopyStore.getState().setStartWelcomeConvention("flat");
+    const projected = await projectWorkingCopyForOutput();
+    for (const path of listed) {
+      expect(opened.has(path), `${path} was not opened`).toBe(true);
+      expect(projected!.vfs.get(path), `${path} is missing from the output`).toBeDefined();
+    }
+    expect(projected!.missingInheritedImages).toEqual([]);
+  }, 60_000);
 
   it("brings in the keyboard folder's files (loader coverage report)", async () => {
     const id = "basic_kbdus";

@@ -45,6 +45,20 @@ export function welcomePagePath(isOpen: boolean, convention: WelcomeConvention |
   return isOpen && convention === "flat" ? FLAT_WELCOME_PATH : WELCOME_PAGE_PATH;
 }
 
+/**
+ * Names of the files sitting in the same folder as `pagePath` (`source/` for a
+ * flat page). On Open the keyboard's own files are in the working copy, so a
+ * page reference is satisfied by the file beside the page, whichever
+ * convention the keyboard uses.
+ */
+export function filesBesidePage(vfs: { list(prefix?: string): string[] }, pagePath: string): string[] {
+  const dir = pagePath.slice(0, pagePath.lastIndexOf("/") + 1);
+  return vfs
+    .list(dir)
+    .map((p) => p.slice(dir.length))
+    .filter((name) => name !== "" && !name.includes("/"));
+}
+
 /** File types a copy carries from the base's welcome folder. */
 const WELCOME_IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|svg|webp|bmp)$/i;
 
