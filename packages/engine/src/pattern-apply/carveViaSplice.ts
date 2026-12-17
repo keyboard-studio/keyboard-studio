@@ -35,17 +35,24 @@
 //
 // Implementation: delete-only edits over spliceKmn (spec 111), after LF
 // normalisation so Copy keeps its LF-only output. Open mode calls spliceKmn
-// directly and keeps the original line endings.
+// directly and keeps the original line endings. One exception to
+// delete-only: a surviving composite whose outs(deleted) item the cascade
+// stripped (see carveCascade's ruling) gets its line replaced with the
+// stripped re-emission — the alternative is a dangling outs() reference in
+// the spliced text. A store deletion the ruling blocks simply does not
+// happen here either, and rides back in `warnings`.
 //
 // No cosmetic cleanup: a deleted node's lines are removed and nothing else —
 // a stray blank line where a rule used to be is expected, not a defect.
 
 import type { KeyboardIR } from "@keyboard-studio/contracts";
+import { emitStore } from "../codec/emit.js";
 import { resolveCarveCascade } from "./carveCascade.js";
 import { spliceKmn, type KmnEdit } from "./spliceKmn.js";
+import { canonicalStoreName, stripStoreBodyOutsRefs } from "./storeOutsRefs.js";
 
 export type CarveViaSpliceResult =
-  | { ok: true; text: string }
+  | { ok: true; text: string; warnings: string[]; notices: string[] }
   | { ok: false; reason: string };
 
 /**
@@ -70,6 +77,19 @@ export function carveViaSplice(
     ...cascade.deletedRawIds,
   ];
   const edits: KmnEdit[] = ids.map((nodeId) => ({ kind: "delete", nodeId }));
+
+  // Surviving composites whose outs(deleted) item the cascade stripped:
+  // replace the composite's line with its stripped re-emission, so the
+  // splice text never carries a dangling outs() reference the IR path
+  // removed. (A composite the cascade deleted outright is a delete above.)
+  const canon = canonicalStoreName(startIr);
+  for (const store of startIr.stores) {
+    if (cascade.deletedStoreIds.has(store.nodeId)) continue;
+    const doomed = cascade.strippedOutsRefs.get(store.nodeId);
+    if (doomed === undefined) continue;
+    const { store: stripped } = stripStoreBodyOutsRefs(store, doomed, canon);
+    edits.push({ kind: "replace", nodeId: store.nodeId, text: emitStore(stripped) });
+  }
 
   // An inline comment shares its anchor rule's physical line, which that
   // rule's own delete already removes; a second edit on it would read as an
@@ -106,5 +126,7 @@ export function carveViaSplice(
 
   const lf = originalKmnText.replace(/\r\n/g, "\n");
   const result = spliceKmn(lf, spliceIr, edits);
-  return result.ok ? { ok: true, text: result.text } : { ok: false, reason: result.reason };
+  return result.ok
+    ? { ok: true, text: result.text, warnings: cascade.warnings, notices: cascade.notices }
+    : { ok: false, reason: result.reason };
 }

@@ -85,6 +85,7 @@ import {
   withRuleParts,
 } from "@keyboard-studio/contracts";
 import { ruleContextElements } from "../shared/rule-shape.js";
+import { storeBodyOutsRefs } from "./storeOutsRefs.js";
 
 import {
   entryGroupOf,
@@ -895,11 +896,7 @@ function isStoreReferencedAnywhere(ir: KeyboardIR, storeName: string): boolean {
   // the composite's outs(storeName) dangling (KMCMP 5251101).
   for (const store of ir.stores) {
     if (store.name.toLowerCase() === target) continue;
-    if (
-      store.items.some(
-        (item) => item.kind === "outs" && item.storeRef.toLowerCase() === target,
-      )
-    ) {
+    if (storeBodyOutsRefs(store).some((ref) => ref.toLowerCase() === target)) {
       return true;
     }
   }
