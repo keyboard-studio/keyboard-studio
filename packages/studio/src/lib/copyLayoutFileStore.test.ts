@@ -211,7 +211,7 @@ describe.skipIf(!corpusPresent)("Copy with no touch built (#2924)", () => {
     // Step 5b stubs an empty layout file for every Track-1 download, even
     // when the author built none. Naming that stub would ship an empty touch
     // layout to mobile (today the unnamed file is ignored and KeymanWeb falls
-    // back to the desktop layout), so the store is added only for a layout
+    // back to the hardware layout), so the store is added only for a layout
     // the author built — never for the stub.
     const touchPath = findTouchLayoutPath(vfs);
     expect(touchPath).toBe(`source/${NO_TOUCH}.keyman-touch-layout`);

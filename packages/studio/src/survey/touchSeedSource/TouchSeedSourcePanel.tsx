@@ -3,8 +3,8 @@
 //
 // Renders the off-spine "touch_seed_source" step (contracts/seed-source-fork.md):
 // lets the author pick "Import & adapt" (keep + adapt the base's shipped touch
-// layout) vs "Reseed from desktop" (discard any shipped touch layout and derive
-// a fresh tablet projection from the locked desktop work). The choice is the
+// layout) vs "Reseed from hardware layout" (discard any shipped touch layout and derive
+// a fresh tablet projection from the locked hardware-layout work). The choice is the
 // `touch-seed-source` decision: it arrives via DecisionRendererProps and the
 // confirm reports it through onChange — the gallery host
 // (TouchSeedSourceHost, this folder) records it; buildTouchLayoutJson's
@@ -22,8 +22,8 @@
 //
 // The OSK's VFS transform injects whichever seed layout the currently-selected
 // card represents: "Import & adapt" derives the base's shipped touch layout
-// (Case B: raw-JSON splice) with the locked desktop work (`mods`, spec 035 R3)
-// replayed onto it; "Reseed from desktop" derives a fresh tablet layout from
+// (Case B: raw-JSON splice) with the locked hardware-layout work (`mods`, spec 035 R3)
+// replayed onto it; "Reseed from hardware layout" derives a fresh tablet layout from
 // scratch (Case A) with the same `mods` replayed. Both paths share
 // `deriveSeedLayout` (buildTouchLayoutJson.ts) — the same pure seed-derivation
 // TouchGallery's own "already in touch layout" detection uses — re-serialized
@@ -270,7 +270,7 @@ export function TouchSeedSourceRenderer({ value, onChange }: DecisionRendererPro
 
   // Inject the currently-selected seed's derived touch layout into the VFS
   // before compile — this is what makes the OSK show "Import & adapt" vs
-  // "Reseed from desktop" as two genuinely different live previews. When the
+  // "Reseed from hardware layout" as two genuinely different live previews. When the
   // derivation failed (currentSeedPreview === null), leave the VFS untouched
   // rather than inject nothing meaningful — the OSK is not mounted in that
   // case anyway (see renderTouchOsk below).
@@ -301,11 +301,11 @@ export function TouchSeedSourceRenderer({ value, onChange }: DecisionRendererPro
           {selected === "import-adapt" ? (
             <Trans id="editor.touchSeed.importAdaptPreviewError">
               The shipped touch layout will be kept as-is — it could not be previewed or adapted
-              here. You can still choose Reseed from desktop instead.
+              here. You can still choose Reseed from hardware layout instead.
             </Trans>
           ) : (
             <Trans id="editor.touchSeed.reseedPreviewError">
-              Could not derive a preview from the current desktop work.
+              Could not derive a preview from the current hardware-layout work.
             </Trans>
           )}
         </p>
@@ -413,7 +413,7 @@ export function TouchSeedSourceRenderer({ value, onChange }: DecisionRendererPro
           </span>
           <span style={{ fontSize: 12, color: TEXT_DIM }}>
             {hasUsableBaseLayout
-              ? <Trans id="editor.touchSeed.importAdaptStartingUsable">Keep the starting keyboard's shipped touch layout and carry your desktop work onto it.</Trans>
+              ? <Trans id="editor.touchSeed.importAdaptStartingUsable">Keep the starting keyboard's shipped touch layout and carry your hardware-layout work onto it.</Trans>
               : <Trans id="editor.touchSeed.importAdaptStartingUnusable">There is no starting touch layout to import — this option starts from an empty layout.</Trans>}
           </span>
         </button>
@@ -432,10 +432,10 @@ export function TouchSeedSourceRenderer({ value, onChange }: DecisionRendererPro
               color: selected === "reseed-from-desktop" ? ACCENT : TEXT_MAIN,
             }}
           >
-            <Trans id="editor.touchSeed.reseedTitle">Reseed from desktop</Trans>
+            <Trans id="editor.touchSeed.reseedTitle">Reseed from hardware layout</Trans>
           </span>
           <span style={{ fontSize: 12, color: TEXT_DIM }}>
-            <Trans id="editor.touchSeed.reseedDescription">Derive a fresh tablet layout from your desktop key assignments.</Trans>
+            <Trans id="editor.touchSeed.reseedDescription">Derive a fresh tablet layout from your hardware key assignments.</Trans>
             {hasOtherPlatforms && (
               <Trans id="editor.touchSeed.reseedDiscardsStartingPlatforms">
                 {" "}Choosing this discards the starting keyboard's shipped phone/desktop touch platforms — only a tablet layout is produced.
@@ -507,7 +507,7 @@ export function TouchSeedSourceRenderer({ value, onChange }: DecisionRendererPro
           style={{ margin: "10px 0 0 0", fontSize: 12, color: "var(--app-warning-text)", fontFamily: FONT }}
         >
           <Trans id="editor.touchSeed.reseedUnplacedNote">
-            [WARN] {unplacedCountLabel} from the desktop layout could not be
+            [WARN] {unplacedCountLabel} from the hardware layout could not be
             placed and {unplacedVerb} omitted: {unplacedCharsList}
           </Trans>
         </p>

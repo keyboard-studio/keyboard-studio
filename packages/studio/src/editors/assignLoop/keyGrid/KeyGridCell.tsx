@@ -303,7 +303,7 @@ export function KeyGridCell({
     );
   }
 
-  /** ", auto-placed from starting keyboard" / ", auto-suggested from desktop layout" / "" for hand-set (the unmarked default). */
+  /** ", auto-placed from starting keyboard" / ", auto-suggested from hardware layout" / "" for hand-set (the unmarked default). */
   function describeProvenance(): string {
     if (cell.provenance === undefined || cell.provenance === "hand-set") return "";
     const label =
@@ -314,7 +314,7 @@ export function KeyGridCell({
           })
         : t({
             id: "editor.assignLoop.keyGrid.cell.provenanceDesktopSuggested",
-            message: "auto-suggested from desktop layout",
+            message: "auto-suggested from hardware layout",
           });
     return ", " + label;
   }

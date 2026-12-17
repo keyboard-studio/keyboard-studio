@@ -86,11 +86,11 @@ export function ReformatConsentDialog({
           : s.creating
             ? t({
                 id: "output.touchReplace.dialog.createBody",
-                message: `This keyboard has no touch layout. The studio will create ${{ path: s.path }} from your desktop keys. You can undo this afterwards.`,
+                message: `This keyboard has no touch layout. The studio will create ${{ path: s.path }} from your hardware keys. You can undo this afterwards.`,
               })
             : t({
                 id: "output.touchReplace.dialog.replaceBody",
-                message: `The studio will replace ${{ path: s.path }} with a new touch layout made from your desktop keys. Your current touch layout will be gone, except through Undo.`,
+                message: `The studio will replace ${{ path: s.path }} with a new touch layout made from your hardware keys. Your current touch layout will be gone, except through Undo.`,
               })}
       </p>
       {s === undefined ? (

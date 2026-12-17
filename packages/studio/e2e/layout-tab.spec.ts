@@ -534,7 +534,7 @@ test.describe("spec 117 Layout tab - US8", () => {
     // The completed step is locked and the Code tab follows that lock; any edit in the Assign tab
     // unlocks it (marking the next character for later review leaves the assignment as it is).
     await page.locator("button", { hasText: "Mark for later review" }).click({ timeout: 30_000 });
-    await expect(page.getByText("Desktop layout unlocked for editing")).toBeVisible();
+    await expect(page.getByText("Hardware layout unlocked for editing")).toBeVisible();
     await page.getByTestId("editor-view-tab-code").click();
     await expect(page.getByTestId("kmn-code-pane")).toBeVisible({ timeout: 60_000 });
     await codeReplaceAll(page, "[K_E] > U+0065", "[K_E] > U+00A4");

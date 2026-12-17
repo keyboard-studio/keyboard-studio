@@ -106,7 +106,7 @@ function makeVfs(keyboardId: string) {
 }
 
 /**
- * Simple two-key desktop layout: a base ('a', kept — in the declared alphabet)
+ * Simple two-key hardware layout: a base ('a', kept — in the declared alphabet)
  * and a base ('q', carved — a base character absent from the declared
  * alphabet), each produced by its own whole vkey-context rule (no
  * stores/deadkeys involved). Used by AC#3 to prove the desktop `.kmn` rule
@@ -282,7 +282,7 @@ describe("projectWorkingCopyVfs carve keycaps end-to-end — real engine, no moc
 
     expect(warnings).toHaveLength(0);
 
-    // Desktop layout (.kmn): the carved rule's vkey context is gone entirely —
+    // Rules (.kmn): the carved rule's vkey context is gone entirely —
     // pressing K_Q no longer produces anything — while the kept rule's vkey
     // context survives.
     const kmn = vfs.get("source/test_kb.kmn")?.content as string;
@@ -349,7 +349,7 @@ describe("projectWorkingCopyVfs — group-level carve keycaps (#1803)", () => {
 
     expect(warnings).toHaveLength(0);
 
-    // Desktop layout (.kmn): the whole group is gone.
+    // Rules (.kmn): the whole group is gone.
     const kmn = vfs.get("source/test_kb.kmn")?.content as string;
     expect(kmn).not.toContain("[K_Q]");
     expect(kmn).not.toContain("[K_W]");

@@ -437,7 +437,7 @@ describe("SurveyView — handlePhaseEComplete applies assignments to output (Def
     await advanceToTouchSeedSource();
     expect(screen.getByTestId("stage-seed-source")).toBeTruthy();
 
-    // Pick "Reseed from desktop" instead of the default import-adapt button.
+    // Pick "Reseed from hardware layout" instead of the default import-adapt button.
     await act(async () => {
       fireEvent.click(screen.getByTestId("seed-source-reseed-complete"));
     });

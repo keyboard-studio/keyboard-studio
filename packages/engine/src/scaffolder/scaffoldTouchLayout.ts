@@ -12,7 +12,7 @@
  * and (optionally) from an existing .keyman-touch-layout already in the IR.
  *
  * Mapping table (spec §8 physical→touch):
- *   - Base desktop keys (no SHIFT / RALT modifiers) → touch "default" layer
+ *   - Base hardware keys (no SHIFT / RALT modifiers) → touch "default" layer
  *   - SHIFT-modified keys                           → touch "shift" layer
  *   - RALT-modified keys                            → touch "rightalt" layer
  *   - Deadkey patterns (strategyId starts with "S-02") → sk[] (longpress

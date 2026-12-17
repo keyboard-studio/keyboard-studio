@@ -221,7 +221,7 @@ describe("design notes", () => {
       "Started from US English.",
       "Letters: Right Alt, key sequences.",
       "Marks are typed after the letter they belong to.",
-      "The touch layout was generated from the desktop layout.",
+      "The touch layout was generated from the hardware layout.",
       "1 characters of US English were removed; those keys now do nothing.",
       "Matches the national standard.",
     ]);

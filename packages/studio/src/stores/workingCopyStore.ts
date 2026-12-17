@@ -860,7 +860,7 @@ export interface WorkingCopyData {
   /** Merged session derived from irAxes + phaseResults via mergePhaseResults(). */
   session: SurveySession;
 
-  /** Desktop layout lock — prevents further physical edits until unlocked. */
+  /** Hardware layout lock — prevents further physical edits until unlocked. */
   desktopLocked: boolean;
 
   /**
@@ -1264,10 +1264,10 @@ export interface WorkingCopyActions {
     targetScript: string;
   }) => void;
 
-  /** Lock the desktop layout (prevents MechanismGallery edits). */
+  /** Lock the hardware layout (prevents MechanismGallery edits). */
   lockDesktop: () => void;
 
-  /** Unlock the desktop layout (restores MechanismGallery editing). */
+  /** Unlock the hardware layout (restores MechanismGallery editing). */
   unlockDesktop: () => void;
 
   /**

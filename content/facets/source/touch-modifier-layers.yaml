@@ -39,10 +39,10 @@ metrics:
   elicitationCost: computed
 
 notes: >
-  Exposing ALT/RALT/CTRL as touch layers is often a desktop-derivation
+  Exposing ALT/RALT/CTRL as touch layers is often a hardware-derivation
   artifact rather than a deliberate touch design — the cause-taxonomy
   predicates capacity-forced and gap-omission are relevant here when the
-  base's touch layout was auto-generated from its desktop rules rather than
+  base's touch layout was auto-generated from its hardware rules rather than
   authored for touch directly. The classifier is planned, not available.
   Detection must also match COMPOUND modifier layer ids (e.g. shift-alt,
   ctrl-alt), not only the single modifiers alt/ralt/ctrl, or a base that

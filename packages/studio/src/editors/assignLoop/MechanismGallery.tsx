@@ -1120,7 +1120,7 @@ function MethodChooser({
                     }}
                   >
                     <Trans id="editor.assignLoop.ralt.desktopOnlyNote">
-                      Desktop only — this layer will not appear on the touch
+                      Hardware only — this layer will not appear on the touch
                       layout.
                     </Trans>
                   </p>
@@ -3395,7 +3395,7 @@ export function MechanismGallery({
     [cascadeDelete, currentChar, existingMethods],
   );
 
-  // Edit-after-Done: unlocks the desktop layout so a completed Mechanism
+  // Edit-after-Done: unlocks the hardware layout so a completed Mechanism
   // Gallery can be revisited and corrected. When a touch layout has already
   // been built from the (now-stale) physical layout, mark the TOUCH step
   // stale directly (not "mechanisms") so the dashboard surfaces a re-review
@@ -3430,14 +3430,14 @@ export function MechanismGallery({
         t({
           id: "editor.assignLoop.autoUnlockNotice.touchStale",
           message:
-            "Desktop layout unlocked for editing — your touch layout has been flagged for re-review.",
+            "Hardware layout unlocked for editing — your touch layout has been flagged for re-review.",
         }),
       );
     } else {
       setAutoUnlockNotice(
         t({
           id: "editor.assignLoop.autoUnlockNotice.plain",
-          message: "Desktop layout unlocked for editing.",
+          message: "Hardware layout unlocked for editing.",
         }),
       );
     }
@@ -3492,7 +3492,7 @@ export function MechanismGallery({
       <GalleryIntroSplash
         eyebrow={t({
           id: "editor.assignLoop.intro.eyebrow",
-          message: "Getting started · Desktop",
+          message: "Getting started · Hardware",
         })}
         title={t({
           id: "editor.assignLoop.intro.title",
@@ -3502,7 +3502,7 @@ export function MechanismGallery({
           <Trans id="editor.assignLoop.intro.startingBody">
             This is where you build your keyboard. For each character your
             language needs that the starting keyboard doesn&rsquo;t already have,
-            you&rsquo;ll choose how to type it on a desktop keyboard.
+            you&rsquo;ll choose how to type it on a hardware keyboard.
           </Trans>
         }
         bullets={[
@@ -3640,7 +3640,7 @@ export function MechanismGallery({
           testId: "mechanisms-continue",
           ariaLabel: t({
             id: "editor.assignLoop.continueAriaLabel",
-            message: "Continue (desktop layout locked)",
+            message: "Continue (hardware layout locked)",
           }),
           disabled: false,
           style: forwardBtnStyle,
@@ -3783,7 +3783,7 @@ export function MechanismGallery({
       }}
     >
       {/* Non-blocking lock cue (mechanism-gallery-progression friction
-          removal) — the desktop layout still locks on Mechanisms completion
+          removal) — the hardware layout still locks on Mechanisms completion
           (lockDesktop() fires via reducer R1, unchanged), but editing it no
           longer requires an explicit "Unlock to edit" click first: every edit
           entry point (Apply, Mark for later, suggestion
@@ -3821,7 +3821,7 @@ export function MechanismGallery({
           }}
         >
           <Trans id="editor.assignLoop.desktopLockedNote">
-            This desktop layout is complete. Editing it will flag your touch
+            This hardware layout is complete. Editing it will flag your touch
             layout for re-review.
           </Trans>
         </p>
@@ -4945,7 +4945,7 @@ export function MechanismGallery({
         })}
         modalityLabel={t({
           id: "editor.assignLoop.modality.desktop",
-          message: "Desktop",
+          message: "Hardware",
         })}
         leftContent={leftContent}
         rightContent={
