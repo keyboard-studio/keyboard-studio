@@ -1,44 +1,19 @@
 // Check 19.x — KM_WARN_CONTEXT_NOT_TOLERANT / KM_HINT_CONTEXT_NOT_ANALYSED
-// (spec 062, US2). Classifies a precomputed `ToleranceReport`
-// (packages/engine/src/validator/context-tolerance.ts) into Layer C findings.
-// No fix is applied here or anywhere in Layer C — see spec 062 US2's
-// "diagnose only" scope.
+// (spec 062 US2, diagnose only): classify a precomputed ToleranceReport into
+// Layer C findings. The both-forms comparison needs the simulator and runs
+// in packages/engine; this package must not import engine
+// (`lint-not-to-engine`), so it only classifies.
 //
-// Boundary note (plan.md Constitution Check / Complexity Tracking): the
-// behavioural both-forms comparison that produces `ToleranceReport` runs
-// entirely inside `packages/engine` because it needs the simulator.
-// `keyboard-lint` is dependency-cruiser-forbidden from importing
-// `packages/engine` (`lint-not-to-engine`), so this check only classifies an
-// already-computed report — it never runs the comparison itself.
-//
-// FR-012 wording note (tasks.md T012's open design question, resolved here) —
-// KNOWN GAP, tracked, not silently satisfied: FR-012 asks for characters to
-// be named "by codepoint AND Unicode name". `RuleToleranceFinding.
-// precomposedOutput`/`decomposedOutput` hold raw codepoints only
-// (data-model.md's stated intent for the contract type), and the only
-// Unicode-name lookup table (`engine/src/character-discovery/charNames.ts`)
-// is engine-side and async — wiring it in here would cross the same
-// forbidden boundary this check exists to respect. This check therefore
-// names characters by codepoint ONLY (`U+XXXX`, the same notation
-// `check-18-6-inventory-coverage.ts` already uses) — the "Unicode name" half
-// of FR-012 is NOT met by this check. The intended resolution is a
-// studio-side renderer that decorates a `KM_WARN_CONTEXT_NOT_TOLERANT`
-// finding's `U+XXXX` codepoints with names (e.g. via `charNames.ts`, or the
-// studio's own `survey/codepointLabel.ts`) at display time — no such
-// wiring exists in `packages/studio` as of spec 062's implementation; this
-// is a genuine, open follow-up, not a completed deferral.
+// KNOWN GAP (FR-012): characters are named by codepoint ONLY, not codepoint
+// AND Unicode name — the name table is engine-side/async, across the same
+// forbidden boundary. Intended resolution is a studio-side renderer
+// decorating U+XXXX at display time; no such wiring exists yet.
 
-import type { KeyboardIR, LintFinding, RuleToleranceFinding, ToleranceReport } from "@keyboard-studio/contracts";
-import { toUPlusNotation } from "@keyboard-studio/contracts";
+import {
+  toUPlusNotation, type KeyboardIR, type LintFinding, type RuleToleranceFinding, type ToleranceReport,
+} from "@keyboard-studio/contracts";
 
-function describeOutput(text: string): string {
-  return `"${text}" (${[...text].map(toUPlusNotation).join(" ")})`;
-}
-
-/** A diagnosed behavioural gap — the pre-fix "gap found" state (both outputs populated). */
-function isDiagnosedGap(finding: RuleToleranceFinding): boolean {
-  return finding.failingKeystrokes !== undefined;
-}
+const describeOutput = (text: string): string => `"${text}" (${[...text].map(toUPlusNotation).join(" ")})`;
 
 function gapFinding(finding: RuleToleranceFinding): LintFinding {
   return {
@@ -50,7 +25,8 @@ function gapFinding(finding: RuleToleranceFinding): LintFinding {
       `the key was entered: ${describeOutput(finding.precomposedOutput ?? "")} in one case and ` +
       `${describeOutput(finding.decomposedOutput ?? "")} in the other.`,
     location: finding.location,
-    hint: "Generate a matching rule for the other input form so this key behaves the same regardless of how the preceding text was typed.",
+    hint: "Generate a matching rule for the other input form so this key behaves the same " +
+      "regardless of how the preceding text was typed.",
   };
 }
 
@@ -59,28 +35,16 @@ function notAnalysedFinding(finding: RuleToleranceFinding): LintFinding {
     code: "KM_HINT_CONTEXT_NOT_ANALYSED",
     severity: "hint",
     layer: "C",
-    message: finding.notAnalysedReason
-      ? `Rule "${finding.ruleId}" could not be checked for canonical-equivalence context tolerance: ${finding.notAnalysedReason}.`
-      : `Rule "${finding.ruleId}" could not be checked for canonical-equivalence context tolerance.`,
+    message: `Rule "${finding.ruleId}" could not be checked for canonical-equivalence context tolerance` +
+      `${finding.notAnalysedReason ? `: ${finding.notAnalysedReason}` : ""}.`,
     location: finding.location,
   };
 }
 
-/**
- * Classify a precomputed `ToleranceReport` into Layer C findings. Absent
- * report -> no-op, mirroring the existing `inventory`/`touchLayout` gating in
- * `lintContext.ts`. Never runs the behavioural comparison itself.
- */
-export function checkContextTolerance(
-  ir: KeyboardIR,
-  toleranceReport: ToleranceReport | undefined,
-): LintFinding[] {
+/** Absent report -> no-op, mirroring the inventory/touchLayout gating in lintContext.ts. */
+export function checkContextTolerance(ir: KeyboardIR, toleranceReport: ToleranceReport | undefined): LintFinding[] {
   if (toleranceReport === undefined) return [];
-
-  const findings: LintFinding[] = [];
-  for (const finding of toleranceReport.findings) {
-    if (finding.status === "tolerant" || finding.status === "made-tolerant") continue;
-    findings.push(isDiagnosedGap(finding) ? gapFinding(finding) : notAnalysedFinding(finding));
-  }
-  return findings;
+  return toleranceReport.findings
+    .filter((f) => f.status !== "tolerant" && f.status !== "made-tolerant")
+    .map((f) => (f.failingKeystrokes !== undefined ? gapFinding(f) : notAnalysedFinding(f)));
 }

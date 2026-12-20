@@ -1,42 +1,26 @@
 // Check 11.9 — KM_LINT_PHP_HTM_BODY_MISMATCH
-// Criteria (criteria.json "11.9-php-htm-body-parity"): "`welcome.htm` and
-// `.php` body content are identical after stripping headers and normalizing
-// whitespace" (spec 080 US7-3).
+// Criteria ("11.9-php-htm-body-parity"): "`welcome.htm` and `.php` body
+// content are identical after stripping headers and normalizing whitespace"
+// (spec 080 US7-3).
 
 import type { DocLintInput } from "@keyboard-studio/contracts";
-import { docMemberPath, normalizeDocBody } from "./_shared.js";
-import { checkFailed, checkPassed, type CheckResult } from "../criteria/_shared.js";
+import { docFail, docMemberPath, normalizeDocBody, passedFile } from "./_shared.js";
+import { checkPassed, type CheckResult } from "../criteria/_shared.js";
 
-/**
- * Check that the welcome page and the help page render the same body
- * content, once the help page's PHP header and the welcome-only "Keyboard
- * Layout" section are stripped and whitespace is normalized.
- *
- * @param input - Documentation check input (uses `members["welcome-htm"]`
- *   and `members["help-php"]`).
- */
+/** Welcome and help pages render the same body, once headers/layout strip. */
 export function checkBodyParity(input: DocLintInput): CheckResult {
   const code = "KM_LINT_PHP_HTM_BODY_MISMATCH";
   const welcome = input.members["welcome-htm"];
   const help = input.members["help-php"];
   if (welcome === undefined || help === undefined)
     return checkPassed(code, ["welcome.htm or help.php absent — nothing to compare."]);
-
   const path = docMemberPath("help-php", input.keyboardId);
   if (normalizeDocBody(welcome) === normalizeDocBody(help))
-    return checkPassed(code, [
-      "File: " + path,
-      "welcome.htm and help.php bodies match after normalization.",
-    ]);
-
-  return checkFailed(code, [
-    {
-      code: "KM_LINT_PHP_HTM_BODY_MISMATCH",
-      severity: "warning",
-      layer: "C",
-      message: `source/welcome/welcome.htm and ${path} bodies differ after stripping headers and normalizing whitespace.`,
-      location: { file: path, line: 0 },
-      hint: `Keep the welcome page and help page body content identical — only the help page's header (and the welcome page's own layout images) may differ.`,
-    },
-  ]);
+    return passedFile(code, path, "welcome.htm and help.php bodies match after normalization.");
+  return docFail(code, {
+    code: "KM_LINT_PHP_HTM_BODY_MISMATCH", file: path,
+    message: `source/welcome/welcome.htm and ${path} bodies differ after stripping headers and normalizing whitespace.`,
+    hint: `Keep the welcome page and help page body content identical — ` +
+      `only the help page's header (and the welcome page's own layout images) may differ.`,
+  });
 }

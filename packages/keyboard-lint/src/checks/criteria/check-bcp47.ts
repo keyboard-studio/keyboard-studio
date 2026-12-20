@@ -1,75 +1,43 @@
-// Checks 12.4 / 10.6 — BCP47 region-subtag checks (spec 084 Batch 1
-// and the 10.6 catch-up).
-//
-// Region subtag `001` (the UN M.49 "world" region) must never appear in
-// a BCP47 tag — the criterion has no exception clause. Sources: the
-// parsed tags of the judged keyboard (IR header.bcp47 plus the .kps
-// language list, both handed to the caller). `001` is only ever valid
-// as a region subtag, so any occurrence past the primary language
-// subtag is a region use.
-//
-// 10.6 is the wider rule for the .kps-declared tags: ANY 3-digit M.49
-// region subtag present is flagged (the criterion is the flag itself —
-// "should not accidentally use"). A 3-digit subtag past the primary
-// language subtag can only be a region (scripts are 4 alpha chars,
-// variants are 5+ or digit-led alphanumeric), so the same scan
-// position applies.
+// Checks 12.2 / 12.3 / 12.4 / 10.6 — BCP47 subtags (spec 084). Region
+// `001` never allowed (12.4); 10.6 flags any 3-digit M.49 region; 12.3
+// allows numeric only when attested contrastive. A 3-digit subtag past
+// the primary subtag can only be a region, so one scan settles all.
 
 import { ISO_639_5_COLLECTIVE_CODES, regionSubtagOf } from "@keyboard-studio/contracts";
-import {
-  checkFailed,
-  checkPassed,
-  type CheckResult,
-  criteriaFinding,
-  kmnPath,
-} from "./_shared.js";
+import { checkPassed, failOne, kmnPath, type CheckResult } from "./_shared.js";
 
-/** The primary language subtag of a BCP47 tag, lowercased. */
 export function primaryLanguageSubtag(tag: string): string {
   return (tag.split("-")[0] ?? "").toLowerCase();
 }
 
-/**
- * 12.2 — a tag whose primary language subtag is an ISO 639-5
- * collective code (a language GROUP code like `aus`, not an
- * individual language) → one finding naming the tags.
- */
-export function checkIso6395Collective(
-  tags: readonly string[],
-  keyboardId: string,
-): CheckResult {
-  const offenders = [
-    ...new Set(
-      tags.filter((t) =>
-        ISO_639_5_COLLECTIVE_CODES.has(primaryLanguageSubtag(t)),
-      ),
-    ),
-  ];
+export function tagUsesRegion001(tag: string): boolean {
+  return regionSubtagOf(tag) === "001";
+}
+
+export { regionSubtagOf };
+
+export function tagUsesNumericRegion(tag: string): boolean {
+  const region = regionSubtagOf(tag);
+  return region !== undefined && /^[0-9]{3}$/.test(region);
+}
+
+/** 12.2 */
+export function checkIso6395Collective(tags: readonly string[], keyboardId: string): CheckResult {
+  const offenders = [...new Set(tags.filter((t) => ISO_639_5_COLLECTIVE_CODES.has(primaryLanguageSubtag(t))))];
   if (offenders.length === 0)
     return checkPassed("KM_LINT_ISO_639_5_LANG_CODE", [
       `File: ${kmnPath(keyboardId)}`,
       `Checked ${tags.length} tag(s): no ISO 639-5 collective codes.`,
     ]);
-  return checkFailed("KM_LINT_ISO_639_5_LANG_CODE", [
-    criteriaFinding({
-      code: "KM_LINT_ISO_639_5_LANG_CODE",
-      file: kmnPath(keyboardId),
-      message: `BCP47 tag(s) use an ISO 639-5 collective (language-group) code as the language: ${offenders.join(", ")}.`,
-      hint: "Replace the collective code with the specific language's ISO 639 code.",
-    }),
-  ]);
+  return failOne({ code: "KM_LINT_ISO_639_5_LANG_CODE",
+    file: kmnPath(keyboardId),
+    message: `BCP47 tag(s) use an ISO 639-5 collective (language-group) code as the language: ${offenders.join(", ")}.`,
+    hint: "Replace the collective code with the specific language's ISO 639 code.",
+  });
 }
 
-/**
- * 12.3 — a 3-digit region subtag is allowed only where the numeric
- * region is explicitly contrastive with the alpha-2 region (the
- * criterion's exception clause). Mechanical detection is
- * tagUsesNumericRegion; the exception arrives as the author's
- * contrastive-region attestation (criteriaRecordStore, authored
- * mode). Numeric + unattested → finding; numeric + attested → pass;
- * no numeric region → pass. In foreign mode no attestation exists, so
- * a numeric region is always a finding there.
- */
+// 12.3 — numeric + unattested → finding. Foreign mode has no attestation,
+// so numeric is always a finding there.
 export function checkNumericRegionContrastive(
   tags: readonly string[],
   keyboardId: string,
@@ -77,72 +45,42 @@ export function checkNumericRegionContrastive(
 ): CheckResult {
   const offenders = [...new Set(tags.filter(tagUsesNumericRegion))];
   if (offenders.length === 0)
-    return checkPassed("KM_LINT_NUMERIC_REGION_NON_CONTRASTIVE", [
-      "No numeric region subtags in the tags.",
-    ]);
+    return checkPassed("KM_LINT_NUMERIC_REGION_NON_CONTRASTIVE", ["No numeric region subtags in the tags."]);
   if (attested)
     return checkPassed("KM_LINT_NUMERIC_REGION_NON_CONTRASTIVE", [
       `Numeric region(s) attested as explicitly contrastive: ${offenders.join(", ")}.`,
     ]);
-  return checkFailed("KM_LINT_NUMERIC_REGION_NON_CONTRASTIVE", [
-    criteriaFinding({
-      code: "KM_LINT_NUMERIC_REGION_NON_CONTRASTIVE",
-      file: kmnPath(keyboardId),
-      message: `BCP47 tag(s) use a numeric region subtag that is not attested as explicitly contrastive: ${offenders.join(", ")}.`,
-      hint: "Use the alpha-2 region code, or — if the numeric region is deliberate and contrastive — attest it on the criteria page.",
-    }),
-  ]);
+  return failOne({ code: "KM_LINT_NUMERIC_REGION_NON_CONTRASTIVE",
+    file: kmnPath(keyboardId),
+    message: `BCP47 tag(s) use a numeric region subtag that is not attested as explicitly ` +
+      `contrastive: ${offenders.join(", ")}.`,
+    hint: "Use the alpha-2 region code, or — if the numeric region is deliberate and " +
+      "contrastive — attest it on the criteria page.",
+  });
 }
 
-/** True when a BCP47 tag uses region subtag 001. */
-export function tagUsesRegion001(tag: string): boolean {
-  return regionSubtagOf(tag) === "001";
-}
-
-export { regionSubtagOf };
-
-/** True when a BCP47 tag uses a 3-digit M.49 region subtag. */
-export function tagUsesNumericRegion(tag: string): boolean {
-  const region = regionSubtagOf(tag);
-  return region !== undefined && /^[0-9]{3}$/.test(region);
-}
-
-/** 10.6 — any judged tag using a 3-digit region subtag → one finding naming them. */
-export function checkNumericRegionTag(
-  tags: readonly string[],
-  keyboardId: string,
-): CheckResult {
+/** 10.6 */
+export function checkNumericRegionTag(tags: readonly string[], keyboardId: string): CheckResult {
   const offenders = [...new Set(tags.filter(tagUsesNumericRegion))];
   if (offenders.length === 0)
     return checkPassed("KM_LINT_KPS_NUMERIC_REGION_TAG", [
       `Checked ${tags.length} tag(s): no 3-digit region subtags.`,
     ]);
-  return checkFailed("KM_LINT_KPS_NUMERIC_REGION_TAG", [
-    criteriaFinding({
-      code: "KM_LINT_KPS_NUMERIC_REGION_TAG",
-      file: kmnPath(keyboardId),
-      message: `BCP47 tag(s) use a 3-digit (M.49) region subtag: ${offenders.join(", ")}.`,
-      hint: "Use the ISO alpha-2 region code instead of the numeric M.49 code, unless the numeric region is deliberate.",
-    }),
-  ]);
+  return failOne({ code: "KM_LINT_KPS_NUMERIC_REGION_TAG",
+    file: kmnPath(keyboardId),
+    message: `BCP47 tag(s) use a 3-digit (M.49) region subtag: ${offenders.join(", ")}.`,
+    hint: "Use the ISO alpha-2 region code instead of the numeric M.49 code, unless the numeric region is deliberate.",
+  });
 }
 
-/** 12.4 — any judged tag using region 001 → one finding naming them. */
-export function checkRegion001(
-  tags: readonly string[],
-  keyboardId: string,
-): CheckResult {
+/** 12.4 */
+export function checkRegion001(tags: readonly string[], keyboardId: string): CheckResult {
   const offenders = [...new Set(tags.filter(tagUsesRegion001))];
   if (offenders.length === 0)
-    return checkPassed("KM_LINT_REGION_001_TAG", [
-      `Checked ${tags.length} tag(s): no region 001.`,
-    ]);
-  return checkFailed("KM_LINT_REGION_001_TAG", [
-    criteriaFinding({
-      code: "KM_LINT_REGION_001_TAG",
-      file: kmnPath(keyboardId),
-      message: `BCP47 tag(s) use region code 001: ${offenders.join(", ")}.`,
-      hint: 'Replace region 001 ("world") with the specific region the keyboard targets, or drop the region subtag.',
-    }),
-  ]);
+    return checkPassed("KM_LINT_REGION_001_TAG", [`Checked ${tags.length} tag(s): no region 001.`]);
+  return failOne({ code: "KM_LINT_REGION_001_TAG",
+    file: kmnPath(keyboardId),
+    message: `BCP47 tag(s) use region code 001: ${offenders.join(", ")}.`,
+    hint: 'Replace region 001 ("world") with the specific region the keyboard targets, or drop the region subtag.',
+  });
 }
