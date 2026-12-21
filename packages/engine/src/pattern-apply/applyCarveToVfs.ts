@@ -45,7 +45,7 @@ import type { KeyboardIR, VirtualFS } from "@keyboard-studio/contracts";
 import type { FallbackPolicy } from "@keyboard-studio/contracts";
 import { emit } from "../codec/emit.js";
 import { reconcileSiblingAssetPaths } from "../compiler/reconcileSiblingAssetPaths.js";
-import { carveFilterIr } from "./carveFilterIr.js";
+import { carveFilterIrDetailed } from "./carveFilterIr.js";
 import { carveViaSplice } from "./carveViaSplice.js";
 import { deriveCarvedIr } from "./carvePipeline.js";
 
@@ -189,7 +189,16 @@ export function applyCarveToVfs(
         : {}),
       ...(pipeline.loud === true ? { loud: true as const } : {}),
     });
-    warnings.push(...derived.warnings);
+    // Notices ride the warnings channel here (this result has no separate
+    // notices field): a stripped outs() reference or cascade-removed rule
+    // must not pass silently. The routine coordinated paired-store drop is
+    // filtered, matching editorMutate: its partner-char collateral already
+    // surfaces via cascadedRemovals, and warning on every paired carve
+    // would drown the real warnings.
+    warnings.push(
+      ...derived.warnings,
+      ...derived.notices.filter((n) => !n.startsWith("[store-slot] coordinated removal")),
+    );
     derivedIr = derived.ir;
     try {
       emitted = emit(derived.ir);
@@ -205,6 +214,7 @@ export function applyCarveToVfs(
       const spliced = carveViaSplice(currentText, startIr, deletedNodeIds);
       if (spliced.ok) {
         emitted = spliced.text;
+        warnings.push(...spliced.warnings, ...spliced.notices);
       } else {
         warnings.push(
           `[carve-project] splice unavailable (${spliced.reason}); falling back to filter+emit`,
@@ -219,7 +229,9 @@ export function applyCarveToVfs(
     // layers). The deletion filter is the shared pure producer carveFilterIr,
     // so this VFS path and the spec-014 mutate() seam derive byte-identical
     // filtered IRs.
-    const filteredIr: KeyboardIR = carveFilterIr(startIr, deletedNodeIds);
+    const filtered = carveFilterIrDetailed(startIr, deletedNodeIds);
+    warnings.push(...filtered.warnings, ...filtered.notices);
+    const filteredIr: KeyboardIR = filtered.ir;
     derivedIr = filteredIr;
     try {
       emitted = emit(filteredIr);

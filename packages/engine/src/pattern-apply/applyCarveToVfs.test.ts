@@ -362,3 +362,67 @@ describe("applyCarveToVfs — irRewritten gates splice off (refs #391)", () => {
     expect(content).toContain("K_B");
   });
 });
+
+describe("applyCarveToVfs — outs() whole-node deletion report forwarding", () => {
+  const kmn = [
+    "store(&VERSION) '15.0'",
+    "store(&NAME) 'Test'",
+    "store(&KEYBOARDVERSION) '1.0'",
+    "store(&TARGETS) 'any'",
+    "",
+    "begin Unicode > use(main)",
+    "",
+    "store(vowelK) 'aeiou'",
+    "store(vowelAK) 'äÄ'",
+    "store(allvowelK) outs(vowelK) outs(vowelAK)",
+    "store(letterncaps) [NCAPS K_A] [NCAPS K_1]",
+    "store(alphalower) 'a'",
+    "store(digitlower) '1'",
+    "store(charlower) outs(alphalower) outs(digitlower)",
+    "",
+    "group(main) using keys",
+    "+ any(letterncaps) > index(charlower, 1)",
+    "",
+  ].join("\n");
+
+  function nodeIdOf(ir: KeyboardIR, name: string): string {
+    return ir.stores.find((s) => s.name === name)!.nodeId;
+  }
+
+  it("splice path forwards the strip notice and writes stripped text", () => {
+    const vfs = makeVfs(kmn);
+    const { ir } = parse(kmn, "test");
+    const { warnings } = applyCarveToVfs(vfs, "test", ir, new Set([nodeIdOf(ir, "vowelAK")]));
+    expect(warnings.some((w) => w.includes("outs(vowelAK)"))).toBe(true);
+    const content = vfs.get("source/test.kmn")?.content as string;
+    expect(content).toContain("store(allvowelK) outs(vowelK)");
+    expect(content).not.toContain("outs(vowelAK)");
+  });
+
+  it("splice path forwards the blocked-deletion conflict and keeps the store", () => {
+    const vfs = makeVfs(kmn);
+    const { ir } = parse(kmn, "test");
+    const { warnings } = applyCarveToVfs(vfs, "test", ir, new Set([nodeIdOf(ir, "digitlower")]));
+    expect(warnings.some((w) => w.includes('"digitlower"'))).toBe(true);
+    const content = vfs.get("source/test.kmn")?.content as string;
+    expect(content).toContain("store(digitlower)");
+    expect(content).toContain("outs(digitlower)");
+  });
+
+  it("pipeline path forwards strip notices and block warnings", () => {
+    const vfs = makeVfs(kmn);
+    const { ir } = parse(kmn, "test");
+    const { warnings } = applyCarveToVfs(
+      vfs,
+      "test",
+      ir,
+      new Set([nodeIdOf(ir, "vowelAK"), nodeIdOf(ir, "digitlower")]),
+      { carvePipeline: { deletedItemIds: new Set(), fallbackPolicy: "pass-through" } },
+    );
+    expect(warnings.some((w) => w.includes("outs(vowelAK)"))).toBe(true);
+    expect(warnings.some((w) => w.includes('"digitlower"'))).toBe(true);
+    const content = vfs.get("source/test.kmn")?.content as string;
+    expect(content).not.toContain("outs(vowelAK)");
+    expect(content).toContain("outs(digitlower)");
+  });
+});

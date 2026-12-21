@@ -28,7 +28,7 @@ import type { FallbackPolicy, KeyboardIR } from "@keyboard-studio/contracts";
 import { compileCarveSuppression } from "./carveSuppression.js";
 import { dispositionsForFallbackPolicy } from "./fallbackPolicy.js";
 import { applyStoreSlotRemovals, type CascadedSlotRemoval } from "./applyStoreSlotRemovals.js";
-import { carveFilterIr } from "./carveFilterIr.js";
+import { carveFilterIrDetailed } from "./carveFilterIr.js";
 import { pruneCarveUnusedDeadkeys } from "./carveDeadkeyPrune.js";
 import { parseSlotId } from "./slotId.js";
 
@@ -146,23 +146,26 @@ export function deriveCarvedIr(
   // Stage 3 — whole-node filter. carveFilterIr skips suppression-owned rules
   // (FR-021): a block disposition rewrote the rule in place and the deletion
   // set still names its nodeId, but the filter must not undo the rewrite.
+  // The detailed form surfaces the outs()-cascade report: a blocked store
+  // deletion is a warning, a stripped outs() reference a notice — neither
+  // may pass silently.
   const allWholeNodeIds = new Set([
     ...input.deletedNodeIds,
     ...wholeNodeItemIds,
   ]);
-  const filtered = carveFilterIr(removalResult.ir, allWholeNodeIds);
+  const filtered = carveFilterIrDetailed(removalResult.ir, allWholeNodeIds);
 
   // Stage 4 — prune deadkeys the carve left unconsumed (and the arming rules
   // that only existed to set them). Runs last so it sees every removal.
-  const pruned = pruneCarveUnusedDeadkeys(startIr, filtered, {
+  const pruned = pruneCarveUnusedDeadkeys(startIr, filtered.ir, {
     swallow: input.fallbackPolicy === "swallow",
     loud: input.loud === true,
   });
 
   return {
     ir: pruned.ir,
-    warnings: removalResult.warnings,
-    notices: [...removalResult.notices, ...pruned.notices],
+    warnings: [...removalResult.warnings, ...filtered.warnings],
+    notices: [...removalResult.notices, ...filtered.notices, ...pruned.notices],
     cascadedRemovals: removalResult.cascaded,
   };
 }
