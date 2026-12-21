@@ -23,7 +23,7 @@ FR-015) and nothing else typechecks it: it is the engine-rename canary.
 | Completeness check (every base char still typeable) | The "you still need a literal `v` for URLs" invariant — a hard placement constraint |
 | `placement-map.json` | An *engine-internal* artifact; **not** yet the locked `Pattern` type (spec §5) |
 | `corpus-diff.js` vs `release/` keyboards | Diagnostic, aligns with the corpus work in [content/scan_report.md](../../content/scan_report.md) |
-| Vendored, SHA256-pinned Unicode 16 / CLDR 46.1 | Matches the repo's pinned external-data policy |
+| Shared repo-wide UCD pin for names/decompositions (`lib/ucd/`, SHA256-pinned in `scripts/ucd-version.json`); vendored SHA256-pinned Unicode 16 confusables / CLDR 46.1 | Owner ruling 2026-12-21 (PR #3136): one Unicode version repo-wide; a `lib/ucd` bump must include a kbgen placement re-check |
 
 ## Conformance gaps to close before it joins `packages/`
 
