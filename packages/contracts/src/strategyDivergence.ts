@@ -1,21 +1,10 @@
-// see specs/007-strategy-selection/spec.md §7.5.1 — corpus-scale evaluation
-// of the §7.2 decision tree.
-//
-// A `StrategyDivergence` is emitted for every corpus keyboard whose
-// recognizer-dominant strategy disagrees with the strategy the §7.2 decision
-// tree selects from the axis vector derived out of that same keyboard's IR.
-// It is an OFFLINE corpus-evaluation artifact (produced by
-// utilities/corpus-eval over a keymanapp/keyboards `release/` tree, in the
-// supportability-scanner tradition of §13): it never runs inside the author's
-// survey walk and is never a `Pattern` (§5) — the §7.5.1 amendment
-// forward-declared this type as prose only; this module is the declaration.
-//
-// Divergence *clusters* — many keyboards mis-routed the same way — are the
-// tree-rule discovery mechanism: the EuroLatin and IPA mismatches in the §7.5
-// hand table were found by hand; the corpus pass finds the rest. A record
-// therefore carries enough provenance to triage the disagreement without
-// re-running the pass: the full derived axis vector, the tree's pick, the
-// recognizer's tally, and the import-fidelity context.
+// specs/007-strategy-selection/spec.md §7.5.1: corpus-scale evaluation of the §7.2 decision tree.
+// A `StrategyDivergence` is emitted for each corpus keyboard whose recognizer-dominant strategy
+// disagrees with the §7.2 tree's pick for the axis vector derived from its IR. An offline artifact
+// of utilities/corpus-eval (the supportability-scanner tradition of §13): never part of the survey
+// walk, never a `Pattern` (§5). The §7.5.1 amendment forward-declared the type as prose only.
+// Divergence clusters are the tree-rule discovery mechanism; the EuroLatin and IPA mismatches of
+// the §7.5 hand table were found by hand.
 
 import type { DiscoveryAxisVector } from "./axes";
 import type { AxisFill } from "./axisFill";
@@ -23,76 +12,45 @@ import type { ImportStatus } from "./keyboard-ir";
 import type { PrimaryRuleNumber, StrategyId } from "./strategy";
 
 /**
- * Agreement test (§7.5.1): a keyboard AGREES when its recognizer-dominant
- * strategy is the tree's primary OR one of the tree's secondaries. The
- * secondary clause is what the §7.5 hand table already encodes — e.g.
- * `sil_yoruba8` counts as agreement because the tree wraps its pick in S-11
- * (a secondary) while S-11 is the keyboard's dominant recognized strategy.
- * Anything else is a divergence and produces one of these records.
+ * Agreement test (§7.5.1): a keyboard agrees when its recognizer-dominant strategy is the tree's
+ * primary or one of its secondaries, as the §7.5 hand table encodes (`sil_yoruba8` agrees through
+ * the S-11 wrapper). Anything else yields one of these records.
  */
 export interface StrategyDivergence {
-  /** Keyboard id — the `<id>` directory name within the corpus `release/` tree. */
+  /** The `<id>` directory of the corpus `release/` tree. */
   keyboardId: string;
-  /**
-   * Corpus-relative path of the evaluated `.kmn` (forward slashes), e.g.
-   * `release/sil/sil_euro_latin/source/sil_euro_latin.kmn`. Provenance for
-   * re-checking the record against the exact source it was derived from.
-   */
+  /** Corpus-relative `.kmn` path with forward slashes. */
   sourcePath: string;
-  /**
-   * Import-fidelity status the keyboard passed Layer A′ with — the §7.5.1
-   * round-trip only runs over keyboards that pass, so this is always one of
-   * the two clean statuses. (`ParseFailure` / `RoundTripDivergence` keyboards
-   * are counted in the run summary, never given a record.)
-   */
+  /** Always a clean status: the §7.5.1 round-trip only runs over keyboards that pass Layer A′. */
   importStatus: ImportStatus;
-  /** The full axis vector the tree ran on (derived values + prior fills). */
+  /** The axis vector the tree ran on (derived values + prior fills). */
   axes: DiscoveryAxisVector;
-  /**
-   * Provenance for every axis value the script-class prior filled rather than
-   * the extractor derived from IR structure — mirrors the `axisFills`
-   * round-trip on the survey result (§7.2), so a triage reader can tell
-   * "measured" from "assumed the unmarked default".
-   */
+  /** Axis values filled by the script-class prior, mirroring the survey result's `axisFills` round-trip (§7.2). */
   axisFills: AxisFill[];
-  /** The §7.2 tree's primary strategy for {@link axes}. */
+  /** The §7.2 tree's primary strategy for `axes`. */
   treePrimary: StrategyId;
-  /** The §7.2 tree's secondaries for {@link axes} (may be empty). */
+  /** The §7.2 tree's secondaries for `axes` (may be empty). */
   treeSecondaries: StrategyId[];
-  /** The §7.2 rule that fixed the primary (provenance for cluster triage). */
+  /** The §7.2 rule that fixed the primary. */
   triggeredRule: PrimaryRuleNumber;
-  /**
-   * The dominant `strategyId` among the keyboard's recognized patterns —
-   * arg-max of {@link recognizedTally}. On a tie the arg-max is the
-   * lexicographically smallest tied id and {@link recognizedTally} shows the
-   * tie; the tally is the authority, this field is its headline.
-   */
+  /** Arg-max of `recognizedTally`; a tie goes to the lexicographically smallest id. */
   recognizedPrimary: StrategyId;
-  /**
-   * Owned-rule counts per recognized strategy (the recognizer's tally the
-   * dominant was taken from). Only strategies the recognizer actually lifted
-   * appear; counts sum to the number of recognized rules.
-   */
+  /** Owned-rule counts per strategy the recognizer lifted. */
   recognizedTally: Partial<Record<StrategyId, number>>;
-  /** Fraction of the keyboard's rules the recognizer lifted (0–1). */
+  /** Fraction (0–1) of the keyboard's rules the recognizer lifted. */
   recognizedRatio: number;
 }
 
 /**
- * A cluster of divergences that share one mis-routing signature — the unit
- * tree-rule discovery works on (§7.5.1). Two records cluster together when
- * the tree picked the same primary by the same rule while the recognizer's
- * dominant strategy was the same different strategy.
+ * Divergences sharing one mis-routing signature, the unit of tree-rule discovery (§7.5.1): the same
+ * tree primary by the same rule against the same recognizer-dominant strategy.
  */
 export interface StrategyDivergenceCluster {
-  /** The tree's primary for every member. */
   treePrimary: StrategyId;
   /** The §7.2 rule that fixed that primary for every member. */
   triggeredRule: PrimaryRuleNumber;
-  /** The recognizer-dominant strategy every member actually uses. */
   recognizedPrimary: StrategyId;
-  /** Number of keyboards in the cluster. */
   count: number;
-  /** Member keyboard ids, sorted. */
+  /** Sorted. */
   keyboardIds: string[];
 }

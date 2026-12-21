@@ -1,191 +1,100 @@
-// The single authoritative key-budget determination (spec 052 FR-016, SC-008).
-//
-// One measurement, read by every consumer; nothing computes key availability
-// independently. Before this module the project carried three competing
-// notions, only one of which actually computed anything:
-//
-//   - the numeric `spareKeys` parameter on the marks-station prefill — a hole
-//     with no producer, so a fully-booked base was always reported affordable;
-//   - axis A7 `spareKeyAvailability` — also no producer, and its literal values
-//     are §7.1 prose DISPLAY strings documented as unsafe for use as map keys;
-//   - the facet-index `spare-key-budget` classifier — the only real,
-//     deterministic, tested measurement.
-//
-// The third is promoted here verbatim. This is a RELOCATION, not a redesign:
-// the algorithm, the pinned key table, the plane exclusions, and the half-of-N
-// boundary are all unchanged, so the facet index's shipped values do not move.
-// The classifier becomes a thin delegate, and A7 becomes a documented
-// projection (see `keyBudgetToSpareKeyAvailability`).
-//
-// Contracts is the right home rather than engine because `utilities/facet-index`
-// must keep reading it and a utility may not be depended upon by a package.
-// Contracts is the shared floor both already import, and it already hosts
-// comparable IR-analysis helpers (`buildProducedSet`).
+// The single authoritative key-budget determination (spec 052 FR-016, SC-008): one measurement,
+// read by every consumer. It is the facet index's `spare-key-budget` classifier relocated verbatim
+// (algorithm, pinned key table, plane exclusions and the half-of-N boundary are unchanged), so the
+// facet index's shipped values do not move; axis A7, whose values are §7.1 display strings, is now
+// a projection of it (`keyBudgetToSpareKeyAvailability`). It lives in contracts because
+// `utilities/facet-index` reads it and a package may not depend on a utility.
 
-import type { ContextElement, KeyboardIR } from "./keyboard-ir";
+import type { KeyboardIR } from "./keyboard-ir";
 import type { SpareKeyAvailability } from "./axes";
 import { ruleKeystroke } from "./rule-shape";
 import baseLayoutsData from "../data/base-layouts.json" with { type: "json" };
 
-/** The three availability bands. Programmatic form — safe as a map key. */
+/** Programmatic band ids, safe as map keys. */
 export type KeyBudgetBand = "many" | "ralt-only" | "fully-booked";
 
 export interface KeyBudget {
   band: KeyBudgetBand;
-  /** Unbound stock keys in the planes the band says are still available. */
+  /** Unbound stock keys in the planes the band leaves available. */
   spareKeys: number;
-  /** Measurement provenance: plane counts over the pinned stock layout. */
+  /** The plane counts in prose. */
   notes: string;
   /**
-   * The same plane counts `notes` renders in prose, in machine-readable form.
-   *
-   * Additive to the three fields
+   * The plane counts in machine-readable form. Additive to the three fields that
    * [contracts/key-budget.md](../../../specs/052-marks-treatment-question/contracts/key-budget.md)
-   * pins, and deliberately so: the facet-index classifier reports the total
-   * bound-key count as its `evidenceSize`, and the only alternative to exposing
-   * it here is either re-deriving the plane analysis in the tool (the exact
-   * duplication FR-016 exists to remove) or parsing `notes` back out of prose.
+   * pins: the facet-index classifier reports the bound-key count, and re-deriving it there is the
+   * duplication FR-016 removes.
    */
   planes: {
-    /** Distinct stock keys the base binds in the SHIFT plane. */
+    /** Distinct stock keys bound in the SHIFT plane. */
     shiftBound: number;
-    /** Distinct stock keys the base binds in the AltGr plane. */
+    /** Distinct stock keys bound in the AltGr plane. */
     altgrBound: number;
-    /** N — the size of the pinned stock physical char-key universe. */
+    /** N, the size of the pinned stock char-key universe. */
     stockKeys: number;
   };
 }
 
-/** The host-environment default base layout — the placement universe's family. */
 export const DEFAULT_BASELAYOUT = "kbdus";
 
 /**
- * The pinned stock base-layout table, `family -> (vkey -> unshifted char)`.
- * Relocated from `utilities/facet-index/data/` by spec 052 so this module and
- * the facet index read the same bytes; the file and its sha256 pin are
- * unchanged (see `utilities/facet-index/data/SOURCES.json`).
+ * `family -> (vkey -> unshifted char)`. Relocated from `utilities/facet-index/data/` by spec 052 so
+ * both read the same bytes; the file and its sha256 pin are unchanged
+ * (see `utilities/facet-index/data/SOURCES.json`).
  */
 export const STOCK_BASE_LAYOUTS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   baseLayoutsData as Record<string, Record<string, string>>;
 
-/** Modifiers that mark a rule as a reserved system chord (excluded from budget). */
+// Ctrl/Alt chords are reserved system chords, not placement slots.
 const RESERVED_MODIFIERS = new Set(["CTRL", "LCTRL", "RCTRL", "ALT", "LALT"]);
-/** Modifiers that select the AltGr plane. */
-const ALTGR_MODIFIERS = new Set(["RALT", "ALTGR"]);
 
 /**
- * The plane a struck-key context element occupies, or null when it is not a
- * physical-key press or is a reserved system chord.
- */
-function planeOf(key: ContextElement | undefined): "shift" | "altgr" | "base" | null {
-  if (key === undefined || key.kind !== "vkey") return null;
-  const mods = key.modifiers;
-  if (mods.some((m) => ALTGR_MODIFIERS.has(m))) return "altgr";
-  if (mods.some((m) => RESERVED_MODIFIERS.has(m))) return null; // reserved system chord
-  if (mods.includes("SHIFT")) return "shift";
-  return "base";
-}
-
-/** The stock physical char-key vkey set (the placement universe). */
-function stockKeys(): Set<string> {
-  return new Set(Object.keys(STOCK_BASE_LAYOUTS[DEFAULT_BASELAYOUT] ?? {}));
-}
-
-/**
- * Measure a base keyboard's spare-key budget from its typed `KeyboardIR`.
- *
- * The base (unshifted) plane is EXCLUDED: on desktop every physical char key
- * either produces directly or falls through to the OS layout, so it carries no
- * spare budget. Reserved Ctrl/Alt chords are excluded — they are not available
- * placement slots. Over the pinned stock key set, the distinct keys the base's
- * rules BIND are counted per plane, and half-of-N is the saturation boundary
- * (the same deterministic banding style `added-char-count` uses for axis A1).
- *
- * | Band | Condition |
- * |---|---|
- * | `many` | SHIFT plane less than half bound — ample primary room |
- * | `ralt-only` | SHIFT at least half bound, AltGr not |
- * | `fully-booked` | both SHIFT and AltGr at least half bound |
- *
- * Returns `null` when the base binds no stock physical key at all (empty or
- * opaque-only), so a caller falls through to its own honest "undetermined" —
- * never silently to `"many"`. Never throws.
- *
- * This reads the IR only; it never parses `.kmn` text. `RawKmnFragment` nodes
- * are unmeasured coverage the caller reports, never silently dropped.
+ * Counts, over the pinned stock keys, the distinct keys the base's rules bind in the SHIFT and
+ * AltGr planes; a plane is saturated at half of N. "many": SHIFT not saturated; "ralt-only": SHIFT
+ * saturated, AltGr not; "fully-booked": both. The unshifted plane carries no spare budget.
+ * `null` when no rule strikes a stock key, so the caller reports "undetermined", never "many".
+ * Reads typed rules only: `RawKmnFragment` nodes are unmeasured.
  */
 export function measureKeyBudget(ir: KeyboardIR): KeyBudget | null {
-  const keys = stockKeys();
-  const n = keys.size;
-  if (n === 0) return null; // no pinned key set — nothing to measure.
+  const stock = new Set(Object.keys(STOCK_BASE_LAYOUTS[DEFAULT_BASELAYOUT] ?? {}));
+  const stockKeys = stock.size;
+  const shift = new Set<string>();
+  const altgr = new Set<string>();
+  let strikesStockKey = false;
 
-  const shiftBound = new Set<string>();
-  const altgrBound = new Set<string>();
-  let sawStockKey = false;
-
-  for (const group of ir.groups) {
+  for (const group of ir.groups)
     for (const rule of group.rules) {
       const key = ruleKeystroke(rule, group);
-      if (key === undefined || key.kind !== "vkey" || !keys.has(key.name)) continue;
-      // A stock physical key is pressed here — the base HAS a physical-key
-      // surface to measure, even if this particular rule is a reserved chord we
-      // exclude from the budget.
-      sawStockKey = true;
-      const plane = planeOf(key);
-      if (plane === null) continue; // reserved system chord — not an available slot.
-      if (plane === "shift") shiftBound.add(key.name);
-      else if (plane === "altgr") altgrBound.add(key.name);
+      if (!key || key.kind !== "vkey" || !stock.has(key.name)) continue;
+      strikesStockKey = true;
+      const { modifiers } = key;
+      if (modifiers.includes("RALT") || modifiers.includes("ALTGR")) altgr.add(key.name);
+      else if (modifiers.includes("SHIFT") && !modifiers.some((m) => RESERVED_MODIFIERS.has(m)))
+        shift.add(key.name);
     }
-  }
+  if (!strikesStockKey) return null;
 
-  if (!sawStockKey) return null; // no physical-key rules — fall through.
-
-  const half = n / 2;
-  const shiftSaturated = shiftBound.size >= half;
-  const altgrSaturated = altgrBound.size >= half;
-
-  const band: KeyBudgetBand = !shiftSaturated
-    ? "many"
-    : !altgrSaturated
-      ? "ralt-only"
-      : "fully-booked";
-
-  // The count of unbound stock keys in the planes still available — a saturated
-  // plane contributes nothing, so `fully-booked` is always exactly 0 and the
-  // count can never go negative.
-  const spareKeys =
-    (shiftSaturated ? 0 : n - shiftBound.size) + (altgrSaturated ? 0 : n - altgrBound.size);
-
+  const shiftFull = shift.size >= stockKeys / 2;
+  const altgrFull = altgr.size >= stockKeys / 2;
   return {
-    band,
-    spareKeys,
-    notes:
-      `${shiftBound.size}/${n} shift-plane and ${altgrBound.size}/${n} AltGr-plane ` +
-      `keys bound over stock ${DEFAULT_BASELAYOUT}`,
-    planes: { shiftBound: shiftBound.size, altgrBound: altgrBound.size, stockKeys: n },
+    band: !shiftFull ? "many" : altgrFull ? "fully-booked" : "ralt-only",
+    spareKeys: (shiftFull ? 0 : stockKeys - shift.size) + (altgrFull ? 0 : stockKeys - altgr.size),
+    notes: `${shift.size}/${stockKeys} shift-plane and ${altgr.size}/${stockKeys} AltGr-plane keys bound over stock ${DEFAULT_BASELAYOUT}`,
+    planes: { shiftBound: shift.size, altgrBound: altgr.size, stockKeys },
   };
 }
 
+const A7_OF_BAND: Record<KeyBudgetBand, SpareKeyAvailability> = {
+  many: "many",
+  "ralt-only": "RAlt only",
+  "fully-booked": "fully booked",
+};
+
 /**
- * Project the canonical band onto axis A7's display-string form.
- *
- * TOTAL and BIJECTIVE on the three bands, which is what preserves the FR-016
- * boundary exactly: §7.2 decision rule 10 (`A7 = "fully booked"` → append S-08)
- * fires on exactly the set of inputs it fires on today.
- *
- * The two naming systems are reconciled HERE, at the boundary, not by renaming
- * either side: the programmatic form keeps hyphenated lowercase ids, and A7
- * keeps its §7.1 prose display strings, which `axes.ts` documents as unsafe for
- * use as object keys. Do not use `SpareKeyAvailability` values as map keys —
- * project first.
+ * Projects the band onto axis A7's display strings. Total and bijective, which preserves the FR-016
+ * boundary: §7.2 decision rule 10 (`A7 = "fully booked"` → append S-08) fires on the same inputs.
+ * A7 keeps its §7.1 prose strings, which are unsafe as map keys: project first.
  */
 export function keyBudgetToSpareKeyAvailability(band: KeyBudgetBand): SpareKeyAvailability {
-  switch (band) {
-    case "many":
-      return "many";
-    case "ralt-only":
-      return "RAlt only";
-    case "fully-booked":
-      return "fully booked";
-  }
+  return A7_OF_BAND[band];
 }
