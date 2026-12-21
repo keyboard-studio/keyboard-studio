@@ -1,78 +1,41 @@
-// ---------------------------------------------------------------------------
-// Data types — the canonical shapes the survey / scaffolder / validator /
-// compiler / output pipeline pass between phases. Each module re-exports its
-// own factory (makeX) and any related Init type. Alphabetized within group.
-// ---------------------------------------------------------------------------
 export * from "./assignmentMap";
 export * from "./axes";
 export * from "./axisFill";
+export * from "./axisPriors";
+export * from "./baseBrowser";
 export * from "./baseKeyboard";
+export * from "./characterDiscovery";
 export * from "./compileResult";
+export * from "./compiler";
 export * from "./criteria";
+export * from "./criteriaData";
+export * from "./fontEntry";
+export * from "./ir-path";
+export * from "./ir/producedSet";
 export * from "./keyboard-ir";
 export * from "./keyboardId";
+export * from "./keyboardIRRoundTrip";
 export * from "./keyboardIdentity";
+export * from "./langtags";
 export * from "./linguistInventory";
+export * from "./lintEngine";
 export * from "./lintFinding";
+export * from "./outputService";
+export * from "./parseTouchLayout";
 export * from "./pattern";
+export * from "./patternLibrary";
 export * from "./patternMatch";
-export * from "./removalCapability";
 export * from "./placementMap";
 export * from "./placementStrategy";
 export * from "./provenance";
+export * from "./removalCapability";
+export * from "./scaffolder";
+export * from "./schemas";
 export * from "./simulation";
 export * from "./strategy";
 export * from "./surveyPhaseResult";
 export * from "./surveySession";
-export * from "./virtualFS";
-
-// ---------------------------------------------------------------------------
-// Runtime schemas — zod mirrors of the locked contract types (spec §5, §11).
-// Used at the data-file load boundaries to validate criteria.json and the
-// pattern-library YAML; compile-time drift guards keep schema and type in sync.
-// ---------------------------------------------------------------------------
-export * from "./schemas";
-
-// ---------------------------------------------------------------------------
-// Service interfaces — runtime APIs each pipeline step exposes. Engine team
-// implements these against real backends; content team uses the mocks subpath
-// for fixture-driven UI work. Alphabetized.
-// ---------------------------------------------------------------------------
-export * from "./baseBrowser";
-export * from "./characterDiscovery";
-export * from "./compiler";
-export * from "./lintEngine";
-export * from "./outputService";
-export * from "./patternLibrary";
-export * from "./scaffolder";
-export * from "./validator";
-
-// ---------------------------------------------------------------------------
-// IR utilities — shared helpers that operate on KeyboardIR at the contracts
-// layer (both engine and keyboard-lint consume these; lint cannot import engine).
-// ---------------------------------------------------------------------------
-export * from "./ir/producedSet";
-export * from "./keyboardIRRoundTrip";
 export * from "./touch-coverage";
-export * from "./parseTouchLayout";
-
-// ---------------------------------------------------------------------------
-// IRPath — typed key-path over KeyboardIR (P2 contract, FR-012).
-// Invalid paths are compile errors (G1); stale paths fail typecheck (G2).
-// Consumed by QuestionModule.inputs/writes and the P0 dashboard.
-// ---------------------------------------------------------------------------
-export * from "./ir-path";
-
-// ---------------------------------------------------------------------------
-// Utilities — shared pure helpers consumed across packages.
-// ---------------------------------------------------------------------------
 export * from "./utils/charUtils";
-
-// ---------------------------------------------------------------------------
-// Loader / data — modules that load checked-in data files (criteria.json) and
-// re-export as typed `readonly` arrays / records.
-// ---------------------------------------------------------------------------
-export * from "./axisPriors";
-export * from "./criteriaData";
-export * from "./fontEntry";
-export * from "./langtags";
+export * from "./validator";
+export * from "./virtualFS";

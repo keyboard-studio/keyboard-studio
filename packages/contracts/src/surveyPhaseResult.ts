@@ -1,27 +1,10 @@
-// see spec.md section 8 - data flow (Phases A..G; "C-prime" is the reorder phase)
-
 import type { AnswerType } from "./pattern";
 import type { DiscoveryAxisVector } from "./axes";
 import type { KeyboardIdentity } from "./keyboardIdentity";
 import type { MechanismAssignment } from "./assignmentMap";
 
-/**
- * Survey phase identifiers per spec §8.
- *
- * The literal `"C-prime"` is the ASCII-safe programmatic form of the spec's
- * `C'` notation (apostrophe; pronounced "C prime"). User-facing UI labels
- * should render this as `C'` to match the spec. The string-literal form
- * exists so grep and TS string narrowing don't have to deal with the
- * apostrophe character.
- *
- * @see spec.md §8 (data flow — Phases A..G with C-prime reorder)
- */
 export type SurveyPhase = "A" | "B" | "C" | "C-prime" | "D" | "E" | "F" | "G";
 
-// Maps each AnswerType to its runtime value shape. SurveyAnswer is derived by
-// iterating over AnswerType so new members added to AnswerType automatically
-// appear in SurveyAnswer. A missing AnswerValueMap entry produces value: never,
-// making that variant impossible to construct and flagging the omission.
 type AnswerValueMap = {
   "char-list": string[];
   "char-single": string;
@@ -32,7 +15,6 @@ type AnswerValueMap = {
   "text": string;
 };
 
-/** Discriminated union of all survey answer shapes keyed by {@link AnswerType}. Narrow on `answerType` to access the correctly-typed `value`. @see spec.md §8 */
 export type SurveyAnswer = {
   [K in AnswerType]: {
     questionId: string;
@@ -44,28 +26,9 @@ export type SurveyAnswer = {
 export interface SurveyPhaseResult {
   phase: SurveyPhase;
   answers: SurveyAnswer[];
-  /** Typed identity fields resolved from Phase A; undefined for phases B..G. */
   identity?: KeyboardIdentity;
-  /** Axes resolved at this phase. Use {@link mergePhaseResults} (surveySession.ts) to build the full merged vector across all phases. */
   computedAxes?: Partial<DiscoveryAxisVector>;
-  /** Pattern IDs selected from the gallery during this phase. */
   selectedPatternIds?: string[];
-  /**
-   * Scoped, multi-valued mechanism assignments produced by the gallery this
-   * phase (spec §7.7). **Additive (issue #368)** — carried alongside the flat
-   * `selectedPatternIds`, not replacing it; the breaking redesign that collapses
-   * the two is the #5b joint-session deliverable. Merge across phases with
-   * {@link mergeAssignments} (last-wins per modality+scope+target). `undefined`
-   * for phases that produce no assignments (A/F and any gallery-free phase).
-   */
   assignments?: MechanismAssignment[];
-  /**
-   * NFC graphemes the keyboard must produce, collected during the character-
-   * discovery phase (spec §8 step 4). **Additive** — optional on each phase
-   * result; populated by Phase B from manual-flow answers and other discovery
-   * methods. Merge across phases with {@link mergePhaseResults} (deduped union,
-   * first-appearance order, NFC-normalised, empties dropped). `undefined` for
-   * phases that do not run character discovery (A, C..G).
-   */
   confirmedInventory?: string[];
 }

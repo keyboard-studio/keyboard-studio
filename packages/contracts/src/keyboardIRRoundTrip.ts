@@ -1,66 +1,9 @@
-/**
- * keyboardIRRoundTrip — semantic equivalence oracle for KeyboardIR.
- *
- * Purpose
- * -------
- * After a KMN source is imported → mutated → re-emitted → re-imported, the
- * resulting IRs should be *semantically* identical (modulo the intentional
- * mutation). This oracle checks structural equivalence while ignoring:
- *   - nodeId values (internal parser bookkeeping, not semantic)
- *   - trailingComment on rules (not part of keyboard behaviour)
- *   - IRComment nodes (comments are opaque prose)
- *   - ownedByPattern (recognition metadata, not keyboard logic)
- *   - IRHeader.storeDirectives order where directives are
- *     semantically commutative (we do NOT reorder them — order IS preserved by
- *     the emitter, so we compare order-sensitive here)
- *
- * What IS compared semantically:
- *   - header fields (keyboardId, name, bcp47, copyright, version, targets,
- *     storeDirectives — ordered)
- *   - stores (sorted by name; items within a store are ordered)
- *   - groups (ordered, since group traversal order is significant in KMN;
- *     rules within a group are ordered)
- *   - rule context and output elements (ordered; modifiers on vkey elements
- *     are sorted so ["SHIFT","CTRL"] and ["CTRL","SHIFT"] compare equal)
- *   - raw fragments (sorted by sourceText for stable comparison)
- *   - touchLayout and visualKeyboard fields (deep-equal, nodeIds ignored)
- *   - recognizedPatterns (sorted by id)
- *
- * Optional fields with explicit default values are normalised before comparison:
- *   - IRStore.isSystem: absent treated as false
- *   - IRGroup.readonly: absent treated as false
- *   - IRGroup.usingKeys: absent treated as false
- *   - IRRule.matchKind: absent treated as undefined (no normalisation needed)
- *   - IRRule.targetSelector, IRStore.targetSelector: absent treated as undefined
- *
- * Byte-identical round-trip is explicitly OUT OF SCOPE (spec §16).
- *
- * @see spec.md §5a, §14 (Decision D7, D8), §16
- */
-
-import type {
-  KeyboardIR,
-  IRHeader,
-  IRStore,
-  IRGroup,
-  IRRule,
-  StoreItem,
-  ContextElement,
-  OutputElement,
-  RawKmnFragment,
-} from "./keyboard-ir.js";
-import type { Pattern } from "./pattern.js";
-
-// ---------------------------------------------------------------------------
-// Public types
-// ---------------------------------------------------------------------------
+import type { KeyboardIR, IRRule, StoreItem, ContextElement, OutputElement } from "./keyboard-ir";
 
 export interface SemanticDifference {
-  /** JSON-path-style string, e.g. "rules[3].lhs.keystroke" */
   path: string;
   a: unknown;
   b: unknown;
-  /** Human-readable explanation of why this constitutes a semantic difference. */
   reason: string;
 }
 
@@ -69,440 +12,201 @@ export interface SemanticEquivalenceResult {
   differences: ReadonlyArray<SemanticDifference>;
 }
 
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
+type Report = (path: string, a: unknown, b: unknown, reason: string) => void;
+type Element = StoreItem | ContextElement | OutputElement;
 
-/**
- * Assert semantic equivalence between two KeyboardIR instances.
- *
- * Returns `{ equivalent: true, differences: [] }` when the keyboards are
- * semantically identical. When they differ, `equivalent` is false and
- * `differences` lists every detected discrepancy with its path and reason.
- *
- * The comparison is non-short-circuiting: all differences are collected so
- * callers can see the full set of divergence at once.
- */
-export function assertSemanticEquivalence(
-  a: KeyboardIR,
-  b: KeyboardIR,
-): SemanticEquivalenceResult {
-  const diffs: SemanticDifference[] = [];
-  compareIR(a, b, diffs);
-  return { equivalent: diffs.length === 0, differences: diffs };
+const sortedBy = <T>(items: T[], key: (item: T) => string) =>
+  [...items].sort((x, y) => key(x).localeCompare(key(y)));
+
+const sameWhenSet = (x: unknown, y: unknown) => (x ?? undefined) === (y ?? undefined);
+
+// Runs `each` on every positional pair, or only `mismatch` when the lengths differ.
+function pairwise<T>(a: T[], b: T[], mismatch: () => void, each: (x: T, y: T, i: number) => void): void {
+  if (a.length !== b.length) mismatch();
+  else a.forEach((x, i) => each(x, b[i]!, i));
 }
 
-// ---------------------------------------------------------------------------
-// Internal comparison helpers
-// ---------------------------------------------------------------------------
-
-function push(
-  diffs: SemanticDifference[],
-  path: string,
-  a: unknown,
-  b: unknown,
-  reason: string,
-): void {
-  diffs.push({ path, a, b, reason });
-}
-
-function compareScalar(
-  a: unknown,
-  b: unknown,
-  path: string,
-  reason: string,
-  diffs: SemanticDifference[],
-): void {
-  if (a !== b) push(diffs, path, a, b, reason);
-}
-
-function compareStringArray(
-  a: string[],
-  b: string[],
-  path: string,
-  reason: string,
-  diffs: SemanticDifference[],
-): void {
-  if (a.join("\x00") !== b.join("\x00")) push(diffs, path, a, b, reason);
-}
-
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
-
-function compareHeader(
-  a: IRHeader,
-  b: IRHeader,
-  diffs: SemanticDifference[],
-): void {
-  const p = (f: string) => `header.${f}`;
-  compareScalar(a.keyboardId, b.keyboardId, p("keyboardId"), "keyboard ID differs", diffs);
-  compareScalar(a.name, b.name, p("name"), "display name differs", diffs);
-  compareStringArray(
-    [...a.bcp47].sort(),
-    [...b.bcp47].sort(),
-    p("bcp47"),
-    "BCP47 language tag set differs",
-    diffs,
-  );
-  compareScalar(a.copyright, b.copyright, p("copyright"), "copyright string differs", diffs);
-  compareScalar(a.version, b.version, p("version"), "version string differs", diffs);
-  compareStringArray(
-    [...a.targets].sort(),
-    [...b.targets].sort(),
-    p("targets"),
-    "target platform set differs",
-    diffs,
-  );
-  // storeDirectives: order IS semantically significant (KMN processes them
-  // in declaration order); compare ordered.
-  compareStringArray(
-    a.storeDirectives,
-    b.storeDirectives,
-    p("storeDirectives"),
-    "file-level store directives differ (order is significant)",
-    diffs,
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Stores
-// ---------------------------------------------------------------------------
-
-function storeItemKey(item: StoreItem): string {
-  switch (item.kind) {
-    case "char":    return `char:${item.value}`;
-    case "vkey":    return `vkey:${item.name}`;
-    case "deadkey": return `dk:${item.id}`;
-    case "any":     return "any";
-    case "raw":     return `raw:${item.text}`;
-    default: {
-      const _: never = item;
-      return JSON.stringify(_);
-    }
-  }
-}
-
-function compareStoreItems(
-  a: StoreItem[],
-  b: StoreItem[],
-  path: string,
-  diffs: SemanticDifference[],
-): void {
-  if (a.length !== b.length) {
-    push(diffs, path, a, b, "store item count differs");
-    return;
-  }
-  for (let i = 0; i < a.length; i++) {
-    const ai = a[i]!;
-    const bi = b[i]!;
-    const ka = storeItemKey(ai);
-    const kb = storeItemKey(bi);
-    if (ka !== kb) push(diffs, `${path}[${i}]`, ai, bi, "store item differs");
-  }
-}
-
-function compareStores(
-  a: IRStore[],
-  b: IRStore[],
-  diffs: SemanticDifference[],
-): void {
-  // Sort by name — store declaration order is not semantically meaningful
-  // because KMN stores are looked up by name, not position.
-  const sortedA = [...a].sort((x, y) => x.name.localeCompare(y.name));
-  const sortedB = [...b].sort((x, y) => x.name.localeCompare(y.name));
-
-  if (sortedA.length !== sortedB.length) {
-    push(diffs, "stores", sortedA.map((s) => s.name), sortedB.map((s) => s.name),
-      "store count differs");
-    return;
-  }
-
-  for (let i = 0; i < sortedA.length; i++) {
-    const sa = sortedA[i]!;
-    const sb = sortedB[i]!;
-    const path = `stores[name=${JSON.stringify(sa.name)}]`;
-    if (sa.name !== sb.name) {
-      push(diffs, path, sa.name, sb.name, "store name differs after sorting");
-      continue;
-    }
-    // isSystem: treat absent as false
-    const sysA = sa.isSystem ?? false;
-    const sysB = sb.isSystem ?? false;
-    if (sysA !== sysB) push(diffs, `${path}.isSystem`, sysA, sysB, "system-store flag differs");
-    if ((sa.targetSelector ?? undefined) !== (sb.targetSelector ?? undefined)) {
-      push(diffs, `${path}.targetSelector`, sa.targetSelector, sb.targetSelector,
-        "target-selector differs");
-    }
-    compareStoreItems(sa.items, sb.items, `${path}.items`, diffs);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Rules
-// ---------------------------------------------------------------------------
-
-/** Sort modifier flag strings so ["SHIFT","CTRL"] === ["CTRL","SHIFT"]. */
-function normModifiers(mods: string[]): string {
-  return [...mods].sort().join("+");
-}
-
-function contextElementKey(el: ContextElement): string {
+// Two elements are the same when their keys match; vkey modifier order is not significant.
+function elementKey(el: Element): string {
   switch (el.kind) {
-    case "char":       return `char:${el.value}`;
-    case "vkey":       return `vkey:${el.name}|${normModifiers(el.modifiers)}`;
-    case "deadkey":    return `dk:${el.id}`;
-    case "any":        return `any:${el.storeRef}`;
-    case "notany":     return `notany:${el.storeRef}`;
-    case "context":    return `ctx:${el.offset}`;
-    case "index":      return `index:${el.storeRef}:${el.offset}`;
-    case "baselayout": return `baselayout:${el.value}`;
-    case "raw":        return `raw:${el.text}`;
-    default: {
-      const _: never = el;
-      return JSON.stringify(_);
-    }
+    case "char":
+      return `char:${el.value}`;
+    case "vkey":
+      return "modifiers" in el ? `vkey:${el.name}|${[...el.modifiers].sort().join("+")}` : `vkey:${el.name}`;
+    case "deadkey":
+      return `dk:${el.id}`;
+    case "any":
+      return "storeRef" in el ? `any:${el.storeRef}` : "any";
+    case "notany":
+      return `notany:${el.storeRef}`;
+    case "context":
+      return `ctx:${el.offset}`;
+    case "index":
+      return `index:${el.storeRef}:${el.offset}`;
+    case "baselayout":
+      return `baselayout:${el.value}`;
+    case "beep":
+      return "beep";
+    case "outs":
+      return `outs:${el.storeRef}`;
+    case "useGroup":
+      return `useGroup:${el.groupName}`;
+    case "raw":
+      return `raw:${el.text}`;
+    default:
+      return JSON.stringify(el);
   }
 }
 
-function outputElementKey(el: OutputElement): string {
-  switch (el.kind) {
-    case "char":    return `char:${el.value}`;
-    case "deadkey": return `dk:${el.id}`;
-    case "beep":    return "beep";
-    case "index":   return `index:${el.storeRef}:${el.offset}`;
-    case "outs":    return `outs:${el.storeRef}`;
-    case "useGroup": return `useGroup:${el.groupName}`;
-    case "raw":     return `raw:${el.text}`;
-    default: {
-      const _: never = el;
-      return JSON.stringify(_);
-    }
+function compareElements(a: Element[], b: Element[], path: string, noun: string, report: Report): void {
+  pairwise(
+    a,
+    b,
+    () => report(path, a, b, `${noun} count differs`),
+    (x, y, i) => {
+      if (elementKey(x) !== elementKey(y)) report(`${path}[${i}]`, x, y, `${noun} differs`);
+    },
+  );
+}
+
+function compareRule(a: IRRule, b: IRRule, path: string, report: Report): void {
+  compareElements(a.context, b.context, `${path}.context`, "context element", report);
+  compareElements(a.output, b.output, `${path}.output`, "output element", report);
+  if (!sameWhenSet(a.matchKind, b.matchKind)) {
+    report(`${path}.matchKind`, a.matchKind, b.matchKind, "match/nomatch kind differs");
+  }
+  if (!sameWhenSet(a.targetSelector, b.targetSelector)) {
+    report(`${path}.targetSelector`, a.targetSelector, b.targetSelector, "target-selector differs");
   }
 }
 
-function compareRule(
-  a: IRRule,
-  b: IRRule,
-  path: string,
-  diffs: SemanticDifference[],
-): void {
-  // context elements — ordered
-  if (a.context.length !== b.context.length) {
-    push(diffs, `${path}.context`, a.context, b.context, "context element count differs");
-  } else {
-    for (let i = 0; i < a.context.length; i++) {
-      const aci = a.context[i]!;
-      const bci = b.context[i]!;
-      const ka = contextElementKey(aci);
-      const kb = contextElementKey(bci);
-      if (ka !== kb) push(diffs, `${path}.context[${i}]`, aci, bci,
-        "context element differs");
-    }
-  }
+// Compares keyboard behaviour only and collects every difference. Ignored: origin, nodeIds, comments,
+// trailing comments, ownedByPattern, and the order of stores, raw fragments, bcp47 tags and targets.
+export function assertSemanticEquivalence(a: KeyboardIR, b: KeyboardIR): SemanticEquivalenceResult {
+  const differences: SemanticDifference[] = [];
+  const report: Report = (path, x, y, reason) => {
+    differences.push({ path, a: x, b: y, reason });
+  };
 
-  // output elements — ordered
-  if (a.output.length !== b.output.length) {
-    push(diffs, `${path}.output`, a.output, b.output, "output element count differs");
-  } else {
-    for (let i = 0; i < a.output.length; i++) {
-      const aoi = a.output[i]!;
-      const boi = b.output[i]!;
-      const ka = outputElementKey(aoi);
-      const kb = outputElementKey(boi);
-      if (ka !== kb) push(diffs, `${path}.output[${i}]`, aoi, boi,
-        "output element differs");
-    }
-  }
+  const scalar = (field: "keyboardId" | "name" | "copyright" | "version", reason: string) => {
+    if (a.header[field] !== b.header[field]) report(`header.${field}`, a.header[field], b.header[field], reason);
+  };
+  const list = (field: "bcp47" | "targets" | "storeDirectives", reason: string, ordered = false) => {
+    const normalise = (values: string[]) => (ordered ? values : [...values].sort());
+    const x = normalise(a.header[field]);
+    const y = normalise(b.header[field]);
+    if (x.join("\0") !== y.join("\0")) report(`header.${field}`, x, y, reason);
+  };
+  scalar("keyboardId", "keyboard ID differs");
+  scalar("name", "display name differs");
+  list("bcp47", "BCP47 language tag set differs");
+  scalar("copyright", "copyright string differs");
+  scalar("version", "version string differs");
+  list("targets", "target platform set differs");
+  list("storeDirectives", "file-level store directives differ (order is significant)", true);
 
-  // matchKind: structural, not optional-with-default
-  if ((a.matchKind ?? undefined) !== (b.matchKind ?? undefined)) {
-    push(diffs, `${path}.matchKind`, a.matchKind, b.matchKind, "match/nomatch kind differs");
-  }
+  const storesA = sortedBy(a.stores, (s) => s.name);
+  const storesB = sortedBy(b.stores, (s) => s.name);
+  pairwise(
+    storesA,
+    storesB,
+    () => report("stores", storesA.map((s) => s.name), storesB.map((s) => s.name), "store count differs"),
+    (x, y) => {
+      const path = `stores[name=${JSON.stringify(x.name)}]`;
+      if (x.name !== y.name) {
+        report(path, x.name, y.name, "store name differs after sorting");
+        return;
+      }
+      const systemX = x.isSystem ?? false;
+      const systemY = y.isSystem ?? false;
+      if (systemX !== systemY) report(`${path}.isSystem`, systemX, systemY, "system-store flag differs");
+      if (!sameWhenSet(x.targetSelector, y.targetSelector)) {
+        report(`${path}.targetSelector`, x.targetSelector, y.targetSelector, "target-selector differs");
+      }
+      compareElements(x.items, y.items, `${path}.items`, "store item", report);
+    },
+  );
 
-  // targetSelector
-  if ((a.targetSelector ?? undefined) !== (b.targetSelector ?? undefined)) {
-    push(diffs, `${path}.targetSelector`, a.targetSelector, b.targetSelector,
-      "target-selector differs");
-  }
+  pairwise(
+    a.groups,
+    b.groups,
+    () => report("groups", a.groups.map((g) => g.name), b.groups.map((g) => g.name), "group count differs"),
+    (x, y, i) => {
+      const path = `groups[${i}](name=${JSON.stringify(x.name)})`;
+      if (x.name !== y.name) report(`${path}.name`, x.name, y.name, "group name differs");
+      if ((x.usingKeys ?? false) !== (y.usingKeys ?? false)) {
+        report(
+          `${path}.usingKeys`,
+          x.usingKeys,
+          y.usingKeys,
+          "usingKeys flag differs (affects whether context conditions fire)",
+        );
+      }
+      if ((x.readonly ?? false) !== (y.readonly ?? false)) {
+        report(`${path}.readonly`, x.readonly, y.readonly, "readonly flag differs");
+      }
+      const rulesX = x.rules ?? [];
+      const rulesY = y.rules ?? [];
+      pairwise(
+        rulesX,
+        rulesY,
+        () => report(`${path}.rules`, rulesX.length, rulesY.length, "rule count differs"),
+        (ruleX, ruleY, j) => compareRule(ruleX, ruleY, `${path}.rules[${j}]`, report),
+      );
+    },
+  );
 
-  // NOTE: trailingComment and ownedByPattern are intentionally NOT compared —
-  // trailing comments are opaque prose; ownedByPattern is recognition metadata
-  // assigned by the pattern recognizer, not stable across import/emit cycles.
-}
+  const rawA = sortedBy(a.raw, (r) => r.sourceText);
+  const rawB = sortedBy(b.raw, (r) => r.sourceText);
+  pairwise(
+    rawA,
+    rawB,
+    () => report("raw", rawA.length, rawB.length, "raw fragment count differs"),
+    (x, y, i) => {
+      if (x.sourceText !== y.sourceText) {
+        report(`raw[${i}].sourceText`, x.sourceText, y.sourceText, "raw fragment source text differs");
+      }
+      if (x.reason !== y.reason) {
+        report(`raw[${i}].reason`, x.reason, y.reason, "raw fragment opaque-feature reason differs");
+      }
+    },
+  );
 
-function compareRules(
-  a: IRRule[] | undefined,
-  b: IRRule[] | undefined,
-  groupPath: string,
-  diffs: SemanticDifference[],
-): void {
-  // Normalize undefined to empty array (defensive; IRGroup.rules should
-  // always be present but the "absent vs explicit []" case is tested below).
-  const ra = a ?? [];
-  const rb = b ?? [];
-  // Rule order within a group IS semantically significant: KMN applies the
-  // first matching rule. Do not sort.
-  if (ra.length !== rb.length) {
-    push(diffs, `${groupPath}.rules`, ra.length, rb.length, "rule count differs");
-    return;
-  }
-  for (let i = 0; i < ra.length; i++) {
-    compareRule(ra[i]!, rb[i]!, `${groupPath}.rules[${i}]`, diffs);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Groups
-// ---------------------------------------------------------------------------
-
-function compareGroups(
-  a: IRGroup[],
-  b: IRGroup[],
-  diffs: SemanticDifference[],
-): void {
-  // Group order IS semantically significant: the `begin` directive names
-  // the entry group by position; `use(g)` calls jump by name, but the
-  // linear order affects which rules fire first for calls from `begin`.
-  // We compare in declaration order.
-  if (a.length !== b.length) {
-    push(diffs, "groups", a.map((g) => g.name), b.map((g) => g.name),
-      "group count differs");
-    return;
-  }
-  for (let i = 0; i < a.length; i++) {
-    const ga = a[i]!;
-    const gb = b[i]!;
-    const path = `groups[${i}](name=${JSON.stringify(ga.name)})`;
-
-    if (ga.name !== gb.name) push(diffs, `${path}.name`, ga.name, gb.name, "group name differs");
-    if ((ga.usingKeys ?? false) !== (gb.usingKeys ?? false)) {
-      push(diffs, `${path}.usingKeys`, ga.usingKeys, gb.usingKeys,
-        "usingKeys flag differs (affects whether context conditions fire)");
-    }
-    if ((ga.readonly ?? false) !== (gb.readonly ?? false)) {
-      push(diffs, `${path}.readonly`, ga.readonly, gb.readonly, "readonly flag differs");
-    }
-    compareRules(ga.rules, gb.rules, path, diffs);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Raw fragments
-// ---------------------------------------------------------------------------
-
-function compareRaw(
-  a: RawKmnFragment[],
-  b: RawKmnFragment[],
-  diffs: SemanticDifference[],
-): void {
-  // Raw fragments are opaque; sort by sourceText for stable comparison.
-  // Per spec §14 D8 they are preserved verbatim, so text equality is the
-  // right check.
-  const sortedA = [...a].sort((x, y) => x.sourceText.localeCompare(y.sourceText));
-  const sortedB = [...b].sort((x, y) => x.sourceText.localeCompare(y.sourceText));
-  if (sortedA.length !== sortedB.length) {
-    push(diffs, "raw", sortedA.length, sortedB.length, "raw fragment count differs");
-    return;
-  }
-  for (let i = 0; i < sortedA.length; i++) {
-    const ra = sortedA[i]!;
-    const rb = sortedB[i]!;
-    if (ra.sourceText !== rb.sourceText) {
-      push(diffs, `raw[${i}].sourceText`, ra.sourceText, rb.sourceText,
-        "raw fragment source text differs");
-    }
-    if (ra.reason !== rb.reason) {
-      push(diffs, `raw[${i}].reason`, ra.reason, rb.reason,
-        "raw fragment opaque-feature reason differs");
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Structural deep-equal comparison, ignoring nodeIds (touch layout + visual
-// keyboard). nodeIds are internal parser bookkeeping, so they are stripped
-// before the JSON comparison.
-// ---------------------------------------------------------------------------
-
-function compareStructuralIgnoringNodeIds<T extends { nodeIds?: unknown }>(
-  a: T | undefined,
-  b: T | undefined,
-  path: string,
-  presenceReason: string,
-  differReason: string,
-  diffs: SemanticDifference[],
-): void {
-  if (a === undefined && b === undefined) return;
-  if (a === undefined || b === undefined) {
-    push(diffs, path, a, b, presenceReason);
-    return;
-  }
-  const strip = (v: T): unknown =>
-    JSON.parse(JSON.stringify({ ...v, nodeIds: undefined }));
-  if (JSON.stringify(strip(a)) !== JSON.stringify(strip(b))) {
-    push(diffs, path, a, b, differReason);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Recognized patterns (sorted by id — recognition is deterministic given the
-// same IR; order reflects recognizer traversal which may differ across versions)
-// ---------------------------------------------------------------------------
-
-function compareRecognizedPatterns(
-  a: Pattern[],
-  b: Pattern[],
-  diffs: SemanticDifference[],
-): void {
-  const sortedA = [...a].sort((x, y) => x.id.localeCompare(y.id));
-  const sortedB = [...b].sort((x, y) => x.id.localeCompare(y.id));
-  if (sortedA.length !== sortedB.length) {
-    push(diffs, "recognizedPatterns", sortedA.map((p) => p.id), sortedB.map((p) => p.id),
-      "recognized pattern count differs");
-    return;
-  }
-  for (let i = 0; i < sortedA.length; i++) {
-    const pa = sortedA[i]!;
-    const pb = sortedB[i]!;
-    if (pa.id !== pb.id) {
-      push(diffs, `recognizedPatterns[${i}].id`, pa.id, pb.id,
-        "recognized pattern id differs");
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Top-level IR comparison
-// ---------------------------------------------------------------------------
-
-function compareIR(
-  a: KeyboardIR,
-  b: KeyboardIR,
-  diffs: SemanticDifference[],
-): void {
-  // origin is metadata about how the keyboard entered the studio — not
-  // intrinsic to the keyboard's semantics; intentionally NOT compared.
-
-  compareHeader(a.header, b.header, diffs);
-  compareStores(a.stores, b.stores, diffs);
-  compareGroups(a.groups, b.groups, diffs);
-  compareRaw(a.raw, b.raw, diffs);
-  compareStructuralIgnoringNodeIds(
-    a.touchLayout,
-    b.touchLayout,
+  const structural = (field: "touchLayout" | "visualKeyboard", missing: string, differs: string) => {
+    const x = a[field];
+    const y = b[field];
+    if (x === undefined && y === undefined) return;
+    const json = (value: typeof x) => JSON.stringify({ ...value, nodeIds: undefined });
+    if (x === undefined || y === undefined) report(field, x, y, missing);
+    else if (json(x) !== json(y)) report(field, x, y, differs);
+  };
+  structural(
     "touchLayout",
     "one IR has a touch layout and the other does not",
     "touch layout platforms/layers/keys differ (nodeIds excluded)",
-    diffs,
   );
-  compareStructuralIgnoringNodeIds(
-    a.visualKeyboard,
-    b.visualKeyboard,
+  structural(
     "visualKeyboard",
     "one IR has a visual keyboard and the other does not",
     "visual keyboard layers/keys differ (nodeIds excluded)",
-    diffs,
   );
-  compareRecognizedPatterns(a.recognizedPatterns, b.recognizedPatterns, diffs);
+
+  const patternsA = sortedBy(a.recognizedPatterns, (p) => p.id);
+  const patternsB = sortedBy(b.recognizedPatterns, (p) => p.id);
+  pairwise(
+    patternsA,
+    patternsB,
+    () =>
+      report(
+        "recognizedPatterns",
+        patternsA.map((p) => p.id),
+        patternsB.map((p) => p.id),
+        "recognized pattern count differs",
+      ),
+    (x, y, i) => {
+      if (x.id !== y.id) report(`recognizedPatterns[${i}].id`, x.id, y.id, "recognized pattern id differs");
+    },
+  );
+
+  return { equivalent: differences.length === 0, differences };
 }
