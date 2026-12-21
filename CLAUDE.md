@@ -367,6 +367,13 @@ so check `gh pr list --state open --json number,title,headRefName` before pickin
   `referenceBaseLayouts`). A few persisted wire names predate the rename and are kept deliberately
   (the decision id `base-keyboard`, the step id `choose_base`, the slot key `hostKey`, snapshot
   readers' legacy-key fallbacks) — do not "fix" those strings.
+- **Rules / hardware layout / touch layout** (ADR 0003): the **rules** are the `.kmn` logic
+  (Keyman Developer's "Layout" tab maps here), the **hardware layout** is what each hardware
+  key produces in each modifier state, and the **touch layout** is the
+  `.keyman-touch-layout`. "Desktop", "tablet" and "phone" name form factors only — never say
+  "desktop layout" for the hardware layout. Code identifiers and persisted values keep their
+  `physical*` spelling (`"physical"`, `"physical-layout"`, `"physical-suggested"`) as wire
+  names; do not rename them to `hardware*`.
 - Don't cite specific GitHub issue numbers inside shipped code or comments — cross-link via
   commit messages and PR bodies (spec §18).
 - **Studio-only conventions** (accessibility, spec 056; i18n message ids, spec 046) live in

@@ -1,5 +1,5 @@
 // touchStepCompletion -- what the touch step reads and does when the author
-// finishes it: the desktop work the seed replays (spec 035 R3), and the
+// finishes it: the hardware-layout work the seed replays (spec 035 R3), and the
 // completion (record `touch-layout`, then fire the completion effects).
 //
 // Lifted out of AddTouchAdapter and TouchSeedSourcePanel so a headless caller
@@ -13,7 +13,7 @@ import { currentTouchLayoutValue } from "../survey/assignLoop/touchLayoutValue.t
 import { applyTouchCompletionEffects, type TouchCompleteResult } from "./assignLoopCompletion.ts";
 import { deriveDesktopModifications } from "./deriveDesktopModifications.ts";
 
-/** No desktop work to replay when there is no startIr yet. */
+/** No hardware-layout work to replay when there is no startIr yet. */
 const EMPTY_MODS: DesktopModifications = { removals: [], placements: [] };
 
 /** The carve removals and Phase C letter placements the touch seed replays. */

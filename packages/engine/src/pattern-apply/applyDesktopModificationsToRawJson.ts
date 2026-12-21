@@ -1,6 +1,6 @@
 /**
  * applyDesktopModificationsToRawJson — Case B (shipped-touch-layout) replay of
- * the locked desktop work (Phase D carve removals + Phase C letter
+ * the locked hardware-layout work (Phase D carve removals + Phase C letter
  * placements) directly onto a copy of the raw `.keyman-touch-layout` JSON.
  *
  * Implemented as parse -> splice-in-place -> stringify, exactly like
@@ -114,7 +114,7 @@ import { DEFAULT_TOUCH_LAYER, touchLayerForChar } from "./touchLayer.js";
 // Public API
 // ---------------------------------------------------------------------------
 
-/** The desktop work a touch seed replays (spec 035 R3). */
+/** The hardware-layout work a touch seed replays (spec 035 R3). */
 export interface DesktopModifications {
   /** Phase D carve removals — characters no key may produce after replay. */
   removals: readonly string[];

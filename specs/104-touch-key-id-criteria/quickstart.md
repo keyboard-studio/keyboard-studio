@@ -23,15 +23,15 @@ code inspection.
    letter+key / space+key / deadkey+key probes for context-bound keys.
 3. **Expect**: zero output differences, excluding keys under a recorded
    repair (QS-3) or Track 2 decision (QS-4). The basic_* copy presents
-   its dead T_<HEX> keys in the repair list.
+   its misleading T_<HEX> keys in the repair list.
 
 ## QS-3 — Repair list: apply, decline, ignore (FR-009, FR-015)
 
-1. In the QS-2 basic_* copy, apply the default repair to one dead key,
+1. In the QS-2 basic_* copy, apply the default repair to one misleading key,
    decline another.
 2. Download a second copy without opening the repair list at all.
 3. **Expect**: applied key produces in simulation; declined key stays
-   dead with its warning recorded and its row visible-and-answered at
+   misleading with its warning recorded and its row visible-and-answered at
    the touch step; the unvisited copy downloads unblocked, repairs
    unapplied, warnings listed at the Output step.
 

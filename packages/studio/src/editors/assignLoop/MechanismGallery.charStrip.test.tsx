@@ -129,7 +129,7 @@ describe("MechanismGallery — character-scroll-strip navigation", () => {
     });
   });
 
-  it("the char-scroll-strip stays rendered — and its chips stay clickable — when the desktop layout is locked", async () => {
+  it("the char-scroll-strip stays rendered — and its chips stay clickable — when the hardware layout is locked", async () => {
     seedInventory(["á", "é", "í"]);
     await act(async () => {
       render(

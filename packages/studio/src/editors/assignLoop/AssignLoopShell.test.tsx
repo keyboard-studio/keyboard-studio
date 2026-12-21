@@ -75,7 +75,7 @@ function renderShell(rightContent: React.ReactNode = <div data-testid="right-pan
   return render(
     <AssignLoopShell
       headingText="Mechanism Gallery"
-      modalityLabel="Desktop"
+      modalityLabel="Hardware"
       leftContent={<div data-testid="left-pane">assign card</div>}
       rightContent={rightContent}
     />,

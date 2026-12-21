@@ -9,7 +9,7 @@
 //
 // Shown always for a keyboard that is not basic, and for a basic keyboard only when
 // the baseline found missing letters (decisions/openIssues.ts openLettersGate). A
-// basic keyboard's physical layout is fixed, so there an added character can go
+// basic keyboard's hardware layout is fixed, so there an added character can go
 // on the touch layout only.
 
 import { useMemo, useState } from "react";
@@ -125,7 +125,7 @@ export function MissingLettersRenderer({ onChange }: DecisionRendererProps<boole
         {basic && (
           <p style={{ fontSize: 13, color: TEXT_DIM }} data-testid="missing-letters-physical-fixed">
             <Trans id="open.missingLetters.physicalFixed">
-              This keyboard's physical layout is fixed to match Windows, so added letters can only go on its touch
+              This keyboard's hardware layout is fixed to match Windows, so added letters can only go on its touch
               layout. Remove a language the keyboard isn't meant to support, or continue.
             </Trans>
           </p>

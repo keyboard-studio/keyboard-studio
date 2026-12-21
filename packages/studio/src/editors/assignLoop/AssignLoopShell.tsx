@@ -47,7 +47,7 @@ export const ASSIGN_LOOP_LEFT_PANE_PCT = 45;
 export interface AssignLoopShellProps {
   /** Gallery title text, e.g. "Mechanism Gallery" / "Touch Gallery". */
   headingText: string;
-  /** Uppercase modality label, e.g. "Desktop" / "Touch". */
+  /** Uppercase modality label, e.g. "Hardware" / "Touch". */
   modalityLabel: string;
   /**
    * Where the modality label renders relative to the <h1>:

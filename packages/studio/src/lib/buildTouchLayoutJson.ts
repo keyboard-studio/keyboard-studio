@@ -8,7 +8,7 @@
 //
 //   Case B — import & adapt (seedSource === "import-adapt" AND baseTouchJson
 //   present): the shipped JSON.
-//   Case A — reseed from desktop, or the import-adapt fallback when there is
+//   Case A — reseed from hardware layout, or the import-adapt fallback when there is
 //   no shipped layout: the scaffolded skeleton (shipped touchLayout STRIPPED —
 //   R10: scaffoldTouchLayout PRESERVES-AND-AUGMENTS an existing ir.touchLayout,
 //   which would carry the copied keyboard's own platforms into a "reseed",

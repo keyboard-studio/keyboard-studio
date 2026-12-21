@@ -112,7 +112,7 @@ describe('charProducers — a touch-only (T_xxxx) trigger vkey is dropped, never
 //            ~line 1731-1738 above) — a reorder, not a way to type, but still
 //            a perfectly valid thing to delete.
 //       (ii) a touch-only-triggered rule (isTouchOnlyTriggerRule, ~line
-//            1659) — no desktop keystroke exists for a T_xxxx trigger, but
+//            1659) — no hardware keystroke exists for a T_xxxx trigger, but
 //            deleting that rule is still a valid, capability-agnostic removal.
 //   Deleting either kind of rule is safe; SHOWING it as "how to type it"
 //   would be misleading. That's why the divergence is intentional, not

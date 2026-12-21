@@ -34,7 +34,7 @@ import { isLiveOpen } from "./openMode.ts";
 
 /**
  * R1 — the mechanisms (physical-layout) completion effects, in the
- * reducer hook's exact order: lock the desktop layout, then run the
+ * reducer hook's exact order: lock the hardware layout, then run the
  * spec-014 touch re-propagation over the staleness closure
  * (no-clobber: suggested touch keys refresh, hand-set keys survive;
  * an empty closure is a no-op, R5). The reducer gated the

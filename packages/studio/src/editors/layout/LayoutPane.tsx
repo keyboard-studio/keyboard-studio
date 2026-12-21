@@ -336,7 +336,7 @@ export function LayoutPane({ onViewInCode, readOnly = false }: LayoutPanelProps)
             {t({
               id: "editor.assignLoop.desktopLockedNote",
               message:
-                "This desktop layout is complete. Editing it will flag your touch layout for re-review.",
+                "This hardware layout is complete. Editing it will flag your touch layout for re-review.",
             })}
           </p>
           <p style={bannerText}>
@@ -507,7 +507,7 @@ export function LayoutPane({ onViewInCode, readOnly = false }: LayoutPanelProps)
             onSelectVkey={setSelectedVkey}
             label={t({
               id: "editor.layout.pane.gridLabel",
-              message: `Desktop layout, ${{ layer: copy.layerName(layer) }} layer`,
+              message: `Hardware layout, ${{ layer: copy.layerName(layer) }} layer`,
             })}
           />
 

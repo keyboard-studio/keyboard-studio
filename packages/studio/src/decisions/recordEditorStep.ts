@@ -8,7 +8,7 @@
 //
 // Which steps are editor actions, and which are not:
 //
-//   carve       -> gallery_edit     (keys removed from the desktop layout)
+//   carve       -> gallery_edit     (keys removed from the hardware layout)
 //   mechanisms  -> mechanism_edit   (mechanisms assigned to characters)
 //   touch       -> touch_edit       (touch keys affected)
 //

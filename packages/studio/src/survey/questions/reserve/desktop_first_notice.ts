@@ -11,7 +11,7 @@ export const definition = {
     "key names, modifier keys (Shift, AltGr), and key combinations that exist " +
     "on a hardware keyboard.\n\n" +
     "If your keyboard is primarily used on mobile devices, you can still " +
-    "complete the survey. The survey results in a desktop keyboard layout, " +
+    "complete the survey. The survey results in a hardware layout, " +
     "and a touch layout for mobile is scaffolded from it in Phase E of the " +
     "survey, with a short gallery to enable features like longpress menus and " +
     "layer switching.\n\n" +

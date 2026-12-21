@@ -67,9 +67,9 @@ const GROUP_HINTS: Record<string, MessageDescriptor> = {
   'advanced-rule': msg({ id: "carve.gallery.groupHint.advancedRule", message: 'Produced by a complex rule that is kept exactly as written — the keystroke can\'t be shown.' }),
   // spec §8 / #1606. These characters ARE produced, and are still discardable
   // like any other rule-backed character — the set exists so they are not
-  // filed under "typed with a single key press" when no desktop key types
+  // filed under "typed with a single key press" when no hardware key types
   // them at all.
-  'touch-only-key': msg({ id: "carve.gallery.groupHint.touchOnlyKey", message: 'Typed only from the on-screen touch keyboard — no desktop key produces it.' }),
+  'touch-only-key': msg({ id: "carve.gallery.groupHint.touchOnlyKey", message: 'Typed only from the on-screen touch keyboard — no hardware key produces it.' }),
 };
 
 // Decorative category-distinguishing dots — no --app-* semantic token exists
@@ -503,7 +503,7 @@ if (ways.length === 0) {
       <>
         {label}
         <span style={{ fontSize: 12.5, color: 'var(--app-text-subtle)' }}>
-          <Trans id="carve.gallery.howTyped.touchOnly">Only on the touch keyboard — no desktop key types it</Trans>
+          <Trans id="carve.gallery.howTyped.touchOnly">Only on the touch keyboard — no hardware key types it</Trans>
         </span>
       </>
     );
