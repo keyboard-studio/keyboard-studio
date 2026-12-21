@@ -1,4 +1,3 @@
-import { stripUndefined } from "./utils/charUtils";
 
 export type KeymanPlatformTarget = "windows" | "macosx" | "linux" | "web" | "mobile" | "tablet";
 
@@ -16,9 +15,9 @@ export type BaseKeyboardInit = {
 
 export interface BaseKeyboard extends BaseKeyboardInit {}
 
-// Result spreads into a literal as optional keys that satisfy exactOptionalPropertyTypes.
-const defined = <T extends object>(obj: T) =>
-  stripUndefined(obj) as unknown as { [K in keyof T]?: Exclude<T[K], undefined> };
+// Reads a set field twice (test, then copy), as callers that pass accessors have always seen.
+const optional = <T extends object, K extends keyof T>(init: T, key: K) =>
+  (init[key] !== undefined ? { [key]: init[key] } : {}) as unknown as { [P in K]?: Exclude<T[P], undefined> };
 
 export function makeBaseKeyboard(init: BaseKeyboardInit): BaseKeyboard {
   return {
@@ -28,6 +27,8 @@ export function makeBaseKeyboard(init: BaseKeyboardInit): BaseKeyboard {
     targets: init.targets,
     displayName: init.displayName,
     version: init.version,
-    ...defined({ sourceUrl: init.sourceUrl, packageId: init.packageId, languages: init.languages }),
+    ...optional(init, "sourceUrl"),
+    ...optional(init, "packageId"),
+    ...optional(init, "languages"),
   };
 }

@@ -55,7 +55,10 @@ export function computeTouchCoverage(layout: TouchLayoutIR, inventory: readonly 
     const layerById = new Map(platform.layers.map((layer) => [layer.id, layer] as const));
     const reachable = new Set<string>(layerById.has("default") ? ["default"] : []);
     const followLinks = (key: TouchKeyIR) => {
-      if (key.nextlayer && layerById.has(key.nextlayer)) reachable.add(key.nextlayer);
+      if (key.nextlayer) {
+        const next = key.nextlayer;
+        if (layerById.has(next)) reachable.add(next);
+      }
       return true;
     };
     // First pass grows `reachable` while iterating it: a Set also yields the ids added during the loop.

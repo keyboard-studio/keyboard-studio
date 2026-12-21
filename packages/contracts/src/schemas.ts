@@ -7,11 +7,6 @@ import type { TouchKeyProvenance, TouchKeyIR, TouchLayoutIR } from "./keyboard-i
 import type { AxisFill, AxisFillSource } from "./axisFill";
 import type { Scale, ScriptClass } from "./axes";
 import type { StrategyId } from "./strategy";
-import { stripUndefined } from "./utils/charUtils";
-
-const strings = z.array(z.string());
-const optionalString = z.string().optional();
-const optionalNumber = z.number().optional();
 
 export const StrategyIdSchema = z.enum([
   "S-01", "S-02", "S-03", "S-04", "S-05", "S-06", "S-07", "S-08", "S-09", "S-10", "S-11", "S-12", "S-13",
@@ -79,33 +74,41 @@ type LooseOptional<T> = T extends (infer U)[]
     : T;
 
 // Parsing always materialises `provenance`, defaulting to DEFAULT_TOUCH_PROVENANCE.
-export const TouchKeyIRSchema: z.ZodType<LooseOptional<TouchKeyIR>> = z.lazy(() => {
-  const subKey = TouchKeyIRSchema.optional();
-  const subKeys = z.array(TouchKeyIRSchema).optional();
-  return z.object({
+// Every key gets a schema object of its own, here and below: schema identity is observable.
+export const TouchKeyIRSchema: z.ZodType<LooseOptional<TouchKeyIR>> = z.lazy(() =>
+  z.object({
     nodeId: z.string(),
     id: z.string(),
-    text: optionalString,
+    text: z.string().optional(),
     provenance: TouchKeyProvenanceSchema.optional().transform((p) => p ?? DEFAULT_TOUCH_PROVENANCE),
-    hint: optionalString,
-    output: optionalString,
-    nextlayer: optionalString,
-    sk: subKeys,
+    hint: z.string().optional(),
+    output: z.string().optional(),
+    nextlayer: z.string().optional(),
+    sk: z.array(TouchKeyIRSchema).optional(),
     flick: z
-      .object({ n: subKey, s: subKey, e: subKey, w: subKey, ne: subKey, nw: subKey, se: subKey, sw: subKey })
+      .object({
+        n: TouchKeyIRSchema.optional(),
+        s: TouchKeyIRSchema.optional(),
+        e: TouchKeyIRSchema.optional(),
+        w: TouchKeyIRSchema.optional(),
+        ne: TouchKeyIRSchema.optional(),
+        nw: TouchKeyIRSchema.optional(),
+        se: TouchKeyIRSchema.optional(),
+        sw: TouchKeyIRSchema.optional(),
+      })
       .optional(),
-    multitap: subKeys,
-    sp: optionalNumber,
-    width: optionalNumber,
-    pad: optionalNumber,
-  });
-});
+    multitap: z.array(TouchKeyIRSchema).optional(),
+    sp: z.number().optional(),
+    width: z.number().optional(),
+    pad: z.number().optional(),
+  }),
+);
 
 export const TouchLayoutIRSchema = z.object({
   platforms: z.array(
     z.object({
       id: z.enum(["phone", "tablet", "desktop"]),
-      font: optionalString,
+      font: z.string().optional(),
       layers: z.array(
         z.object({
           id: z.string(),
@@ -120,31 +123,29 @@ export const TouchLayoutIRSchema = z.object({
 export const DemoObjectSchema = z.object({
   filled_kmn: z.string().nullable().optional(),
   touch_layout_fragment: z.string().nullable().optional(),
-  sample_keys: strings.nullable().optional(),
-  sample_output: strings.nullable().optional(),
+  sample_keys: z.array(z.string()).nullable().optional(),
+  sample_output: z.array(z.string()).nullable().optional(),
 });
-
-const QuestionOptionSchema = z.object({ value: z.string(), label: z.string() });
 
 export const PatternQuestionSchema = z.object({
   id: z.string(),
   prompt: z.string(),
   answerType: AnswerTypeSchema,
-  options: z.array(QuestionOptionSchema).optional(),
-  default: optionalString,
+  options: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+  default: z.string().optional(),
   required: z.boolean().optional(),
 });
 
 export const TestVectorSchema = z.object({
-  input: strings,
+  input: z.array(z.string()),
   expectedOutput: z.string(),
-  description: optionalString,
+  description: z.string().optional(),
 });
 
 const ProvenanceEntrySchema = z.object({
   keyboard: z.string(),
-  rule: optionalString,
-  notes: optionalString,
+  rule: z.string().optional(),
+  notes: z.string().optional(),
 });
 
 export const PatternSchema = z.object({
@@ -152,7 +153,7 @@ export const PatternSchema = z.object({
   title: z.string(),
   description: z.string(),
   category: PatternCategorySchema,
-  appliesTo: strings,
+  appliesTo: z.array(z.string()),
   strategyId: StrategyIdSchema.optional(),
   combinesWith: z.array(StrategyIdSchema).optional(),
   origin: z.enum(["survey", "imported", "recognized"]).optional(),
@@ -160,18 +161,18 @@ export const PatternSchema = z.object({
   authorModified: z.boolean().optional(),
   questions: z.array(PatternQuestionSchema),
   kmnFragment: z.string(),
-  touchLayoutFragment: optionalString,
-  reorderRules: optionalString,
+  touchLayoutFragment: z.string().optional(),
+  reorderRules: z.string().optional(),
   tests: z.array(TestVectorSchema),
-  validatedForFamilies: strings,
-  sourceKeyboards: strings,
+  validatedForFamilies: z.array(z.string()),
+  sourceKeyboards: z.array(z.string()),
   reviewedBy: z.string(),
   reviewDate: z.string(),
-  frequencyInCorpus: optionalNumber,
+  frequencyInCorpus: z.number().optional(),
   provenance: z.array(ProvenanceEntrySchema).optional(),
   demo: z.union([z.string(), DemoObjectSchema, z.null()]).optional(),
-  group_visibility: optionalString,
-  priority: optionalNumber,
+  group_visibility: z.string().optional(),
+  priority: z.number().optional(),
 });
 
 // Only the fields the studio reads are checked; the rest of the IR passes through untouched.
@@ -196,53 +197,64 @@ export const CriterionSchema = z.discriminatedUnion("band", [
   z.object({ ...criterionBase, band: z.literal("red-checklist"), preSubmitChecklistText: z.string() }),
 ]);
 
-const scalarText = z.union([z.string(), z.number()]);
+// The raw forms below are built from scratch, never derived from the strict schemas above.
+const RawPatternQuestionSchema = z.object({
+  id: z.string(),
+  prompt: z.string(),
+  answerType: z.string(),
+  options: z.array(z.object({ value: z.string(), label: z.string() }).passthrough()).optional(),
+  default: z.string().optional(),
+  required: z.boolean().optional(),
+});
+
+const RawTestVectorSchema = z.object({
+  input: z.array(z.string()),
+  expectedOutput: z.string(),
+  description: z.string().optional(),
+});
+
+const RawProvenanceEntrySchema = z
+  .object({
+    keyboard: z.string(),
+    rule: z.string().optional(),
+    notes: z.string().optional(),
+  })
+  .passthrough();
+
+const RawDemoSchema = z.union([z.string(), z.object({}).passthrough(), z.null()]).optional();
 
 // Shape of a pattern file as authored (YAML): lenient scalars, unknown keys kept. toPattern() normalises it.
 export const RawPatternSchema = z
   .object({
-    id: scalarText,
+    id: z.union([z.string(), z.number()]),
     title: z.string(),
     description: z.string(),
     category: z.string(),
-    appliesTo: strings,
-    strategyId: optionalString,
-    combinesWith: strings.optional(),
-    questions: z.array(
-      z.object({
-        id: z.string(),
-        prompt: z.string(),
-        answerType: z.string(),
-        options: z.array(QuestionOptionSchema.passthrough()).optional(),
-        default: optionalString,
-        required: z.boolean().optional(),
-      }),
-    ),
+    appliesTo: z.array(z.string()),
+    strategyId: z.string().optional(),
+    combinesWith: z.array(z.string()).optional(),
+    questions: z.array(RawPatternQuestionSchema),
     kmnFragment: z.string(),
     touchLayoutFragment: z.string().nullish(),
     reorderRules: z.string().nullish(),
-    tests: z.array(TestVectorSchema),
-    validatedForFamilies: strings,
-    sourceKeyboards: strings,
-    reviewedBy: scalarText,
-    reviewDate: scalarText,
-    frequencyInCorpus: optionalNumber,
-    provenance: z.array(ProvenanceEntrySchema.passthrough()).optional(),
-    demo: z.union([z.string(), z.object({}).passthrough(), z.null()]).optional(),
-    group_visibility: optionalString,
-    priority: optionalNumber,
+    tests: z.array(RawTestVectorSchema),
+    validatedForFamilies: z.array(z.string()),
+    sourceKeyboards: z.array(z.string()),
+    reviewedBy: z.union([z.string(), z.number()]),
+    reviewDate: z.union([z.string(), z.number()]),
+    frequencyInCorpus: z.number().optional(),
+    provenance: z.array(RawProvenanceEntrySchema).optional(),
+    demo: RawDemoSchema,
+    group_visibility: z.string().optional(),
+    priority: z.number().optional(),
   })
   .passthrough();
 
 export type RawPattern = z.infer<typeof RawPatternSchema>;
 
-// Result spreads into a literal as optional keys that satisfy exactOptionalPropertyTypes.
-const defined = <T extends object>(obj: T) =>
-  stripUndefined(obj) as unknown as { [K in keyof T]?: Exclude<T[K], undefined> };
-
+// Field reads happen in this order, and a set optional scalar is read twice (test, then copy).
 export function toPattern(data: RawPattern): Pattern {
-  const text = (value: string | null | undefined) => (typeof value === "string" ? value : undefined);
-  return makePattern({
+  const required = {
     id: String(data.id),
     title: String(data.title),
     description: String(data.description),
@@ -255,17 +267,22 @@ export function toPattern(data: RawPattern): Pattern {
     sourceKeyboards: data.sourceKeyboards,
     reviewedBy: String(data.reviewedBy),
     reviewDate: String(data.reviewDate),
-    ...defined({
-      strategyId: data.strategyId as StrategyId | undefined,
-      combinesWith: data.combinesWith as StrategyId[] | undefined,
-      touchLayoutFragment: text(data.touchLayoutFragment),
-      reorderRules: text(data.reorderRules),
-      frequencyInCorpus: data.frequencyInCorpus,
-      provenance: data.provenance as Pattern["provenance"],
-      demo: data.demo as Pattern["demo"],
-      group_visibility: data.group_visibility,
-      priority: data.priority,
-    }),
+  };
+  const strategyId = data.strategyId as StrategyId | undefined;
+  const combinesWith = data.combinesWith as StrategyId[] | undefined;
+  const provenance = data.provenance as Pattern["provenance"];
+  const demo = data.demo as Pattern["demo"];
+  return makePattern({
+    ...required,
+    ...(strategyId !== undefined ? { strategyId } : {}),
+    ...(combinesWith !== undefined ? { combinesWith } : {}),
+    ...(typeof data.touchLayoutFragment === "string" ? { touchLayoutFragment: data.touchLayoutFragment } : {}),
+    ...(typeof data.reorderRules === "string" ? { reorderRules: data.reorderRules } : {}),
+    ...(data.frequencyInCorpus !== undefined ? { frequencyInCorpus: data.frequencyInCorpus } : {}),
+    ...(provenance !== undefined ? { provenance } : {}),
+    ...(demo !== undefined ? { demo } : {}),
+    ...(data.group_visibility !== undefined ? { group_visibility: data.group_visibility } : {}),
+    ...(data.priority !== undefined ? { priority: data.priority } : {}),
   });
 }
 

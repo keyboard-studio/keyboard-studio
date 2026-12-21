@@ -42,9 +42,9 @@ export type LinguistInventoryInit = {
 
 export interface LinguistInventory extends LinguistInventoryInit {}
 
-// Result spreads into a literal as optional keys that satisfy exactOptionalPropertyTypes.
-const defined = <T extends object>(obj: T) =>
-  stripUndefined(obj) as unknown as { [K in keyof T]?: Exclude<T[K], undefined> };
+// Reads a set field twice (test, then copy), as callers that pass accessors have always seen.
+const optional = <T extends object, K extends keyof T>(init: T, key: K) =>
+  (init[key] !== undefined ? { [key]: init[key] } : {}) as unknown as { [P in K]?: Exclude<T[P], undefined> };
 
 export function makeLinguistInventory(init: LinguistInventoryInit): LinguistInventory {
   return stripUndefined({
@@ -54,17 +54,14 @@ export function makeLinguistInventory(init: LinguistInventoryInit): LinguistInve
     mandatoryDiacriticsAndLigatures: init.mandatoryDiacriticsAndLigatures,
     languageSpecificPunctuation: init.languageSpecificPunctuation,
     numerals: init.numerals,
-    ...defined({
-      alphabetAuxiliary:
-        init.alphabetAuxiliary !== undefined ? stripUndefined(init.alphabetAuxiliary) : undefined,
-      digraphsAsPhonemeUnits: init.digraphsAsPhonemeUnits,
-      nuktaAndBorrowedSoundMarkers: init.nuktaAndBorrowedSoundMarkers,
-      independentVowels: init.independentVowels,
-      directionControlChars: init.directionControlChars,
-      syllabicFinalMarkers: init.syllabicFinalMarkers,
-      flags: init.flags,
-      sources: init.sources,
-    }),
+    ...(init.alphabetAuxiliary !== undefined ? { alphabetAuxiliary: stripUndefined(init.alphabetAuxiliary) } : {}),
+    ...optional(init, "digraphsAsPhonemeUnits"),
+    ...optional(init, "nuktaAndBorrowedSoundMarkers"),
+    ...optional(init, "independentVowels"),
+    ...optional(init, "directionControlChars"),
+    ...optional(init, "syllabicFinalMarkers"),
+    ...optional(init, "flags"),
+    ...optional(init, "sources"),
   });
 }
 

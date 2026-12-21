@@ -1,6 +1,5 @@
 import type { StrategyId } from "./strategy";
 import type { IRNodeRef } from "./keyboard-ir";
-import { stripUndefined } from "./utils/charUtils";
 
 export interface DemoObject {
   filled_kmn?: string | null;
@@ -71,9 +70,9 @@ export type PatternInit = {
 
 export interface Pattern extends PatternInit {}
 
-// Result spreads into a literal as optional keys that satisfy exactOptionalPropertyTypes.
-const defined = <T extends object>(obj: T) =>
-  stripUndefined(obj) as unknown as { [K in keyof T]?: Exclude<T[K], undefined> };
+// Reads a set field twice (test, then copy), as callers that pass accessors have always seen.
+const optional = <T extends object, K extends keyof T>(init: T, key: K) =>
+  (init[key] !== undefined ? { [key]: init[key] } : {}) as unknown as { [P in K]?: Exclude<T[P], undefined> };
 
 // Result lists the required fields first, then the optional ones that are set.
 export function makePattern(init: PatternInit): Pattern {
@@ -90,19 +89,17 @@ export function makePattern(init: PatternInit): Pattern {
     sourceKeyboards: init.sourceKeyboards,
     reviewedBy: init.reviewedBy,
     reviewDate: init.reviewDate,
-    ...defined({
-      strategyId: init.strategyId,
-      combinesWith: init.combinesWith,
-      origin: init.origin,
-      ownedNodes: init.ownedNodes,
-      authorModified: init.authorModified,
-      touchLayoutFragment: init.touchLayoutFragment,
-      reorderRules: init.reorderRules,
-      frequencyInCorpus: init.frequencyInCorpus,
-      provenance: init.provenance,
-      demo: init.demo,
-      group_visibility: init.group_visibility,
-      priority: init.priority,
-    }),
+    ...optional(init, "strategyId"),
+    ...optional(init, "combinesWith"),
+    ...optional(init, "origin"),
+    ...optional(init, "ownedNodes"),
+    ...optional(init, "authorModified"),
+    ...optional(init, "touchLayoutFragment"),
+    ...optional(init, "reorderRules"),
+    ...optional(init, "frequencyInCorpus"),
+    ...optional(init, "provenance"),
+    ...optional(init, "demo"),
+    ...optional(init, "group_visibility"),
+    ...optional(init, "priority"),
   };
 }

@@ -1,4 +1,8 @@
 import type { IRPath, AssignableTo, ArrayIndex } from "./ir-path";
+import { ARRAY_INDEX } from "./ir-path";
+
+// Loading this file has always loaded ir-path; the value use keeps the import from being elided.
+void ARRAY_INDEX;
 
 type IsTrue<T extends true> = T;
 type I = ArrayIndex;

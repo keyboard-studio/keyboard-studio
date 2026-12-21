@@ -10,8 +10,8 @@ export function buildProducedSet(ir: KeyboardIR, options?: BuildProducedSetOptio
   const stores = new Map<string, IRStore>(ir.stores.map((s) => [s.name, s]));
   const produced = new Set<string>();
 
-  const add = (text: string) => {
-    for (const ch of text.normalize("NFC")) {
+  const addAll = (normalized: string) => {
+    for (const ch of normalized) {
       const cp = ch.codePointAt(0)!;
       if (cp > 0x1f && cp !== 0x7f && (includeSpace || cp !== 0x20)) produced.add(ch);
     }
@@ -19,22 +19,27 @@ export function buildProducedSet(ir: KeyboardIR, options?: BuildProducedSetOptio
 
   const walk = (output: readonly OutputElement[]) => {
     // Adjacent chars are normalised together so that base + combining mark yields the precomposed character.
-    let run: string[] = [];
+    const run: string[] = [];
     const flush = () => {
-      add(run.join(""));
-      run = [];
+      if (run.length > 0) addAll(run.join("").normalize("NFC"));
+      run.length = 0;
     };
     for (const elem of output) {
-      if (elem.kind === "char") {
-        run.push(elem.value);
-        continue;
-      }
-      flush();
-      if (elem.kind === "index" || elem.kind === "outs") {
-        const store = stores.get(elem.storeRef);
-        if (store !== undefined) {
-          for (const item of store.items) if (item.kind === "char") add(item.value);
+      switch (elem.kind) {
+        case "char":
+          run.push(elem.value);
+          break;
+        case "index":
+        case "outs": {
+          flush();
+          const store = stores.get(elem.storeRef);
+          if (store !== undefined) {
+            for (const item of store.items) if (item.kind === "char") addAll(item.value.normalize("NFC"));
+          }
+          break;
         }
+        default:
+          flush();
       }
     }
     flush();

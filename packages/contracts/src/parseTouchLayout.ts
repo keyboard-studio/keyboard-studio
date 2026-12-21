@@ -1,7 +1,6 @@
 import type { TouchLayoutIR, TouchKeyIR, IRNodeRef, TouchKeyProvenance } from "./keyboard-ir";
 import type { VirtualFS } from "./virtualFS";
 import { TouchKeyProvenanceSchema, DEFAULT_TOUCH_PROVENANCE } from "./schemas";
-import { stripUndefined } from "./utils/charUtils";
 
 // The ES2022 lib this package compiles against does not declare TextDecoder.
 declare const TextDecoder: {
@@ -48,25 +47,20 @@ function toNumber(value: Numeric | undefined): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-// Result spreads into a literal as optional keys that satisfy exactOptionalPropertyTypes.
-const defined = <T extends object>(obj: T) =>
-  stripUndefined(obj) as unknown as { [K in keyof T]?: Exclude<T[K], undefined> };
-
 function convertKey(raw: RawKey, nextId: () => string): TouchKeyIR {
   const key: TouchKeyIR = {
     nodeId: nextId(),
     id: raw.id ?? "",
     provenance: readProvenance(raw[PROVENANCE_WIRE_KEY]),
-    ...defined({
-      text: raw.text,
-      output: raw.output,
-      nextlayer: raw.nextlayer,
-      hint: typeof raw.hint === "string" && raw.hint ? raw.hint : undefined,
-      sp: toNumber(raw.sp),
-      width: toNumber(raw.width),
-      pad: toNumber(raw.pad),
-    }),
   };
+  if (raw.text !== undefined) key.text = raw.text;
+  if (raw.output !== undefined) key.output = raw.output;
+  if (raw.nextlayer !== undefined) key.nextlayer = raw.nextlayer;
+  if (typeof raw.hint === "string" && raw.hint.length > 0) key.hint = raw.hint;
+  for (const field of ["sp", "width", "pad"] as const) {
+    const n = toNumber(raw[field]);
+    if (n !== undefined) key[field] = n;
+  }
   const convertAll = (keys: RawKey[]) => keys.map((k) => convertKey(k, nextId));
   if (Array.isArray(raw.sk) && raw.sk.length > 0) key.sk = convertAll(raw.sk);
   if (Array.isArray(raw.multitap) && raw.multitap.length > 0) key.multitap = convertAll(raw.multitap);

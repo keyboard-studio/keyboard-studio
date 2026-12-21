@@ -16,23 +16,29 @@ export interface SurveySession {
   confirmedInventory: string[];
 }
 
-const unique = (values: string[]) => [...new Set(values)];
-
 export function mergePhaseResults(
   irAxes: Partial<DiscoveryAxisVector>,
   phaseResults: SurveyPhaseResult[],
 ): SurveySession {
+  const axes = phaseResults.reduce<Partial<DiscoveryAxisVector>>((acc, phase) => ({ ...acc, ...phase.computedAxes }), {
+    ...irAxes,
+  });
+  const selectedPatternIds = [...new Set(phaseResults.flatMap((p) => p.selectedPatternIds ?? []))];
+  const assignments = mergeAssignments(phaseResults.map((p) => p.assignments));
+  const confirmed = new Set<string>();
+  for (const phase of phaseResults) {
+    for (const raw of phase.confirmedInventory ?? []) {
+      const g = raw.normalize("NFC").trim();
+      if (g.length > 0) confirmed.add(g);
+    }
+  }
   return {
-    axes: phaseResults.reduce<Partial<DiscoveryAxisVector>>((acc, phase) => Object.assign(acc, phase.computedAxes), {
-      ...irAxes,
-    }),
+    axes,
     irAxes: { ...irAxes },
     phaseResults,
-    selectedPatternIds: unique(phaseResults.flatMap((p) => p.selectedPatternIds ?? [])),
-    assignments: mergeAssignments(phaseResults.map((p) => p.assignments)),
-    confirmedInventory: unique(
-      phaseResults.flatMap((p) => p.confirmedInventory ?? []).map((raw) => raw.normalize("NFC").trim()),
-    ).filter((g) => g.length > 0),
+    selectedPatternIds,
+    assignments,
+    confirmedInventory: [...confirmed],
   };
 }
 

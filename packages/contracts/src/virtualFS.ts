@@ -14,7 +14,7 @@ export interface VirtualFS {
 }
 
 export function createVirtualFS(entries?: VirtualFSEntry[]): VirtualFS {
-  const store = new Map<string, VirtualFSEntry>((entries ?? []).map((entry) => [entry.path, entry]));
+  const store = new Map<string, VirtualFSEntry>((entries ?? []).map((e) => [e.path, e]));
   return {
     get(path) {
       return store.get(path);
@@ -28,12 +28,12 @@ export function createVirtualFS(entries?: VirtualFSEntry[]): VirtualFS {
       return store.delete(path);
     },
     list(prefix) {
-      const paths = [...store.keys()];
-      return prefix === undefined ? paths : paths.filter((path) => path.startsWith(prefix));
+      const keys = [...store.keys()];
+      return prefix === undefined ? keys : keys.filter((k) => k.startsWith(prefix));
     },
     entries(prefix) {
       const all = [...store.values()];
-      return prefix === undefined ? all : all.filter((entry) => entry.path.startsWith(prefix));
+      return prefix === undefined ? all : all.filter((e) => e.path.startsWith(prefix));
     },
   };
 }

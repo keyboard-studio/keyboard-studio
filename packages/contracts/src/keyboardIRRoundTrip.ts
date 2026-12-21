@@ -1,4 +1,15 @@
-import type { KeyboardIR, IRHeader, IRRule, StoreItem, ContextElement, OutputElement } from "./keyboard-ir";
+import type {
+  KeyboardIR,
+  IRHeader,
+  IRStore,
+  IRGroup,
+  IRRule,
+  StoreItem,
+  ContextElement,
+  OutputElement,
+  RawKmnFragment,
+} from "./keyboard-ir";
+import type { Pattern } from "./pattern";
 
 export interface SemanticDifference {
   path: string;
@@ -15,11 +26,12 @@ export interface SemanticEquivalenceResult {
 type Report = (path: string, a: unknown, b: unknown, reason: string) => void;
 type Element = StoreItem | ContextElement | OutputElement;
 type LooseElement = Record<string, unknown>;
-type ElementKeys = Record<string, (el: LooseElement) => string>;
+type KeyOf = (el: LooseElement) => string;
+type ElementKeys = Map<unknown, KeyOf>;
 
-function sortedPair<T>(a: T[], b: T[], key: (item: T) => string): [T[], T[]] {
-  const byKey = (x: T, y: T) => key(x).localeCompare(key(y));
-  return [[...a].sort(byKey), [...b].sort(byKey)];
+// Parameter and comparator names below are the ones the engine quotes in its TypeErrors for malformed IRs.
+function sortBoth<T>(a: T[], b: T[], compare: (x: T, y: T) => number): [T[], T[]] {
+  return [[...a].sort(compare), [...b].sort(compare)];
 }
 
 const sameWhenSet = (x: unknown, y: unknown) => (x ?? undefined) === (y ?? undefined);
@@ -31,36 +43,36 @@ function pairwise<T>(a: T[], b: T[], mismatch: () => void, each: (x: T, y: T, i:
 }
 
 const normModifiers = (mods: string[]) => [...mods].sort().join("+");
-const indexKey = (el: LooseElement) => `index:${el.storeRef}:${el.offset}`;
+const indexKey: KeyOf = (el) => `index:${el.storeRef}:${el.offset}`;
 
 // Two elements of one family are the same when their keys match. A kind the family lacks keys by its JSON.
-const COMMON_KEYS: ElementKeys = {
-  char: (el) => `char:${el.value}`,
-  deadkey: (el) => `dk:${el.id}`,
-  raw: (el) => `raw:${el.text}`,
-};
-const STORE_ITEM_KEYS: ElementKeys = {
+const COMMON_KEYS: [string, KeyOf][] = [
+  ["char", (el) => `char:${el.value}`],
+  ["deadkey", (el) => `dk:${el.id}`],
+  ["raw", (el) => `raw:${el.text}`],
+];
+const STORE_ITEM_KEYS: ElementKeys = new Map<unknown, KeyOf>([
   ...COMMON_KEYS,
-  vkey: (el) => `vkey:${el.name}`,
-  any: () => "any",
-};
-const CONTEXT_KEYS: ElementKeys = {
+  ["vkey", (el) => `vkey:${el.name}`],
+  ["any", () => "any"],
+]);
+const CONTEXT_KEYS: ElementKeys = new Map<unknown, KeyOf>([
   ...COMMON_KEYS,
   // Modifier order is not significant.
-  vkey: (el) => `vkey:${el.name}|${normModifiers(el.modifiers as string[])}`,
-  any: (el) => `any:${el.storeRef}`,
-  notany: (el) => `notany:${el.storeRef}`,
-  context: (el) => `ctx:${el.offset}`,
-  index: indexKey,
-  baselayout: (el) => `baselayout:${el.value}`,
-};
-const OUTPUT_KEYS: ElementKeys = {
+  ["vkey", (el) => `vkey:${el.name}|${normModifiers(el.modifiers as string[])}`],
+  ["any", (el) => `any:${el.storeRef}`],
+  ["notany", (el) => `notany:${el.storeRef}`],
+  ["context", (el) => `ctx:${el.offset}`],
+  ["index", indexKey],
+  ["baselayout", (el) => `baselayout:${el.value}`],
+]);
+const OUTPUT_KEYS: ElementKeys = new Map<unknown, KeyOf>([
   ...COMMON_KEYS,
-  beep: () => "beep",
-  index: indexKey,
-  outs: (el) => `outs:${el.storeRef}`,
-  useGroup: (el) => `useGroup:${el.groupName}`,
-};
+  ["beep", () => "beep"],
+  ["index", indexKey],
+  ["outs", (el) => `outs:${el.storeRef}`],
+  ["useGroup", (el) => `useGroup:${el.groupName}`],
+]);
 
 function compareElements(
   a: Element[],
@@ -70,7 +82,10 @@ function compareElements(
   keys: ElementKeys,
   report: Report,
 ): void {
-  const keyOf = (el: Element) => (Object.hasOwn(keys, el.kind) ? keys[el.kind]!(el) : JSON.stringify(el));
+  const keyOf = (el: Element): string => {
+    const key = keys.get(el.kind);
+    return key ? key(el) : JSON.stringify(el);
+  };
   pairwise(
     a,
     b,
@@ -81,24 +96,49 @@ function compareElements(
   );
 }
 
+function compareStringArray(a: string[], b: string[], path: string, reason: string, report: Report): void {
+  if (a.join("\0") !== b.join("\0")) report(path, a, b, reason);
+}
+
 function compareHeader(a: IRHeader, b: IRHeader, report: Report): void {
-  const scalar = (field: "keyboardId" | "name" | "copyright" | "version", reason: string) => {
-    if (a[field] !== b[field]) report(`header.${field}`, a[field], b[field], reason);
+  const scalar = (x: unknown, y: unknown, field: string, reason: string) => {
+    if (x !== y) report(`header.${field}`, x, y, reason);
   };
-  const list = (field: string, x: string[], y: string[], reason: string) => {
-    if (x.join("\0") !== y.join("\0")) report(`header.${field}`, x, y, reason);
-  };
-  scalar("keyboardId", "keyboard ID differs");
-  scalar("name", "display name differs");
-  list("bcp47", [...a.bcp47].sort(), [...b.bcp47].sort(), "BCP47 language tag set differs");
-  scalar("copyright", "copyright string differs");
-  scalar("version", "version string differs");
-  list("targets", [...a.targets].sort(), [...b.targets].sort(), "target platform set differs");
-  list(
-    "storeDirectives",
+  scalar(a.keyboardId, b.keyboardId, "keyboardId", "keyboard ID differs");
+  scalar(a.name, b.name, "name", "display name differs");
+  compareStringArray([...a.bcp47].sort(), [...b.bcp47].sort(), "header.bcp47", "BCP47 language tag set differs", report);
+  scalar(a.copyright, b.copyright, "copyright", "copyright string differs");
+  scalar(a.version, b.version, "version", "version string differs");
+  compareStringArray([...a.targets].sort(), [...b.targets].sort(), "header.targets", "target platform set differs", report);
+  compareStringArray(
     a.storeDirectives,
     b.storeDirectives,
+    "header.storeDirectives",
     "file-level store directives differ (order is significant)",
+    report,
+  );
+}
+
+function compareStores(a: IRStore[], b: IRStore[], report: Report): void {
+  const [sortedA, sortedB] = sortBoth(a, b, (x, y) => x.name.localeCompare(y.name));
+  pairwise(
+    sortedA,
+    sortedB,
+    () => report("stores", sortedA.map((s) => s.name), sortedB.map((s) => s.name), "store count differs"),
+    (sa, sb) => {
+      const path = `stores[name=${JSON.stringify(sa.name)}]`;
+      if (sa.name !== sb.name) {
+        report(path, sa.name, sb.name, "store name differs after sorting");
+        return;
+      }
+      const sysA = sa.isSystem ?? false;
+      const sysB = sb.isSystem ?? false;
+      if (sysA !== sysB) report(`${path}.isSystem`, sysA, sysB, "system-store flag differs");
+      if (!sameWhenSet(sa.targetSelector, sb.targetSelector)) {
+        report(`${path}.targetSelector`, sa.targetSelector, sb.targetSelector, "target-selector differs");
+      }
+      compareElements(sa.items, sb.items, `${path}.items`, "store item", STORE_ITEM_KEYS, report);
+    },
   );
 }
 
@@ -113,6 +153,86 @@ function compareRule(a: IRRule, b: IRRule, path: string, report: Report): void {
   }
 }
 
+function compareGroups(a: IRGroup[], b: IRGroup[], report: Report): void {
+  pairwise(
+    a,
+    b,
+    () => report("groups", a.map((g) => g.name), b.map((g) => g.name), "group count differs"),
+    (ga, gb, i) => {
+      const path = `groups[${i}](name=${JSON.stringify(ga.name)})`;
+      if (ga.name !== gb.name) report(`${path}.name`, ga.name, gb.name, "group name differs");
+      if ((ga.usingKeys ?? false) !== (gb.usingKeys ?? false)) {
+        report(
+          `${path}.usingKeys`,
+          ga.usingKeys,
+          gb.usingKeys,
+          "usingKeys flag differs (affects whether context conditions fire)",
+        );
+      }
+      if ((ga.readonly ?? false) !== (gb.readonly ?? false)) {
+        report(`${path}.readonly`, ga.readonly, gb.readonly, "readonly flag differs");
+      }
+      const ra = ga.rules ?? [];
+      const rb = gb.rules ?? [];
+      pairwise(
+        ra,
+        rb,
+        () => report(`${path}.rules`, ra.length, rb.length, "rule count differs"),
+        (ruleA, ruleB, j) => compareRule(ruleA, ruleB, `${path}.rules[${j}]`, report),
+      );
+    },
+  );
+}
+
+function compareRaw(a: RawKmnFragment[], b: RawKmnFragment[], report: Report): void {
+  const [sortedA, sortedB] = sortBoth(a, b, (x, y) => x.sourceText.localeCompare(y.sourceText));
+  pairwise(
+    sortedA,
+    sortedB,
+    () => report("raw", sortedA.length, sortedB.length, "raw fragment count differs"),
+    (ra, rb, i) => {
+      if (ra.sourceText !== rb.sourceText) {
+        report(`raw[${i}].sourceText`, ra.sourceText, rb.sourceText, "raw fragment source text differs");
+      }
+      if (ra.reason !== rb.reason) {
+        report(`raw[${i}].reason`, ra.reason, rb.reason, "raw fragment opaque-feature reason differs");
+      }
+    },
+  );
+}
+
+function compareIgnoringNodeIds<T extends { nodeIds?: unknown }>(
+  a: T | undefined,
+  b: T | undefined,
+  path: string,
+  missing: string,
+  differs: string,
+  report: Report,
+): void {
+  if (a === undefined && b === undefined) return;
+  const json = (v: T) => JSON.stringify(JSON.parse(JSON.stringify({ ...v, nodeIds: undefined })));
+  if (a === undefined || b === undefined) report(path, a, b, missing);
+  else if (json(a) !== json(b)) report(path, a, b, differs);
+}
+
+function compareRecognizedPatterns(a: Pattern[], b: Pattern[], report: Report): void {
+  const [sortedA, sortedB] = sortBoth(a, b, (x, y) => x.id.localeCompare(y.id));
+  pairwise(
+    sortedA,
+    sortedB,
+    () =>
+      report(
+        "recognizedPatterns",
+        sortedA.map((p) => p.id),
+        sortedB.map((p) => p.id),
+        "recognized pattern count differs",
+      ),
+    (pa, pb, i) => {
+      if (pa.id !== pb.id) report(`recognizedPatterns[${i}].id`, pa.id, pb.id, "recognized pattern id differs");
+    },
+  );
+}
+
 // Compares keyboard behaviour only and collects every difference. Ignored: origin, nodeIds, comments,
 // trailing comments, ownedByPattern, and the order of stores, raw fragments, bcp47 tags and targets.
 export function assertSemanticEquivalence(a: KeyboardIR, b: KeyboardIR): SemanticEquivalenceResult {
@@ -120,108 +240,26 @@ export function assertSemanticEquivalence(a: KeyboardIR, b: KeyboardIR): Semanti
   const report: Report = (path, x, y, reason) => {
     differences.push({ path, a: x, b: y, reason });
   };
-
   compareHeader(a.header, b.header, report);
-
-  const [storesA, storesB] = sortedPair(a.stores, b.stores, (s) => s.name);
-  pairwise(
-    storesA,
-    storesB,
-    () => report("stores", storesA.map((s) => s.name), storesB.map((s) => s.name), "store count differs"),
-    (x, y) => {
-      const path = `stores[name=${JSON.stringify(x.name)}]`;
-      if (x.name !== y.name) {
-        report(path, x.name, y.name, "store name differs after sorting");
-        return;
-      }
-      const systemX = x.isSystem ?? false;
-      const systemY = y.isSystem ?? false;
-      if (systemX !== systemY) report(`${path}.isSystem`, systemX, systemY, "system-store flag differs");
-      if (!sameWhenSet(x.targetSelector, y.targetSelector)) {
-        report(`${path}.targetSelector`, x.targetSelector, y.targetSelector, "target-selector differs");
-      }
-      compareElements(x.items, y.items, `${path}.items`, "store item", STORE_ITEM_KEYS, report);
-    },
-  );
-
-  pairwise(
-    a.groups,
-    b.groups,
-    () => report("groups", a.groups.map((g) => g.name), b.groups.map((g) => g.name), "group count differs"),
-    (x, y, i) => {
-      const path = `groups[${i}](name=${JSON.stringify(x.name)})`;
-      if (x.name !== y.name) report(`${path}.name`, x.name, y.name, "group name differs");
-      if ((x.usingKeys ?? false) !== (y.usingKeys ?? false)) {
-        report(
-          `${path}.usingKeys`,
-          x.usingKeys,
-          y.usingKeys,
-          "usingKeys flag differs (affects whether context conditions fire)",
-        );
-      }
-      if ((x.readonly ?? false) !== (y.readonly ?? false)) {
-        report(`${path}.readonly`, x.readonly, y.readonly, "readonly flag differs");
-      }
-      const rulesX = x.rules ?? [];
-      const rulesY = y.rules ?? [];
-      pairwise(
-        rulesX,
-        rulesY,
-        () => report(`${path}.rules`, rulesX.length, rulesY.length, "rule count differs"),
-        (ruleX, ruleY, j) => compareRule(ruleX, ruleY, `${path}.rules[${j}]`, report),
-      );
-    },
-  );
-
-  const [rawA, rawB] = sortedPair(a.raw, b.raw, (r) => r.sourceText);
-  pairwise(
-    rawA,
-    rawB,
-    () => report("raw", rawA.length, rawB.length, "raw fragment count differs"),
-    (x, y, i) => {
-      if (x.sourceText !== y.sourceText) {
-        report(`raw[${i}].sourceText`, x.sourceText, y.sourceText, "raw fragment source text differs");
-      }
-      if (x.reason !== y.reason) {
-        report(`raw[${i}].reason`, x.reason, y.reason, "raw fragment opaque-feature reason differs");
-      }
-    },
-  );
-
-  const structural = (field: "touchLayout" | "visualKeyboard", missing: string, differs: string) => {
-    const x = a[field];
-    const y = b[field];
-    if (x === undefined && y === undefined) return;
-    const json = (value: typeof x) => JSON.stringify(JSON.parse(JSON.stringify({ ...value, nodeIds: undefined })));
-    if (x === undefined || y === undefined) report(field, x, y, missing);
-    else if (json(x) !== json(y)) report(field, x, y, differs);
-  };
-  structural(
+  compareStores(a.stores, b.stores, report);
+  compareGroups(a.groups, b.groups, report);
+  compareRaw(a.raw, b.raw, report);
+  compareIgnoringNodeIds(
+    a.touchLayout,
+    b.touchLayout,
     "touchLayout",
     "one IR has a touch layout and the other does not",
     "touch layout platforms/layers/keys differ (nodeIds excluded)",
+    report,
   );
-  structural(
+  compareIgnoringNodeIds(
+    a.visualKeyboard,
+    b.visualKeyboard,
     "visualKeyboard",
     "one IR has a visual keyboard and the other does not",
     "visual keyboard layers/keys differ (nodeIds excluded)",
+    report,
   );
-
-  const [patternsA, patternsB] = sortedPair(a.recognizedPatterns, b.recognizedPatterns, (p) => p.id);
-  pairwise(
-    patternsA,
-    patternsB,
-    () =>
-      report(
-        "recognizedPatterns",
-        patternsA.map((p) => p.id),
-        patternsB.map((p) => p.id),
-        "recognized pattern count differs",
-      ),
-    (x, y, i) => {
-      if (x.id !== y.id) report(`recognizedPatterns[${i}].id`, x.id, y.id, "recognized pattern id differs");
-    },
-  );
-
+  compareRecognizedPatterns(a.recognizedPatterns, b.recognizedPatterns, report);
   return { equivalent: differences.length === 0, differences };
 }
