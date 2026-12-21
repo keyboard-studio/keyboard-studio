@@ -2,8 +2,10 @@
 // NAMES and canonical decompositions for ANY codepoint -- this is what lets the name
 // parser ("LATIN SMALL LETTER B WITH HOOK" -> B) generalize past the curated set.
 //
-// Lazily parsed on first use. If the file has not been fetched (run fetch-data.ts),
-// every accessor returns null and callers fall back to the offline supplement.
+// Reads the repo-wide pinned UCD copy at lib/ucd/UnicodeData.txt (pinned with the
+// other lib/ucd files; kbgen no longer vendors its own copy). Lazily parsed on first
+// use. If the file is absent, every accessor returns null and callers fall back to
+// the offline supplement.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +14,7 @@ import { codepointOf } from '../analyze.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const FILE = path.join(__dirname, '..', 'data', 'unicode', 'UnicodeData.txt');
+const FILE = path.join(__dirname, '..', '..', '..', 'lib', 'ucd', 'UnicodeData.txt');
 
 interface UcdEntry {
   name: string;

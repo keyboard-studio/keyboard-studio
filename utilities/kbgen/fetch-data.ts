@@ -8,8 +8,7 @@
 // policy (pinned source + SHA256). The human-readable specs are referenced for
 // maintainers; the engine consumes only the machine-readable files fetched here.
 //
-//   UnicodeData.txt  - char names, general category, canonical decomposition (UAX #44)
-//                      https://www.unicode.org/reports/tr44/
+//   (UnicodeData.txt is read from the repo-wide lib/ucd/ pin, not fetched here)
 //   confusables.txt  - visual confusable skeletons (UTS #39)
 //                      https://www.unicode.org/reports/tr39/
 //
@@ -32,8 +31,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UNICODE_VERSION = '16.0.0';
 const DATA = path.join(__dirname, 'data');
 
+// UnicodeData.txt is not fetched here: kbgen reads the repo-wide pinned copy at
+// lib/ucd/UnicodeData.txt (see sources/ucd.ts).
 const UNICODE_FILES: Record<string, string> = {
-  'unicode/UnicodeData.txt': `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/UnicodeData.txt`,
   'unicode/confusables.txt': `https://www.unicode.org/Public/security/${UNICODE_VERSION}/confusables.txt`,
 };
 

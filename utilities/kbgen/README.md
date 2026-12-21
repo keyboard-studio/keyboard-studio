@@ -38,7 +38,7 @@ SHA256-verified external-keyboard policy); the human-readable specs are linked f
 npx tsx utilities/kbgen/fetch-data.ts     # no locale arguments
 ```
 
-This writes `data/unicode/{UnicodeData.txt,confusables.txt}` and `data/SOURCES.json` (pin + checksums). Pinned: **Unicode 16.0.0** (see [fetch-data.ts](fetch-data.ts)).
+This writes `data/unicode/confusables.txt` and `data/SOURCES.json` (pin + checksums). Pinned: **Unicode 16.0.0** (see [fetch-data.ts](fetch-data.ts)). Character names come from the repo-wide pinned `lib/ucd/UnicodeData.txt` (Unicode 17.0.0), not a kbgen-local copy.
 
 CLDR exemplars are **not** fetched here. kbgen's former per-locale `data/cldr/<locale>.json` snapshots were retired in favour of the engine's pinned CLDR+SLDR exemplar index (spec 044 FR-015: one exemplar path repo-wide) — `--locale` resolves through [sources/cldr.ts](sources/cldr.ts) with no fetch step, and each placement map records the index's CLDR release and SLDR commit under `source`. See the retirement note in [INTEGRATION.md](INTEGRATION.md).
 

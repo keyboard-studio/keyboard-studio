@@ -102,3 +102,8 @@ lib/ucd/*
 
 # speckit_rounds.py session transcripts (raw Claude output, per-machine)
 specs/*/rounds/
+
+# glottolog-cldf raw CSVs: codegen inputs only, SHA-256-pinned in
+# scripts/glottolog-version.json; regenerate via `pnpm run fetch-glottolog`.
+# The derived packages/glottolog/src/generated/index.ts stays committed.
+packages/glottolog/data/glottolog/*.csv

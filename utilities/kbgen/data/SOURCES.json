@@ -6,11 +6,6 @@
     "confusables": "https://www.unicode.org/reports/tr39/"
   },
   "files": {
-    "unicode/UnicodeData.txt": {
-      "url": "https://www.unicode.org/Public/16.0.0/ucd/UnicodeData.txt",
-      "bytes": 2175362,
-      "sha256": "ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f"
-    },
     "unicode/confusables.txt": {
       "url": "https://www.unicode.org/Public/security/16.0.0/confusables.txt",
       "bytes": 722509,
