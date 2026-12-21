@@ -1,5 +1,5 @@
-import type { TouchLayoutIR, TouchKeyIR } from "./keyboard-ir";
-import { toUPlusNotation } from "./utils/charUtils";
+import type { TouchLayoutIR, TouchKeyIR } from "./keyboard-ir.js";
+import { toUPlusNotation } from "./utils/charUtils.js";
 
 export interface TouchCoverageResult {
   uncovered: readonly string[];

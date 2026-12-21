@@ -9,6 +9,14 @@ export interface CompileArtifact {
 
 export type CompilerDiagnostic = LintFinding & { layer: "A" };
 
+export interface CompileResult {
+  success: boolean;
+  artifacts: CompileArtifact[];
+  diagnostics: CompilerDiagnostic[];
+  compileMs: number;
+  isWarmCompile: boolean;
+}
+
 export type CompileResultInit = {
   success: boolean;
   artifacts: CompileArtifact[];
@@ -16,8 +24,6 @@ export type CompileResultInit = {
   compileMs: number;
   isWarmCompile: boolean;
 };
-
-export interface CompileResult extends CompileResultInit {}
 
 export function makeCompileResult(init: CompileResultInit): CompileResult {
   return {

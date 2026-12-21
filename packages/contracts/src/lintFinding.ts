@@ -19,7 +19,13 @@ export interface SourceLocation {
   endColumn?: number;
 }
 
-export type LintCode = `KM_${"ERROR" | "WARN" | "HINT" | "FATAL" | "INFO" | "LINT"}_${string}`;
+export type LintCode =
+  | `KM_ERROR_${string}`
+  | `KM_WARN_${string}`
+  | `KM_HINT_${string}`
+  | `KM_FATAL_${string}`
+  | `KM_INFO_${string}`
+  | `KM_LINT_${string}`;
 
 export type LintFindingOrigin = "authored" | "upstream";
 

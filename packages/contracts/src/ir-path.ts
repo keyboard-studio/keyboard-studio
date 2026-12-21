@@ -5,8 +5,8 @@ import type {
   StoreItem,
   ContextElement,
   OutputElement,
-} from "./keyboard-ir";
-import type { Pattern } from "./pattern";
+} from "./keyboard-ir.js";
+import type { Pattern } from "./pattern.js";
 
 export type ArrayIndex = { readonly kind: "[]" };
 
@@ -15,20 +15,21 @@ export const ARRAY_INDEX: ArrayIndex = { kind: "[]" } as const;
 export type PathSegment = string | ArrayIndex;
 
 // A path may end at these types but never descends into them.
-type Primitive = string | number | boolean | null | undefined | symbol | bigint;
-type Opaque = StoreItem | ContextElement | OutputElement | Pattern | RawKmnFragment;
+type PrimitiveLike = string | number | boolean | null | undefined | symbol | bigint;
+type AtomicLeaf = StoreItem | ContextElement | OutputElement | Pattern | RawKmnFragment;
 
-type MaxDepth = 12;
+type BoundaryType = TouchKeyIR;
+type MAX_PATH_DEPTH = 12;
 
 // Union of every segment tuple that starts with Acc and continues into T; Depth counts the steps taken.
 type PathsInto<T, Acc extends readonly PathSegment[], Depth extends readonly unknown[] = []> =
-  Depth["length"] extends MaxDepth
+  Depth["length"] extends MAX_PATH_DEPTH
     ? Acc
-    : [T] extends [Primitive]
+    : [T] extends [PrimitiveLike]
       ? Acc
-      : [T] extends [Opaque]
+      : [T] extends [AtomicLeaf]
         ? Acc
-        : [T] extends [TouchKeyIR]
+        : [T] extends [BoundaryType]
           ? Acc
           : T extends undefined
             ? never

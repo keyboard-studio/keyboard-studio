@@ -1,4 +1,8 @@
-export type CriteriaBand = "scaffolder-bake" | "layer-c-enforce" | "yellow-survey" | "red-checklist";
+export type CriteriaBand =
+  | "scaffolder-bake"
+  | "layer-c-enforce"
+  | "yellow-survey"
+  | "red-checklist";
 
 export type DiscusPrinciple =
   | "discoverability"

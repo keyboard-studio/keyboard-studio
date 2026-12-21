@@ -35,17 +35,14 @@ export interface PublishPRResult {
   commitSha: string;
 }
 
-type SharedPublishError =
-  | { kind: "rate-limit"; message: string; retryAfterSeconds: number }
-  | { kind: "branch-exists"; message: string; branchName: string }
-  | { kind: "network"; message: string }
-  | { kind: "unknown"; message: string; cause?: unknown };
-
 // publishPR rejects with one of these objects, not with an Error.
 export type PublishPRError =
   | { kind: "auth"; message: string }
   | { kind: "scope"; message: string; required: readonly string[] }
-  | SharedPublishError;
+  | { kind: "rate-limit"; message: string; retryAfterSeconds: number }
+  | { kind: "branch-exists"; message: string; branchName: string }
+  | { kind: "network"; message: string }
+  | { kind: "unknown"; message: string; cause?: unknown };
 
 export interface ManagedPRAttribution {
   displayName: string;
@@ -67,7 +64,10 @@ export type PublishManagedPRError =
   | { kind: "proxy-rejected"; message: string; httpStatus: number }
   | { kind: "proxy-unavailable"; message: string }
   | { kind: "upstream-failure"; message: string }
-  | SharedPublishError;
+  | { kind: "rate-limit"; message: string; retryAfterSeconds: number }
+  | { kind: "branch-exists"; message: string; branchName: string }
+  | { kind: "network"; message: string }
+  | { kind: "unknown"; message: string; cause?: unknown };
 
 export interface VerifyTokenResult {
   ok: boolean;

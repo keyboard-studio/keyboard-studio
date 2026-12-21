@@ -1,4 +1,4 @@
-import type { KeyboardIR, IRStore, OutputElement } from "../keyboard-ir";
+import type { KeyboardIR, IRStore, OutputElement } from "../keyboard-ir.js";
 
 export interface BuildProducedSetOptions {
   includeSpace?: boolean;

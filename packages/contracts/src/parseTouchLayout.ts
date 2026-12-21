@@ -7,8 +7,6 @@ declare const TextDecoder: {
   new (): { decode(input: Uint8Array): string };
 };
 
-type Numeric = string | number;
-
 interface RawKey {
   id?: string;
   text?: string;
@@ -18,17 +16,14 @@ interface RawKey {
   sk?: RawKey[];
   multitap?: RawKey[];
   flick?: Record<string, RawKey>;
-  sp?: Numeric;
-  width?: Numeric;
-  pad?: Numeric;
+  sp?: string | number;
+  width?: string | number;
+  pad?: string | number;
   p?: string;
   [key: string]: unknown;
 }
 
 type RawTouchLayout = Record<string, { layer?: Array<{ id?: string; row?: Array<{ key?: RawKey[] }> }>; font?: string }>;
-
-type Platform = TouchLayoutIR["platforms"][number];
-type Layer = Platform["layers"][number];
 
 // Non-standard key property holding TouchKeyIR.provenance in the layout file.
 export const PROVENANCE_WIRE_KEY = "p" as const;
@@ -42,7 +37,7 @@ function readProvenance(raw: unknown): TouchKeyProvenance {
   return parsed.success ? parsed.data : DEFAULT_TOUCH_PROVENANCE;
 }
 
-function toNumber(value: Numeric | undefined): number | undefined {
+function toNumber(value: string | number | undefined): number | undefined {
   const n = value === undefined || value === "" ? NaN : Number(value);
   return Number.isFinite(n) ? n : undefined;
 }
@@ -83,6 +78,8 @@ export function parseTouchLayoutString(json: string): TouchLayoutIR {
     throw new TypeError("Touch layout JSON must be an object");
   }
 
+  type Platform = TouchLayoutIR["platforms"][number];
+  type Layer = Platform["layers"][number];
   let minted = 0;
   const nextId = () => `touchKey#${minted++}`;
   const platforms: Platform[] = [];
@@ -118,9 +115,10 @@ export function parseTouchLayoutString(json: string): TouchLayoutIR {
 
 // Lenient: a missing or unparseable file gives undefined instead of an exception.
 export function parseTouchLayoutFromVfs(fs: VirtualFS, keyboardId: string): TouchLayoutIR | undefined {
-  const content = fs.get(touchLayoutPath(keyboardId))?.content;
-  if (content === undefined) return undefined;
+  const entry = fs.get(touchLayoutPath(keyboardId));
+  if (!entry) return undefined;
   try {
+    const { content } = entry;
     return parseTouchLayoutString(typeof content === "string" ? content : new TextDecoder().decode(content));
   } catch {
     return undefined;

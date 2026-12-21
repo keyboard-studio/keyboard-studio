@@ -8,32 +8,32 @@ export interface IRNodeRef {
   nodeId: string;
 }
 
-type CharItem = { kind: "char"; value: string };
-type DeadkeyItem = { kind: "deadkey"; id: number };
-type RawItem = { kind: "raw"; text: string };
-type IndexItem = { kind: "index"; storeRef: string; offset: number };
-
-export type StoreItem = CharItem | { kind: "vkey"; name: string } | DeadkeyItem | { kind: "any" } | RawItem;
+export type StoreItem =
+  | { kind: "char"; value: string }
+  | { kind: "vkey"; name: string }
+  | { kind: "deadkey"; id: number }
+  | { kind: "any" }
+  | { kind: "raw"; text: string };
 
 export type ContextElement =
-  | CharItem
+  | { kind: "char"; value: string }
   | { kind: "vkey"; name: string; modifiers: string[] }
-  | DeadkeyItem
+  | { kind: "deadkey"; id: number }
   | { kind: "any"; storeRef: string }
   | { kind: "notany"; storeRef: string }
   | { kind: "context"; offset: number }
-  | IndexItem
+  | { kind: "index"; storeRef: string; offset: number }
   | { kind: "baselayout"; value: string }
-  | RawItem;
+  | { kind: "raw"; text: string };
 
 export type OutputElement =
-  | CharItem
-  | DeadkeyItem
+  | { kind: "char"; value: string }
+  | { kind: "deadkey"; id: number }
   | { kind: "beep" }
-  | IndexItem
+  | { kind: "index"; storeRef: string; offset: number }
   | { kind: "outs"; storeRef: string }
   | { kind: "useGroup"; groupName: string }
-  | RawItem;
+  | { kind: "raw"; text: string };
 
 export interface KeyChord {
   vkey: string;

@@ -8,8 +8,8 @@ import type {
   ContextElement,
   OutputElement,
   RawKmnFragment,
-} from "./keyboard-ir";
-import type { Pattern } from "./pattern";
+} from "./keyboard-ir.js";
+import type { Pattern } from "./pattern.js";
 
 export interface SemanticDifference {
   path: string;

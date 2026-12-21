@@ -1,5 +1,5 @@
-import type { IRPath, AssignableTo, ArrayIndex } from "./ir-path";
-import { ARRAY_INDEX } from "./ir-path";
+import type { IRPath, AssignableTo, ArrayIndex } from "./ir-path.js";
+import { ARRAY_INDEX } from "./ir-path.js";
 
 // Loading this file has always loaded ir-path; the value use keeps the import from being elided.
 void ARRAY_INDEX;

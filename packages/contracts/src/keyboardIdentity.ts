@@ -1,6 +1,13 @@
 import type { RoutingGroup } from "./scaffolder";
 
-export type ScriptFamily = "indic" | "sea" | "rtl" | "syllabic" | "logographic" | "alpha-nonlatin" | "other";
+export type ScriptFamily =
+  | "indic"
+  | "sea"
+  | "rtl"
+  | "syllabic"
+  | "logographic"
+  | "alpha-nonlatin"
+  | "other";
 
 export interface KeyboardIdentity {
   languageName: string;

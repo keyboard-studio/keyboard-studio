@@ -1,7 +1,16 @@
 export type Scale = "tiny" | "small" | "medium" | "large" | "massive";
-export type ScriptClass = "alphabetic" | "abugida" | "abjad" | "syllabary" | "logographic";
+export type ScriptClass =
+  | "alphabetic"
+  | "abugida"
+  | "abjad"
+  | "syllabary"
+  | "logographic";
 export type PhoneticIntuition = "strong" | "weak";
-export type DiacriticBehavior = "none" | "stacking-combining" | "replacing-cycling" | "multi-family";
+export type DiacriticBehavior =
+  | "none"
+  | "stacking-combining"
+  | "replacing-cycling"
+  | "multi-family";
 export type MultiMode = "single" | "two-orthography";
 export type ConstraintEnforcement = "none" | "soft" | "loud";
 // Display strings from the spec, not identifiers.
