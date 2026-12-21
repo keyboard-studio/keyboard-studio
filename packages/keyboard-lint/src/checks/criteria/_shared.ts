@@ -1,27 +1,23 @@
-// Shared helpers for the spec 084 Batch 1 criteria checks — internal to
-// this directory. Every check here is a pure function of explicit inputs
-// (parsed IR, VFS path lists, raw member texts): the engine-only parsers
-// (parseKvks / parseKps*) run in the studio's criteria assembly, which
-// hands their results over via contracts' CriteriaLintInput, so this
-// package keeps its contracts-only dependency (spec §10).
+// Shared helpers for the spec 084 criteria checks. Pure functions of
+// explicit inputs via contracts' CriteriaLintInput (contracts-only
+// dependency, spec §10).
 
 import type { LintFinding } from "@keyboard-studio/contracts";
 
-/**
- * Build one Layer C finding in `file`. `line` is 1-based; the default 0
- * means "whole file" (most of these checks judge files, not lines). Callers pass the code as an object literal
- * (`{ code: "KM_LINT_…", … }`) on purpose: the criteria catalog's drift
- * guard derives the implemented set by scanning check sources for
- * `code:` literals, and a code passed positionally would be invisible
- * to that scan — the set must never claim a check the scan cannot see.
- */
-export function criteriaFinding(input: {
+export interface FindingInput {
   code: LintFinding["code"];
   file: string;
   message: string;
   hint: string;
   line?: number;
-}): LintFinding {
+}
+
+/**
+ * One Layer C finding; `line` 1-based, default 0 = whole file. The code
+ * MUST stay an object literal (`{ code: "KM_LINT_…", … }`): the catalog
+ * drift guard scans sources for `code:` literals.
+ */
+export function criteriaFinding(input: FindingInput): LintFinding {
   return {
     code: input.code,
     severity: "warning",
@@ -32,16 +28,10 @@ export function criteriaFinding(input: {
   };
 }
 
-/**
- * The result of one criteria check: the lint code it verifies, findings
- * (empty when the check passes), plus human-readable lines describing what
- * was verified, shown under "Show details" when the check is met.
- */
+/** One check's result: lint code, findings, met-case details. */
 export interface CheckResult {
-  /** The KM_LINT_* code this check verifies (for verifiedByCode mapping). */
   code: string;
   findings: LintFinding[];
-  /** What the check verified, for the met-case details. Empty if nothing to show. */
   verified: string[];
 }
 
@@ -55,24 +45,19 @@ export function checkFailed(code: string, findings: LintFinding[]): CheckResult 
   return { code, findings, verified: [] };
 }
 
-/**
- * Merge multiple check results into the combined findings plus a
- * per-code verified-details map (for the aggregate check functions).
- */
+/** A failing check carrying exactly one finding. */
+export function failOne(input: FindingInput): CheckResult {
+  return checkFailed(input.code, [criteriaFinding(input)]);
+}
+
+/** Merge check results into combined findings + per-code verified-details map. */
 export function mergeResults(...results: CheckResult[]): {
   findings: LintFinding[];
   verifiedByCode: Map<string, string[]>;
 } {
   const verifiedByCode = new Map<string, string[]>();
-  for (const r of results) {
-    if (r.verified.length > 0) {
-      verifiedByCode.set(r.code, r.verified);
-    }
-  }
-  return {
-    findings: results.flatMap((r) => r.findings),
-    verifiedByCode,
-  };
+  for (const r of results) if (r.verified.length > 0) verifiedByCode.set(r.code, r.verified);
+  return { findings: results.flatMap((r) => r.findings), verifiedByCode };
 }
 
 /** The conventional VFS path of the judged keyboard's .kmn source. */
@@ -82,6 +67,5 @@ export function kmnPath(keyboardId: string): string {
 
 /** Basename of a VFS or .kps member path (either separator), lowercased. */
 export function baseNameLower(path: string): string {
-  const parts = path.split(/[\\/]/);
-  return (parts[parts.length - 1] ?? "").toLowerCase();
+  return (path.split(/[\\/]/).pop() ?? "").toLowerCase();
 }

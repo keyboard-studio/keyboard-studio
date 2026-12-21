@@ -1,60 +1,35 @@
 // Check 3.4 — KM_LINT_HISTORY_TRUNCATED
-// Criteria (criteria.json "3.4-history-cumulative"): "HISTORY.md is
-// cumulative — prior entries are preserved, not overwritten." Fires when a
-// base HISTORY.md entry present at instantiation (`DocLintInput.startHistoryMdText`,
-// data-model.md §7) is missing from the current text.
+// Criteria ("3.4-history-cumulative"): "HISTORY.md is cumulative — prior
+// entries are preserved, not overwritten." Fires when a base entry present
+// at instantiation (`startHistoryMdText`, data-model.md §7) is missing.
 
 import type { DocLintInput } from "@keyboard-studio/contracts";
-import { docMemberPath, parseHistoryEntries } from "./_shared.js";
-import { checkFailed, checkPassed, type CheckResult } from "../criteria/_shared.js";
+import { docFail, docMemberPath, entryNoun, passedFile, versionedEntries } from "./_shared.js";
+import { checkPassed, type CheckResult } from "../criteria/_shared.js";
 
-function entryKey(version: string, date: string | null): string {
-  return `${version}\u0000${date ?? ""}`;
-}
-
-/**
- * Check that every base HISTORY.md entry present at instantiation is still
- * present in the current text (by version + date).
- *
- * @param input - Documentation check input (uses `startHistoryMdText` and
- *   `members["history-md"]`).
- */
+/** Every base HISTORY.md entry is still present (by version + date). */
 export function checkHistoryCumulative(input: DocLintInput): CheckResult {
   const code = "KM_LINT_HISTORY_TRUNCATED";
   const baseText = input.startHistoryMdText;
   const currentText = input.members["history-md"];
   if (baseText === undefined || currentText === undefined)
     return checkPassed(code, ["No base HISTORY.md to compare against."]);
-
-  const baseEntries = parseHistoryEntries(baseText).filter(
-    (e): e is typeof e & { version: string } => e.version !== null,
-  );
+  const baseEntries = versionedEntries(baseText);
   if (baseEntries.length === 0) return checkPassed(code, ["No base entries to preserve."]);
-
-  const currentKeys = new Set(
-    parseHistoryEntries(currentText)
-      .filter((e): e is typeof e & { version: string } => e.version !== null)
-      .map((e) => entryKey(e.version, e.date)),
-  );
-
-  const missing = baseEntries.filter((e) => !currentKeys.has(entryKey(e.version, e.date)));
+  const key = (e: { version: string; date: string | null }) => `${e.version}\u0000${e.date ?? ""}`;
+  const currentKeys = new Set(versionedEntries(currentText).map(key));
+  const missing = baseEntries.filter((e) => !currentKeys.has(key(e)));
   if (missing.length === 0)
-    return checkPassed(code, [
-      "File: " + docMemberPath("history-md", input.keyboardId),
-      `All ${baseEntries.length} base entr${baseEntries.length === 1 ? "y" : "ies"} preserved.`,
-    ]);
-
-  const path = docMemberPath("history-md", input.keyboardId);
+    return passedFile(
+      code, docMemberPath("history-md", input.keyboardId),
+      `All ${baseEntries.length} base ${entryNoun(baseEntries.length)} preserved.`,
+    );
   const versions = missing.map((e) => e.version).join(", ");
-  const plural = missing.length === 1;
-  return checkFailed(code, [
-    {
-      code: "KM_LINT_HISTORY_TRUNCATED",
-      severity: "warning",
-      layer: "C",
-      message: `HISTORY.md is missing ${plural ? "an entry" : "entries"} from the base keyboard: ${versions}.`,
-      location: { file: path, line: 0 },
-      hint: `Restore the ${versions} HISTORY.md entr${plural ? "y" : "ies"} instead of overwriting it — HISTORY.md must be cumulative.`,
-    },
-  ]);
+  return docFail(code, {
+    code: "KM_LINT_HISTORY_TRUNCATED", file: docMemberPath("history-md", input.keyboardId),
+    message: `HISTORY.md is missing ${missing.length === 1 ? "an entry" : "entries"} from the base ` +
+      `keyboard: ${versions}.`,
+    hint: `Restore the ${versions} HISTORY.md ${entryNoun(missing.length)} instead of overwriting it — ` +
+      `HISTORY.md must be cumulative.`,
+  });
 }

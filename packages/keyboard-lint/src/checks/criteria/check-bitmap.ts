@@ -1,34 +1,16 @@
-// Check 7.9 — KM_LINT_BITMAP_PLACEHOLDER (spec 084 Batch 1).
-//
-// `store(&BITMAP)` must reference the actual keyboard .ico, not a
-// template placeholder (e.g. `qaa.ico`), and the referenced file must
-// exist in the package. Sources: the IR's &BITMAP system store (the
-// codec canonicalises it to the store named "BITMAP"; header
-// .storeDirectives raw bodies are scanned as a fallback for IRs built
-// by other producers), plus the judged VFS inventory for existence.
+// Check 7.9 — KM_LINT_BITMAP_PLACEHOLDER (spec 084). &BITMAP must name
+// the real .ico (not a template placeholder) and exist in the package.
+// Raw .storeDirectives are a fallback for IRs from other producers.
 
-import type { KeyboardIR } from "@keyboard-studio/contracts";
-import { storeItemText } from "@keyboard-studio/contracts";
-import {
-  baseNameLower,
-  checkFailed,
-  checkPassed,
-  type CheckResult,
-  criteriaFinding,
-  kmnPath,
-} from "./_shared.js";
+import { storeItemText, type KeyboardIR } from "@keyboard-studio/contracts";
+import { baseNameLower, checkPassed, failOne, kmnPath, type CheckResult } from "./_shared.js";
 
-/** Template placeholder bitmap names that ship in starter templates. */
 const PLACEHOLDER_BITMAPS: ReadonlySet<string> = new Set(["qaa.ico"]);
 
-/** The &BITMAP reference as a single string, from IR stores or raw directives. */
 export function bitmapReference(ir: KeyboardIR): string | undefined {
   for (const store of ir.stores) {
     if (!store.isSystem || store.name.toUpperCase() !== "BITMAP") continue;
-    const value = store.items
-      .map((item) => storeItemText(item))
-      .join("")
-      .trim();
+    const value = store.items.map((item) => storeItemText(item)).join("").trim();
     if (value !== "") return value;
   }
   for (const body of ir.header.storeDirectives) {
@@ -38,39 +20,23 @@ export function bitmapReference(ir: KeyboardIR): string | undefined {
   return undefined;
 }
 
-/** 7.9 — placeholder bitmap reference, or a referenced .ico absent from the VFS. */
-export function checkBitmapPlaceholder(
-  ir: KeyboardIR,
-  filePaths: readonly string[],
-): CheckResult {
+/** 7.9 */
+export function checkBitmapPlaceholder(ir: KeyboardIR, filePaths: readonly string[]): CheckResult {
   const ref = bitmapReference(ir);
   if (ref === undefined)
-    return checkPassed("KM_LINT_BITMAP_PLACEHOLDER", [
-      "No store(&BITMAP) reference to check.",
-    ]);
-  const file = kmnPath(ir.header.keyboardId);
+    return checkPassed("KM_LINT_BITMAP_PLACEHOLDER", ["No store(&BITMAP) reference to check."]);
   const base = baseNameLower(ref);
-  if (PLACEHOLDER_BITMAPS.has(base)) {
-    return checkFailed("KM_LINT_BITMAP_PLACEHOLDER", [
-      criteriaFinding({
-        code: "KM_LINT_BITMAP_PLACEHOLDER",
-        file: file,
-        message: `store(&BITMAP) references "${ref}", a template placeholder, not this keyboard's own icon.`,
-        hint: "Point &BITMAP at the keyboard's actual .ico file.",
-      }),
-    ]);
-  }
-  const present = filePaths.some((p) => baseNameLower(p) === base);
-  if (!present) {
-    return checkFailed("KM_LINT_BITMAP_PLACEHOLDER", [
-      criteriaFinding({
-        code: "KM_LINT_BITMAP_PLACEHOLDER",
-        file: file,
-        message: `store(&BITMAP) references "${ref}", but no such .ico file is in the package.`,
-        hint: "Add the referenced .ico to the package, or point &BITMAP at the icon that ships.",
-      }),
-    ]);
-  }
+  const placeholder = PLACEHOLDER_BITMAPS.has(base);
+  if (placeholder || !filePaths.some((p) => baseNameLower(p) === base))
+    return failOne({ code: "KM_LINT_BITMAP_PLACEHOLDER",
+      file: kmnPath(ir.header.keyboardId),
+      message: placeholder
+        ? `store(&BITMAP) references "${ref}", a template placeholder, not this keyboard's own icon.`
+        : `store(&BITMAP) references "${ref}", but no such .ico file is in the package.`,
+      hint: placeholder
+        ? "Point &BITMAP at the keyboard's actual .ico file."
+        : "Add the referenced .ico to the package, or point &BITMAP at the icon that ships.",
+    });
   return checkPassed("KM_LINT_BITMAP_PLACEHOLDER", [
     `store(&BITMAP) references "${ref}", present in the package.`,
   ]);

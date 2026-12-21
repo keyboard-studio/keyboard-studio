@@ -1,202 +1,91 @@
-// Check 18.4 — KM_WARN_CONTROL_KEY_DRIFT
-// Criteria: Within a platform, control keys (K_BKSP, K_ENTER) must not move or
-// resize across layers. "Geometry" = sp + width + position (rowIndex + indexInRow).
-//
-// SPEC 058: this module additionally hosts two joined 18.4 codes —
-// KM_WARN_TOUCH_DUPLICATE_KEY_ID and KM_WARN_TOUCH_MISSING_REQUIRED_KEY. Both are
-// per-layer structural checks on the same touch layout this file already walks,
-// and both stay WARNING severity (see check-18-6-touch-coverage.ts's header for
-// why no code here may be an error, and why nothing is added to criteria.json).
-//
-// Design decision: asymmetric sp/width IS drift. If the baseline layer defines sp
-// or width and a subsequent layer omits it (or vice versa), that counts as drift.
-// The undefined side is reported as "unset" in the drift message. Position drift
-// (rowIndex and keyIndex) is ALWAYS checked regardless of whether sp/width data is
-// present on either side.
+// Check 18.4 — KM_WARN_CONTROL_KEY_DRIFT: within a platform, control keys
+// (K_BKSP, K_ENTER) must not move or resize across layers. Geometry = sp +
+// width + position; asymmetric sp/width (defined vs. unset) IS drift, and
+// position is always checked. SPEC 058: also hosts the joined codes
+// KM_WARN_TOUCH_DUPLICATE_KEY_ID and KM_WARN_TOUCH_MISSING_REQUIRED_KEY —
+// both WARNING (no Layer C code may be an error; no criteria.json rows).
 
-import type { LintFinding } from "@keyboard-studio/contracts";
-import type { TouchLayoutIR } from "@keyboard-studio/contracts";
 import {
-  findDuplicateTouchKeyIds,
-  findMissingRequiredTouchKeys,
-  REQUIRED_TOUCH_KEY_IDS,
+  findDuplicateTouchKeyIds, findMissingRequiredTouchKeys, REQUIRED_TOUCH_KEY_IDS,
+  type LintFinding, type TouchLayoutIR,
 } from "@keyboard-studio/contracts";
 import { makeLocation, walkTouchKeys, type TouchKeyContext } from "./_shared.js";
 
 const CONTROL_KEY_IDS = new Set(["K_BKSP", "K_ENTER"]);
 
 interface KeyGeometry {
-  sp: number | undefined;
-  width: number | undefined;
-  rowIndex: number;
-  keyIndex: number;
-  layerId: string;
+  sp: number | undefined; width: number | undefined; rowIndex: number; keyIndex: number; layerId: string;
 }
 
-/**
- * Check that control keys maintain consistent geometry (sp, width, position) across
- * all layers within each platform.
- *
- * Position drift (rowIndex, keyIndex) is always checked. sp and width drift is
- * checked symmetrically: if either side has a value and they differ (including
- * defined vs. undefined), that is drift. This matches the criterion that control-key
- * geometry must be constant across layers.
- *
- * @param ir - Parsed touch layout.
- * @param touchLayoutPath - Virtual FS path used in `location.file`.
- */
-export function checkControlKeyDrift(
-  ir: TouchLayoutIR,
-  touchLayoutPath: string
-): LintFinding[] {
+/** Baseline = first layer (per platform) carrying the key; later layers compare against it. */
+export function checkControlKeyDrift(ir: TouchLayoutIR, touchLayoutPath: string): LintFinding[] {
   const findings: LintFinding[] = [];
-
-  // Build a map: keyId -> first-seen geometry (from first layer that has the key),
-  // reset each time the walk crosses into a new platform.
   let currentPlatform: TouchKeyContext["platform"] | undefined;
   let baseline = new Map<string, KeyGeometry>();
 
   walkTouchKeys(ir, ({ platform, layer, rowIndex, key, keyIndex }) => {
-    if (platform !== currentPlatform) {
-      currentPlatform = platform;
-      baseline = new Map();
-    }
-
+    if (platform !== currentPlatform) { currentPlatform = platform; baseline = new Map(); }
     if (!CONTROL_KEY_IDS.has(key.id)) return;
-
-    const geometry: KeyGeometry = {
-      sp: key.sp,
-      width: key.width,
-      rowIndex,
-      keyIndex,
-      layerId: layer.id,
-    };
-
+    const geometry: KeyGeometry = { sp: key.sp, width: key.width, rowIndex, keyIndex, layerId: layer.id };
     const base = baseline.get(key.id);
-    if (!base) {
-      baseline.set(key.id, geometry);
-      return;
-    }
+    if (!base) { baseline.set(key.id, geometry); return; }
 
-    const drifts: string[] = [];
-
-    // Position drift: always checked regardless of sp/width presence.
-    if (base.rowIndex !== geometry.rowIndex) {
-      drifts.push(`row changed from ${base.rowIndex + 1} (layer "${base.layerId}") to ${geometry.rowIndex + 1}`);
-    }
-
-    if (base.keyIndex !== geometry.keyIndex) {
-      drifts.push(`position in row changed from ${base.keyIndex + 1} (layer "${base.layerId}") to ${geometry.keyIndex + 1}`);
-    }
-
-    // sp drift: flag whenever the values differ, including defined vs. undefined.
-    // Treat undefined as "unset" for the message; asymmetric sp IS drift.
-    if (base.sp !== geometry.sp) {
-      const from = base.sp !== undefined ? String(base.sp) : "unset";
-      const to = geometry.sp !== undefined ? String(geometry.sp) : "unset";
-      drifts.push(`sp changed from ${from} (layer "${base.layerId}") to ${to}`);
-    }
-
-    // width drift: same semantics as sp.
-    if (base.width !== geometry.width) {
-      const from = base.width !== undefined ? String(base.width) : "unset";
-      const to = geometry.width !== undefined ? String(geometry.width) : "unset";
-      drifts.push(`width changed from ${from} (layer "${base.layerId}") to ${to}`);
-    }
+    const unset = (v: number | undefined) => (v !== undefined ? String(v) : "unset");
+    const drifts = ([
+      ["row", base.rowIndex, geometry.rowIndex, String(base.rowIndex + 1), String(geometry.rowIndex + 1)],
+      ["position in row", base.keyIndex, geometry.keyIndex, String(base.keyIndex + 1), String(geometry.keyIndex + 1)],
+      ["sp", base.sp, geometry.sp, unset(base.sp), unset(geometry.sp)],
+      ["width", base.width, geometry.width, unset(base.width), unset(geometry.width)],
+    ] as const)
+      .filter(([, from, to]) => from !== to)
+      .map(([label, , , from, to]) => `${label} changed from ${from} (layer "${base.layerId}") to ${to}`);
 
     if (drifts.length > 0) {
       findings.push({
         code: "KM_WARN_CONTROL_KEY_DRIFT",
         severity: "warning",
         layer: "C",
-        message: `Control key "${key.id}" on platform "${platform.id}" has inconsistent geometry in layer "${layer.id}": ${drifts.join("; ")}.`,
+        message: `Control key "${key.id}" on platform "${platform.id}" has inconsistent geometry ` +
+          `in layer "${layer.id}": ${drifts.join("; ")}.`,
         location: makeLocation(touchLayoutPath),
-        hint: `Restore "${key.id}" to the same position and size it has in the baseline layer on ${platform.id} so users can always find it.`,
+        hint: `Restore "${key.id}" to the same position and size it has in the baseline layer ` +
+          `on ${platform.id} so users can always find it.`,
       });
     }
   });
-
   return findings;
 }
 
-// ---------------------------------------------------------------------------
-// KM_WARN_TOUCH_DUPLICATE_KEY_ID — two keys with the same id on one layer.
-//
-// A duplicate id means the compiler's key lookup is ambiguous: whichever rule
-// matches fires for both keys, so one of them behaves as the other. Keyman
-// Developer has no such check.
-//
-// THE THIRD EXEMPTION IS WHAT MAKES THIS CHECK SHIPPABLE. A per-key `layer`
-// override disambiguates two same-id keys — they emit under different modifier
-// states and are genuinely two keys. Without that exemption the check produces
-// ~13,900 corpus findings; with it, ~1,170. It is also the exemption that was
-// UNIMPLEMENTABLE before the §18 contract change added `TouchKeyIR.layer`, since
-// the parser dropped the field and the two keys were indistinguishable in the IR.
-// ---------------------------------------------------------------------------
-
-/**
- * Check for two keys sharing an id within one layer of one platform.
- *
- * Scope is per (platform, layer) deliberately: the same id appearing on `default`
- * and on `shift` is the normal case, not a defect.
- *
- * @param ir - Parsed touch layout.
- * @param touchLayoutPath - Virtual FS path used in `location.file`.
- */
-export function checkTouchDuplicateKeyId(
-  ir: TouchLayoutIR,
-  touchLayoutPath: string
-): LintFinding[] {
-  // SPEC 058 T114: detection — the three exemptions in order, the NUL-separated
-  // bucket key, and the report-on-the-SECOND-occurrence rule — is
-  // `findDuplicateTouchKeyIds` (contracts, `touch-key-diagnostics.ts`), the ONE
-  // implementation FR-040 requires, shared with the edit-time surface so the two
-  // cannot drift. What remains here is the English prose, composed from the
-  // structured finding's own `fields`. The exemption tests in this module's test
-  // file still exercise every exemption, through this function, as before.
+// KM_WARN_TOUCH_DUPLICATE_KEY_ID: same id twice on one layer makes the
+// compiler's key lookup ambiguous. Detection (three exemptions — incl. the
+// per-key `layer` override, without which ~13,900 corpus findings vs ~1,170
+// with it — and report-on-second-occurrence) is findDuplicateTouchKeyIds in
+// contracts (spec 058 T114, FR-040); only the prose lives here. Scope is per
+// (platform, layer): same id on default and shift is normal.
+export function checkTouchDuplicateKeyId(ir: TouchLayoutIR, touchLayoutPath: string): LintFinding[] {
   return findDuplicateTouchKeyIds(ir).map((finding) => {
-    const keyId = String(finding.fields.keyId);
-    const layerOverride = finding.fields.layerOverride;
+    const { keyId, layerOverride } = finding.fields;
     return {
       code: "KM_WARN_TOUCH_DUPLICATE_KEY_ID",
       severity: "warning",
       layer: "C",
-      message: `Platform "${String(finding.fields.platform)}" layer "${String(finding.fields.layerId)}" has more than one key with id "${keyId}"${typeof layerOverride === "string" ? ` and layer override "${layerOverride}"` : ""}, so a rule keyed on it is ambiguous.`,
+      message: `Platform "${String(finding.fields.platform)}" layer "${String(finding.fields.layerId)}" ` +
+        `has more than one key with id "${String(keyId)}"` +
+        `${typeof layerOverride === "string" ? ` and layer override "${layerOverride}"` : ""}` +
+        `, so a rule keyed on it is ambiguous.`,
       location: makeLocation(touchLayoutPath),
-      hint: `Give one of them a distinct id, or set a per-key \`layer\` override on one so the two emit under different modifier states.`,
+      hint: `Give one of them a distinct id, or set a per-key \`layer\` override on one ` +
+        `so the two emit under different modifier states.`,
     };
   });
 }
 
-// ---------------------------------------------------------------------------
-// KM_WARN_TOUCH_MISSING_REQUIRED_KEY — 0x093 analogue.
-//
-// Upstream citation, because the set is easy to guess wrong: `CRequiredKeys =
-// [K_LOPT, K_BKSP, K_ENTER]` in
-// `keyman/developer/src/kmc-kmn/src/kmw-compiler/constants.ts`, checked by
-// `ValidateLayoutFile` in that directory's `validate-layout-file.ts` against a
-// single `FRequiredKeys` accumulator per layer.
-//
-// THE SET DOES NOT VARY BY PLATFORM OR LAYER. The same three keys are required of
-// every layer of every platform the file declares — there is no phone/tablet
-// -specific required set in that code path. Writing a per-platform variation here
-// would be inventing a rule upstream does not have.
-// ---------------------------------------------------------------------------
-
-/**
- * Check that every layer of every platform carries the three required keys.
- *
- * SPEC 058 T114: detection — the required set itself (upstream's
- * `CRequiredKeys`, re-exported here as `REQUIRED_TOUCH_KEY_IDS`), the
- * sub-key descent, and the one-finding-per-layer grouping — is
- * `findMissingRequiredTouchKeys` (contracts, `touch-key-diagnostics.ts`), the
- * ONE implementation FR-040 requires. What remains here is the English prose,
- * composed from the structured finding's own `fields`.
- */
-export function checkTouchMissingRequiredKey(
-  ir: TouchLayoutIR,
-  touchLayoutPath: string
-): LintFinding[] {
+// KM_WARN_TOUCH_MISSING_REQUIRED_KEY (0x093 analogue): upstream CRequiredKeys
+// = [K_LOPT, K_BKSP, K_ENTER] (kmc-kmn constants.ts), required of EVERY layer
+// of every platform — the set does not vary; inventing a per-platform set
+// would be a rule upstream does not have. Detection is
+// findMissingRequiredTouchKeys in contracts (spec 058 T114).
+export function checkTouchMissingRequiredKey(ir: TouchLayoutIR, touchLayoutPath: string): LintFinding[] {
   return findMissingRequiredTouchKeys(ir).map((finding) => {
     const platform = String(finding.fields.platform);
     const layerId = String(finding.fields.layerId);
@@ -207,7 +96,8 @@ export function checkTouchMissingRequiredKey(
       layer: "C",
       message: `Platform "${platform}" layer "${layerId}" is missing the required key(s) ${missing.join(", ")}.`,
       location: makeLocation(touchLayoutPath),
-      hint: `Add ${missing.join(", ")} to layer "${layerId}" on ${platform}. Keyman Developer requires ${REQUIRED_TOUCH_KEY_IDS.join(", ")} on every layer of every platform.`,
+      hint: `Add ${missing.join(", ")} to layer "${layerId}" on ${platform}. Keyman Developer requires ` +
+        `${REQUIRED_TOUCH_KEY_IDS.join(", ")} on every layer of every platform.`,
     };
   });
 }

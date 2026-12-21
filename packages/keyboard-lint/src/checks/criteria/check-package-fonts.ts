@@ -1,97 +1,51 @@
 // Checks 8.12 / 9.6 — fonts in the package (spec 084 Batch 1).
-//
-//   8.12 KM_LINT_KPS_INDUSTRY_FONT    — no industry fonts (Arial, Times,
-//        Tahoma, …) in the package
-//   9.6  KM_LINT_WOFF_FONT_IN_PACKAGE — no .woff / .woff2 web fonts in
-//        the package
-//
-// Sources for 8.12: only fonts the .kps actually ships or references —
-// the .kps <File> names and font references (engine parseKpsFiles /
-// parseKpsFontRefs, handed over via CriteriaLintInput). A .kvks display
-// font or touch-layout font is a family the keyboard names, not a font
-// in the package (Arial is Keyman Developer's default .kvks font), so
-// those are not judged here. 9.6 scans the judged VFS inventory plus
-// the .kps <File> names. Neither is precertification: adapt tracks can
-// carry base files through, so the files are actually looked at.
 
 import { isIndustryFont } from "./check-kps-fonts.js";
-import {
-  baseNameLower,
-  checkFailed,
-  checkPassed,
-  type CheckResult,
-  criteriaFinding,
-} from "./_shared.js";
+import { baseNameLower, checkFailed as failed, checkPassed as pass, type CheckResult, criteriaFinding as finding } from
+  "./_shared.js";
 
-function normalizeFontName(raw: string): string {
-  return raw
-    .replace(/\.(ttf|otf|woff2?|ttc)$/i, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-}
+const fail = (f: Parameters<typeof finding>[0]): CheckResult => failed(f.code, [finding(f)]);
 
-/** Font names from a file path: its basename without the font extension. */
-function fileFontName(path: string): string {
-  return normalizeFontName(baseNameLower(path));
-}
+const fileFontName = (path: string): string =>
+  baseNameLower(path).replace(/\.(ttf|otf|woff2?|ttc)$/i, "").replace(/[^a-z0-9]/g, "");
 
 export interface IndustryFontInput {
   kpsFileNames: readonly string[];
   kpsFontRefs: readonly string[];
-  /** VFS path of the .kps, for the finding location ("" when unknown). */
   kpsPath: string;
 }
 
 /** 8.12 — any industry font among the package's font names/families → finding. */
 export function checkIndustryFonts(input: IndustryFontInput): CheckResult {
   const code = "KM_LINT_KPS_INDUSTRY_FONT";
-  const candidates: Array<{ name: string; via: string }> = [];
-  for (const name of input.kpsFileNames) {
-    candidates.push({ name: fileFontName(name), via: `file "${name}"` });
-  }
-  for (const ref of input.kpsFontRefs) {
-    candidates.push({
-      name: fileFontName(ref),
-      via: `font reference "${ref}"`,
-    });
-  }
+  const candidates = [
+    ...input.kpsFileNames.map((name) => ({ name: fileFontName(name), via: `file "${name}"` })),
+    ...input.kpsFontRefs.map((ref) => ({ name: fileFontName(ref), via: `font reference "${ref}"` })),
+  ];
   const offenders = candidates.filter((c) => isIndustryFont(c.name));
   if (offenders.length === 0) {
     if (candidates.length === 0)
-      return checkPassed(code, ["No font names or families to check."]);
-    return checkPassed(code, [
-      `Checked ${candidates.length} font name(s): none are industry fonts.`,
-    ]);
+      return pass(code, ["No font names or families to check."]);
+    return pass(code, [`Checked ${candidates.length} font name(s): none are industry fonts.`]);
   }
-  return checkFailed(code, [
-    criteriaFinding({
-      code: "KM_LINT_KPS_INDUSTRY_FONT",
-      file: input.kpsPath,
-      message: `The package uses industry font(s): ${offenders.map((o) => o.via).join(", ")}.`,
-      hint: "Replace industry fonts (Arial, Times, Tahoma, …) with an openly licensed font bundled for this keyboard.",
-    }),
-  ]);
+  return fail({
+    code: "KM_LINT_KPS_INDUSTRY_FONT", file: input.kpsPath,
+    message: `The package uses industry font(s): ${offenders.map((o) => o.via).join(", ")}.`,
+    hint: "Replace industry fonts (Arial, Times, Tahoma, …) with an openly licensed font bundled for this keyboard.",
+  });
 }
 
 /** 9.6 — any .woff/.woff2 in the VFS inventory or the .kps file list → finding. */
-export function checkWoffInPackage(
-  filePaths: readonly string[],
-  kpsFileNames: readonly string[],
-  kpsPath: string,
+export function checkWoffInPackage(filePaths: readonly string[], kpsFileNames: readonly string[], kpsPath: string,
 ): CheckResult {
   const code = "KM_LINT_WOFF_FONT_IN_PACKAGE";
   const scanned = [...filePaths, ...kpsFileNames];
   const offenders = scanned.filter((p) => /\.woff2?$/i.test(p.trim()));
   if (offenders.length === 0)
-    return checkPassed(code, [
-      `Checked ${scanned.length} file(s): no .woff/.woff2.`,
-    ]);
-  return checkFailed(code, [
-    criteriaFinding({
-      code: "KM_LINT_WOFF_FONT_IN_PACKAGE",
-      file: kpsPath,
-      message: `The package contains web font(s): ${[...new Set(offenders)].join(", ")}.`,
-      hint: "Remove .woff/.woff2 files from the package; ship the font as .ttf or .otf instead.",
-    }),
-  ]);
+    return pass(code, [`Checked ${scanned.length} file(s): no .woff/.woff2.`]);
+  return fail({
+    code: "KM_LINT_WOFF_FONT_IN_PACKAGE", file: kpsPath,
+    message: `The package contains web font(s): ${[...new Set(offenders)].join(", ")}.`,
+    hint: "Remove .woff/.woff2 files from the package; ship the font as .ttf or .otf instead.",
+  });
 }
