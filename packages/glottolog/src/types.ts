@@ -33,14 +33,23 @@ export interface GlottologDialectRow {
   countries: string[];
 }
 
-export interface Languoid extends Omit<LanguoidRecord, "familyId"> {
+// Explicit fields, not `extends Omit<LanguoidRecord, …>`: the emitted
+// .d.ts shape is part of the public surface and stays identical to the
+// pre-nanolize declaration.
+export interface Languoid {
   glottocode: Glottocode;
+  name: string;
+  level: LanguoidLevel;
+  iso639p3?: Iso639P3;
+  parentId?: Glottocode;
+  /** Root of its family; self for a top-level family/isolate. */
   familyId: Glottocode;
   /** Members of a pseudo-family have no genealogical relatives. */
   isPseudoFamily: boolean;
 }
 
 export interface RelatednessOptions {
+  /** Opt-in cap on the number of results; default: no cap (spec 036 D9). */
   maxResults?: number;
   /** Keeps results whose sharedSubgroupDepth is at least this. */
   minSharedDepth?: number;
@@ -57,6 +66,11 @@ export interface RelatednessResult {
 
 export interface KeyboardStartCandidate {
   keyboardId: string;
+  /**
+   * `direct` = the target has its own keyboard (distance 0);
+   * `genealogical` = same-family + same-script relative;
+   * `script-fallback` = same-script regardless of family.
+   */
   tier: "genealogical" | "script-fallback" | "direct";
   /** Always the target's script. */
   script: Script;

@@ -30,6 +30,7 @@ export interface BridgeDeps {
 }
 
 export interface BridgeOptions {
+  /** Opt-in cap on the number of results; default: no cap (spec 036 D9). */
   maxResults?: number;
 }
 

@@ -1,13 +1,20 @@
 import type { Glottocode } from "./types.js";
 
-// Glottolog roots that are not genealogical families; recheck at each pin bump.
-export const PSEUDO_FAMILIES: ReadonlySet<Glottocode> = new Set([
-  "book1242",
-  "uncl1493",
-  "unat1236",
-  "arti1236",
-  "sign1238",
-  "mixe1287",
-  "pidg1258",
-  "spee1234",
+// Curated, version-pinned Glottolog "pseudo-family" roots (spec 036 FR-012).
+// A languoid whose familyId is in this set is non-genealogical: it never
+// registers relatedness, and sharing only a pseudo-family is not relatedness.
+// Checked-in codes because glottocodes are stable across releases while
+// name-matching breaks on rename/localisation, and languages.csv carries no
+// reliable category flag to derive from. REVIEW AT EACH PIN BUMP (FR-005):
+// confirm each code still resolves to the intended top-level pseudo-family
+// in the newly pinned release (scripts/glottolog-version.json).
+export const PSEUDO_FAMILIES: ReadonlySet<Glottocode> = new Set<Glottocode>([
+  "book1242", // Bookkeeping
+  "uncl1493", // Unclassifiable
+  "unat1236", // Unattested
+  "arti1236", // Artificial Language
+  "sign1238", // Sign Language
+  "mixe1287", // Mixed Language
+  "pidg1258", // Pidgin
+  "spee1234", // Speech Register
 ]);
