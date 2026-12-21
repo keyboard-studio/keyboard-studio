@@ -405,24 +405,29 @@ export function listDeadkeys(ir: KeyboardIR): DeadkeyInfo[] {
   for (const id of [...ids].sort((a, b) => a - b)) {
     const trigger = triggers.get(id);
     const fanout = fanouts.get(id);
-    const info: DeadkeyInfo = {
+    const triggerKey = trigger?.triggerKey ?? null;
+    const displayChar =
+      trigger &&
+      (getDeadkeyDisplay(trigger.rule) ??
+        escapeRuleDisplay(ir, id, trigger.triggerKey, trigger.modifiers));
+    const authorName = trigger && getDeadkeyName(trigger.rule);
+    // Key order is part of the serialized shape: optional fields sit where the type declares them.
+    result.push({
       id,
-      triggerKey: trigger?.triggerKey ?? null,
+      triggerKey,
+      ...(trigger && trigger.modifiers.length > 0 ? { triggerModifiers: trigger.modifiers } : {}),
+      ...(displayChar !== undefined ? { displayChar } : {}),
       baseStore: fanout?.baseStore ?? null,
       outputStore: fanout?.outputStore ?? null,
       pairCount: fanout ? pairCount(fanout.baseStore, fanout.outputStore) : 0,
-      origin: isLegacyCodepointId(id, trigger?.triggerKey ?? null) ? "s02-legacy" : "imported",
-    };
-    if (trigger) {
-      const { rule, triggerKey, modifiers } = trigger;
-      if (ownToken(rule)) info.origin = "studio";
-      if (modifiers.length > 0) info.triggerModifiers = modifiers;
-      const displayChar = getDeadkeyDisplay(rule) ?? escapeRuleDisplay(ir, id, triggerKey, modifiers);
-      if (displayChar !== undefined) info.displayChar = displayChar;
-      const authorName = getDeadkeyName(rule);
-      if (authorName !== undefined) info.authorName = authorName;
-    }
-    result.push(info);
+      origin:
+        trigger && ownToken(trigger.rule)
+          ? "studio"
+          : isLegacyCodepointId(id, triggerKey)
+            ? "s02-legacy"
+            : "imported",
+      ...(authorName !== undefined ? { authorName } : {}),
+    });
   }
 
   // Typed entries win over fragment entries of the same name (a dual-reason fragment's rule can

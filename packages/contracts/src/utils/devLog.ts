@@ -27,16 +27,16 @@ function isProduction(): boolean {
   return isProductionEnv(viteProd, globalEnv.process?.env?.NODE_ENV);
 }
 
-const emit =
-  (method: ConsoleMethod, always = false) =>
+const gated =
+  (method: ConsoleMethod) =>
   (...args: unknown[]): void => {
-    if (always || !isProduction()) globalEnv.console[method](...args);
+    if (!isProduction()) globalEnv.console[method](...args);
   };
 
 export const devLog = {
-  log: emit("log"),
-  info: emit("info"),
-  warn: emit("warn"),
-  error: emit("error", true),
-  debug: emit("debug"),
+  log: gated("log"),
+  info: gated("info"),
+  warn: gated("warn"),
+  error: (...args: unknown[]): void => globalEnv.console.error(...args),
+  debug: gated("debug"),
 };

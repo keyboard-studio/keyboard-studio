@@ -6,7 +6,9 @@ import { scaffoldedFS } from "./mockVirtualFS";
 
 /** @see spec.md §11 */
 export const mockScaffolder: ScaffolderService = {
-  validateKeyboardId: validateScaffolderKeyboardId,
+  validateKeyboardId(id) {
+    return validateScaffolderKeyboardId(id);
+  },
 
   scaffold(_base, keyboardId, _displayName, opts) {
     const idError = this.validateKeyboardId(keyboardId);
@@ -27,5 +29,7 @@ export const mockScaffolder: ScaffolderService = {
 
   // Three templates matching spec §9's Three-group routing exactly. (§9's routing table treats
   // QWERTY/QWERTZ as a single group with one set of decisions. See #105.)
-  listTemplates: () => Promise.resolve(["qwerty-qwertz", "azerty", "non-roman"]),
+  listTemplates() {
+    return Promise.resolve(["qwerty-qwertz", "azerty", "non-roman"]);
+  },
 };

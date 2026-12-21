@@ -11,18 +11,26 @@ const published = (): Promise<PublishPRResult> =>
 /** @see spec.md §12 */
 export const mockOutputService: OutputService = {
   // Only the PK end-of-central-directory signature: not a parseable zip.
-  toZip: () => Promise.resolve(new Uint8Array([0x50, 0x4b, 0x05, 0x06])),
+  toZip(_fs) {
+    return Promise.resolve(new Uint8Array([0x50, 0x4b, 0x05, 0x06]));
+  },
 
   // "ghp_"/"github_pat_" tokens pass; any other non-empty token is "mock-user" without the scope.
   verifyToken(token) {
-    const result: VerifyTokenResult =
-      token.startsWith("ghp_") || token.startsWith("github_pat_")
-        ? { ok: true, login: "mock-user", scopes: ["public_repo"], missingScopes: [] }
-        : { ok: false, scopes: token ? ["read:user"] : [], missingScopes: ["public_repo"] };
-    if (!result.ok && token) result.login = "mock-user";
+    const accepted = token.startsWith("ghp_") || token.startsWith("github_pat_");
+    const result: VerifyTokenResult = {
+      ok: accepted,
+      ...(token ? { login: "mock-user" } : {}),
+      scopes: accepted ? ["public_repo"] : token ? ["read:user"] : [],
+      missingScopes: accepted ? [] : ["public_repo"],
+    };
     return Promise.resolve(result);
   },
 
-  publishPR: published,
-  publishManagedPR: published,
+  publishPR(_fs, _opts) {
+    return published();
+  },
+  publishManagedPR(_fs, _opts) {
+    return published();
+  },
 };
