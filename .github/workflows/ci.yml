@@ -327,9 +327,10 @@ jobs:
 
       # Offline codegen the build depends on. Most prebuild steps fetch over
       # the network (langtags/glottolog) and commit their derived index, so CI
-      # skips them. Three exceptions run here, for different reasons: this one
-      # because it is hermetic and the build needs it, and fetch-sldr and
-      # fetch-langtags below because a test needs their raw input even though
+      # skips them. Four exceptions run here, for different reasons: this one
+      # because it is hermetic and the build needs it, and fetch-sldr,
+      # fetch-langtags and fetch-glottolog below because a test needs their
+      # raw input even though
       # the derived index is committed — see those steps' own comments.
       #
       # codegen-charnames derives from the committed, SHA-pinned
@@ -386,6 +387,30 @@ jobs:
       - name: Fetch langtags (pinned — determinism-test input)
         if: steps.langtags-cache.outputs.cache-hit != 'true'
         run: pnpm run fetch-langtags
+
+      # Same reasoning and pattern for glottolog: the derived index
+      # (packages/glottolog/src/generated/index.ts) is committed, but the
+      # glottolog codegen-determinism tests re-derive it from the raw CLDF
+      # CSVs (gitignored, untracked in #3136) and skip when they are absent.
+      # Without this step those tests skip on every CI run and the guarantee
+      # that a pin bump can't silently change the index goes unenforced.
+      # fetch-glottolog pins the dataset + SHA-256 in
+      # scripts/glottolog-version.json and fails loudly on a mismatch; the
+      # cache is keyed on that file, so a pin bump forces a fresh verified
+      # fetch. (It also rewrites the committed SOURCES.json, byte-identically
+      # for an unchanged pin.)
+      - name: Cache glottolog CSVs
+        id: glottolog-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            packages/glottolog/data/glottolog/languages.csv
+            packages/glottolog/data/glottolog/values.csv
+          key: glottolog-${{ hashFiles('scripts/glottolog-version.json') }}
+
+      - name: Fetch glottolog (pinned — determinism-test input)
+        if: steps.glottolog-cache.outputs.cache-hit != 'true'
+        run: pnpm run fetch-glottolog
 
       # Build before typecheck — engine/studio depend on contracts'
       # dist/*.d.ts at type-resolution time. Without this, downstream

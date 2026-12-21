@@ -8,8 +8,8 @@ Tracks [NVlabs/nanolize](https://github.com/NVlabs/nanolize) runs over this repo
 
 | Package | Run date | Source size (original → rewrite) | Checks | Branch / PR | State |
 |---------|----------|----------------------------------|--------|-------------|-------|
-| `@keymanapp/keyboard-lint` | 2026-12-19 | -31% bytes | 613/613 frozen tests | #3135 (merged) | Merged as experiment |
-| `@keyboard-studio/contracts` | 2026-12-21 | 68.5k → 20.6k tokens (30%); 7,160 → 2,647 lines | 7/7 vitest checks + 2/2 install steps; `type-surface` failed on whitespace only | `claude/nanolize-fbd2718471424eb7b4991f50416fa85d` (local, not pushed) | Awaiting review |
+| `@keymanapp/keyboard-lint` | 2026-12-19 | -31% bytes (~75% of the shrink was condensed comment mass; code-only ≈-12%) | 613/613 frozen tests | #3135 (merged) | Merged as experiment |
+| `@keyboard-studio/contracts` | 2026-12-21 | 68.5k → 20.6k tokens (30%); 7,160 → 2,647 lines | 7/7 vitest checks + 2/2 install steps; `type-surface` failed on whitespace only | `claude/nanolize-fbd2718471424eb7b4991f50416fa85d` (local only, not pushed — not yet reviewable by anyone else) | Awaiting push, then review |
 
 States: `Awaiting review` → `In review` → `Merged` / `Rejected` (say why in Notes).
 

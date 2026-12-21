@@ -85,10 +85,13 @@ async function main() {
   await fetchUnicode(manifest);
 
   const sources = {
+    // Applies to the files fetched here (confusables) only. Character
+    // names/decompositions read the repo-wide lib/ucd/ pin instead
+    // (scripts/ucd-version.json; owner ruling 2026-12-21, PR #3136).
     unicodeVersion: UNICODE_VERSION,
+    unicodeData: 'lib/ucd/UnicodeData.txt (repo-wide pin, scripts/ucd-version.json)',
     fetchedAt: new Date().toISOString(),
     specs: {
-      UnicodeData: 'https://www.unicode.org/reports/tr44/',
       confusables: 'https://www.unicode.org/reports/tr39/',
     },
     files: manifest,

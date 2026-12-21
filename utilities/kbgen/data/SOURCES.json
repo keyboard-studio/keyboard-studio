@@ -1,8 +1,8 @@
 {
   "unicodeVersion": "16.0.0",
+  "unicodeData": "lib/ucd/UnicodeData.txt (repo-wide pin, scripts/ucd-version.json)",
   "fetchedAt": "2026-09-08T21:42:35.948Z",
   "specs": {
-    "UnicodeData": "https://www.unicode.org/reports/tr44/",
     "confusables": "https://www.unicode.org/reports/tr39/"
   },
   "files": {

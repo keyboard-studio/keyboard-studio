@@ -41,6 +41,7 @@ Owned by `/km-doc`. Update this file whenever a doc is added, archived, or re-sc
 | [`docs/keyboard-documentation-plan.md`](keyboard-documentation-plan.md) | Generic plan/checklist for writing an authored keyboard's docs (README, HISTORY, LICENSE, welcome/readme.htm, help.php) | Doc-generation stubs change; criteria.md doc-section changes | live |
 | [`docs/archive/Checking Keyman Keyboard Pull Requests.md`](<archive/Checking Keyman Keyboard Pull Requests.md>) | PR review checklist | Criteria or review-process changes | archived |
 | [`docs/triage-scheduling.md`](triage-scheduling.md) | Issue triage and scheduling guide | Process changes | live |
+| [`docs/nanolize-status.md`](nanolize-status.md) | Nanolize run tracker: one row per package run, checks, branch/PR, state | Each nanolize run delivers or changes review state | live |
 | [`docs/workflow-model.md`](workflow-model.md) | Hybrid authoring flow (Track 1 + Track 2), working-copy spine, node vocabulary, question inventory, efficiency findings, decisions; spec §8 is authoritative | Spec §8 workflow changes; two-track authoring changes | live |
 
 ## Audit / inventory docs

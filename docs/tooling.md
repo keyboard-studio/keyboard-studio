@@ -644,9 +644,13 @@ type, corpus extraction as an engine post-pass, kbgen's scope fixed at S-01/S-08
 §7.3 catalog, `data/supplement.json` content-owned). It is also a **CI canary**: CI runs
 `pnpm run test:kbgen` explicitly because kbgen imports engine `src/` internals by relative
 path (spec 044 FR-015: one exemplar path repo-wide) and nothing else typechecks it — an
-engine rename would otherwise break it silently. Its Unicode pin (16.0.0) deliberately
-differs from `lib/ucd/` (17.0.0); do not repoint it — a bump must not silently move
-placements. Design record: [utilities/kbgen/INTEGRATION.md](../utilities/kbgen/INTEGRATION.md).
+engine rename would otherwise break it silently. Character names/decompositions read
+the shared repo-wide `lib/ucd/UnicodeData.txt` pin (`scripts/ucd-version.json`, Unicode
+17.0.0) — owner ruling 2026-12-21 (PR #3136), reversing the earlier separate-pin policy:
+one Unicode version repo-wide, so a `lib/ucd` bump moves kbgen placements with it and
+must include a kbgen placement re-check (`pnpm run test:kbgen`). Confusables stays
+vendored and pinned separately at Unicode 16.0.0 (`utilities/kbgen/data/SOURCES.json`).
+Design record: [utilities/kbgen/INTEGRATION.md](../utilities/kbgen/INTEGRATION.md).
 Do not treat it as a built package.
 
 ## Searching the corpus
