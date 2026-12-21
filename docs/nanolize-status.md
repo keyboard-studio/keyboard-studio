@@ -10,6 +10,7 @@ Tracks [NVlabs/nanolize](https://github.com/NVlabs/nanolize) runs over this repo
 |---------|----------|----------------------------------|--------|-------------|-------|
 | `@keymanapp/keyboard-lint` | 2026-12-19 | -31% bytes (~75% of the shrink was condensed comment mass; code-only ≈-12%) | 613/613 frozen tests | #3135 (merged) | Merged as experiment |
 | `@keyboard-studio/contracts` | 2026-12-21 | 68.5k → 20.6k tokens (30%); 7,160 → 2,647 lines | 7/7 vitest checks + 2/2 install steps; `type-surface` failed on whitespace only | `claude/nanolize-fbd2718471424eb7b4991f50416fa85d` at `e6d834d3` (pushed) | **Rejected** — run on a stale base; see Notes |
+| `@keyboard-studio/glottolog` | 2026-12-21 | 6,455 → 2,925 tokens (45%); 6 files, +184 / −507 lines | 5/5 vitest checks (32 cases) + API output comparison + 3/3 install steps | `claude/nanolize-15d61ed2940d4c219257c152d1d457d3` (local, not pushed) | **Rejected** — stale base; see Notes |
 
 States: `Awaiting review` → `In review` → `Merged` / `Rejected` (say why in Notes).
 
@@ -50,6 +51,18 @@ not December's:
   the result on downstream `pnpm -r build` + engine/studio tests, drift
   guards, mocks-vs-consumers, and a comment-deletion audit. This branch
   remains only as a July-era bloat map.
+
+### glottolog (2026-12-21)
+
+- Run from the repository root, not `packages/glottolog`: npm cannot install the package alone (`"@keyboard-studio/contracts": "workspace:*"` is a pnpm workspace link, so npm fails with `EUNSUPPORTEDPROTOCOL`). The root pnpm workspace installed cleanly. Only the glottolog capabilities (catalog, relatedness, bridge) were rewritten; the rest of the monorepo (1,383 files) and the generated `src/generated/index.ts` were carried byte-identical. Engine and studio depend on contracts the same way, so their runs need the same root-level setup.
+- Runner: Claude Code (`claude-fable-5-2`), unattended submit. Freeze 80 s (no tests needed designing); one candidate; delivered about 10 minutes after Submit.
+- Designed tests need `check_validation.test_template` with `--root packages/glottolog`: the root `vitest.config.ts` has an empty `include`, so the job's derived vitest command collects nothing.
+- Not verified by the run: type-only exports (`BridgeTarget`, `BridgeOptions`, `ResolvedLanguage`, …). vitest strips types, and the install step compiled glottolog alone, not `studio`, which imports it.
+
+#### Verdict (2026-12-21): Rejected — stale base
+
+- Same failure as contracts: the run started from the local `main` checkout at `56487fca` (2026-07-21), which is not an ancestor of `origin/main` (`02a94cc8`). Between that base and main, glottolog gained `src/dialects.ts`, `src/generated/dialects.ts` (14,475 lines) and a `package.json` export, and `bridge.ts` / `types.ts` / `index.ts` changed. Merging the branch would revert those. **Do not merge it.**
+- Before the next run: reset the local checkout to `origin/main` and confirm `git merge-base --is-ancestor HEAD origin/main` before calling `open_input_branch`.
 
 ## Adding a run
 
