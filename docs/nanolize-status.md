@@ -11,6 +11,7 @@ Tracks [NVlabs/nanolize](https://github.com/NVlabs/nanolize) runs over this repo
 | `@keymanapp/keyboard-lint` | 2026-12-19 | -31% bytes (~75% of the shrink was condensed comment mass; code-only ≈-12%) | 613/613 frozen tests | #3135 (merged) | Merged as experiment |
 | `@keyboard-studio/contracts` | 2026-12-21 | 68.5k → 20.6k tokens (30%); 7,160 → 2,647 lines | 7/7 vitest checks + 2/2 install steps; `type-surface` failed on whitespace only | `claude/nanolize-fbd2718471424eb7b4991f50416fa85d` at `e6d834d3` (pushed) | **Rejected** — run on a stale base; see Notes |
 | `@keyboard-studio/glottolog` | 2026-12-21 | 6,455 → 2,925 tokens (45%); 6 files, +184 / −507 lines | 5/5 vitest checks (32 cases) + API output comparison + 3/3 install steps | `claude/nanolize-15d61ed2940d4c219257c152d1d457d3` (local, not pushed) | **Rejected** — stale base; see Notes |
+| `@keyboard-studio/glottolog` (re-run) | 2026-12-21 | 6,633 → 3,260 tokens (49%); 6 files, +189 / −488 lines | 4/4 vitest checks + API output comparison + 3/3 install steps; studio `tsc` clean | [#3139](https://github.com/keyboard-studio/keyboard-studio/pull/3139) (`km/nanolize-glottolog`, draft) | **In review** |
 
 States: `Awaiting review` → `In review` → `Merged` / `Rejected` (say why in Notes).
 
@@ -63,6 +64,14 @@ not December's:
 
 - Same failure as contracts: the run started from the local `main` checkout at `56487fca` (2026-07-21), which is not an ancestor of `origin/main` (`02a94cc8`). Between that base and main, glottolog gained `src/dialects.ts`, `src/generated/dialects.ts` (14,475 lines) and a `package.json` export, and `bridge.ts` / `types.ts` / `index.ts` changed. Merging the branch would revert those. **Do not merge it.**
 - Before the next run: reset the local checkout to `origin/main` and confirm `git merge-base --is-ancestor HEAD origin/main` before calling `open_input_branch`.
+
+#### Re-run (2026-12-21): delivered, PR #3139
+
+- Job `40af66e3` on `02a94cc8` (current `origin/main`). One author attempt, no repairs, about 21 minutes.
+- Added a `glottolog-dialects` capability and carried both generated files. Dropped the codegen-determinism check: the CSVs are no longer tracked, so it would only skip.
+- `dialects.ts` was carried unchanged: the job found no valid test for it. The job's 2 designed tests for the generated data were left out of the PR.
+- Closes the earlier gap on type-only exports: `studio`'s `tsc --noEmit` is clean against the rewrite.
+- Local checks needed Node 22.19 and a fresh `pnpm install`; the reset left `node_modules` without workspace links.
 
 ## Adding a run
 
