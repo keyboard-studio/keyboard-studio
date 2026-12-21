@@ -2,7 +2,7 @@ import type { VirtualFS } from "../virtualFS";
 import { createVirtualFS } from "../virtualFS";
 
 export function makeMockVirtualFS(entries: Array<{ path: string; content: string }>): VirtualFS {
-  return createVirtualFS(entries.map(({ path, content }) => ({ path, content, isBinary: false })));
+  return createVirtualFS(entries.map((e) => ({ path: e.path, content: e.content, isBinary: false })));
 }
 
 export const scaffoldedFS: VirtualFS = makeMockVirtualFS([

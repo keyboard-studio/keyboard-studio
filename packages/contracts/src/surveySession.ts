@@ -22,16 +22,16 @@ export function mergePhaseResults(
   irAxes: Partial<DiscoveryAxisVector>,
   phaseResults: SurveyPhaseResult[],
 ): SurveySession {
-  const axes: Partial<DiscoveryAxisVector> = { ...irAxes };
-  for (const phase of phaseResults) Object.assign(axes, phase.computedAxes);
   return {
-    axes,
+    axes: phaseResults.reduce<Partial<DiscoveryAxisVector>>((acc, phase) => Object.assign(acc, phase.computedAxes), {
+      ...irAxes,
+    }),
     irAxes: { ...irAxes },
     phaseResults,
     selectedPatternIds: unique(phaseResults.flatMap((p) => p.selectedPatternIds ?? [])),
     assignments: mergeAssignments(phaseResults.map((p) => p.assignments)),
     confirmedInventory: unique(
-      phaseResults.flatMap((p) => p.confirmedInventory ?? []).map((g) => g.normalize("NFC").trim()),
+      phaseResults.flatMap((p) => p.confirmedInventory ?? []).map((raw) => raw.normalize("NFC").trim()),
     ).filter((g) => g.length > 0),
   };
 }

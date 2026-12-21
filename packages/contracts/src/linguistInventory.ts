@@ -1,5 +1,4 @@
 import { stripUndefined } from "./utils/charUtils";
-import { defined } from "./utils/defined";
 
 export interface CasedLetters {
   lowercase: string[];
@@ -43,17 +42,21 @@ export type LinguistInventoryInit = {
 
 export interface LinguistInventory extends LinguistInventoryInit {}
 
+// Result spreads into a literal as optional keys that satisfy exactOptionalPropertyTypes.
+const defined = <T extends object>(obj: T) =>
+  stripUndefined(obj) as unknown as { [K in keyof T]?: Exclude<T[K], undefined> };
+
 export function makeLinguistInventory(init: LinguistInventoryInit): LinguistInventory {
-  const { language, script, alphabetCore, mandatoryDiacriticsAndLigatures, languageSpecificPunctuation, numerals } = init;
   return stripUndefined({
-    language,
-    script,
-    alphabetCore,
-    mandatoryDiacriticsAndLigatures,
-    languageSpecificPunctuation,
-    numerals,
+    language: init.language,
+    script: init.script,
+    alphabetCore: init.alphabetCore,
+    mandatoryDiacriticsAndLigatures: init.mandatoryDiacriticsAndLigatures,
+    languageSpecificPunctuation: init.languageSpecificPunctuation,
+    numerals: init.numerals,
     ...defined({
-      alphabetAuxiliary: init.alphabetAuxiliary && stripUndefined(init.alphabetAuxiliary),
+      alphabetAuxiliary:
+        init.alphabetAuxiliary !== undefined ? stripUndefined(init.alphabetAuxiliary) : undefined,
       digraphsAsPhonemeUnits: init.digraphsAsPhonemeUnits,
       nuktaAndBorrowedSoundMarkers: init.nuktaAndBorrowedSoundMarkers,
       independentVowels: init.independentVowels,
@@ -68,20 +71,18 @@ export function makeLinguistInventory(init: LinguistInventoryInit): LinguistInve
 // Deduplicated, first appearance wins; direction control characters are not part of the result.
 export function linguistInventoryChars(inv: LinguistInventory): string[] {
   return [
-    ...new Set(
-      [
-        inv.alphabetCore.lowercase,
-        inv.alphabetCore.uppercase,
-        inv.alphabetAuxiliary?.lowercase,
-        inv.alphabetAuxiliary?.uppercase,
-        inv.mandatoryDiacriticsAndLigatures,
-        inv.languageSpecificPunctuation,
-        inv.numerals,
-        inv.digraphsAsPhonemeUnits,
-        inv.nuktaAndBorrowedSoundMarkers,
-        inv.independentVowels,
-        inv.syllabicFinalMarkers,
-      ].flatMap((chars) => chars ?? []),
-    ),
+    ...new Set([
+      ...inv.alphabetCore.lowercase,
+      ...inv.alphabetCore.uppercase,
+      ...(inv.alphabetAuxiliary?.lowercase ?? []),
+      ...(inv.alphabetAuxiliary?.uppercase ?? []),
+      ...inv.mandatoryDiacriticsAndLigatures,
+      ...inv.languageSpecificPunctuation,
+      ...inv.numerals,
+      ...(inv.digraphsAsPhonemeUnits ?? []),
+      ...(inv.nuktaAndBorrowedSoundMarkers ?? []),
+      ...(inv.independentVowels ?? []),
+      ...(inv.syllabicFinalMarkers ?? []),
+    ]),
   ];
 }

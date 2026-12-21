@@ -1,5 +1,6 @@
 // Never yields a leading underscore, although validateKeyboardId accepts one.
 export function slugifyKeyboardId(displayName: string): string {
+  if (displayName.length === 0) return "";
   return displayName
     .normalize("NFD")
     .replace(/\p{M}/gu, "")

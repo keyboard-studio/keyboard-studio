@@ -25,8 +25,11 @@ export function decodeUnicodeKeyId(id: string): string | undefined {
 // Calls `enter` on the key, then on its sk/multitap/flick sub-keys unless `enter` returned false.
 function visit(key: TouchKeyIR, enter: (key: TouchKeyIR) => boolean): void {
   if (!enter(key)) return;
-  const flick: Array<TouchKeyIR | undefined> = key.flick ? Object.values(key.flick) : [];
-  for (const sub of [...(key.sk ?? []), ...(key.multitap ?? []), ...flick]) if (sub) visit(sub, enter);
+  for (const sub of key.sk ?? []) visit(sub, enter);
+  for (const sub of key.multitap ?? []) visit(sub, enter);
+  if (key.flick) {
+    for (const sub of Object.values(key.flick)) if (sub) visit(sub, enter);
+  }
 }
 
 export function formatUncoveredTouchMessage(char: string): string {
@@ -36,33 +39,35 @@ export function formatUncoveredTouchMessage(char: string): string {
 // Only layers reachable from "default" through nextlayer links count; comparison is on NFC forms.
 export function computeTouchCoverage(layout: TouchLayoutIR, inventory: readonly string[]): TouchCoverageResult {
   const covered = new Set<string>();
-  const cover = (text: string | undefined) => {
-    if (text && !text.startsWith("*")) covered.add(text.normalize("NFC"));
+  const cover = (text?: string) => {
+    if (text !== undefined && text.length > 0 && !text.startsWith("*")) covered.add(text.normalize("NFC"));
+  };
+  const collectChars = (key: TouchKeyIR) => {
+    if (isSpacerKeyClass(key.sp)) return false;
+    cover(key.text);
+    cover(key.output);
+    const decoded = decodeUnicodeKeyId(key.id);
+    if (decoded !== undefined) covered.add(decoded.normalize("NFC"));
+    return true;
   };
 
   for (const platform of layout.platforms) {
-    const layers = new Map(platform.layers.map((layer) => [layer.id, layer] as const));
-    const reachable = new Set<string>(layers.has("default") ? ["default"] : []);
-    // A Set also iterates the ids added during the loop.
-    for (const id of reachable) {
-      for (const row of layers.get(id)?.rows ?? []) {
-        for (const key of row.keys) {
-          visit(key, (k) => {
-            if (k.nextlayer && layers.has(k.nextlayer)) reachable.add(k.nextlayer);
-            return true;
-          });
-          visit(key, (k) => {
-            if (isSpacerKeyClass(k.sp)) return false;
-            cover(k.text);
-            cover(k.output);
-            const decoded = decodeUnicodeKeyId(k.id);
-            if (decoded !== undefined) covered.add(decoded.normalize("NFC"));
-            return true;
-          });
-        }
+    const layerById = new Map(platform.layers.map((layer) => [layer.id, layer] as const));
+    const reachable = new Set<string>(layerById.has("default") ? ["default"] : []);
+    const followLinks = (key: TouchKeyIR) => {
+      if (key.nextlayer && layerById.has(key.nextlayer)) reachable.add(key.nextlayer);
+      return true;
+    };
+    // First pass grows `reachable` while iterating it: a Set also yields the ids added during the loop.
+    for (const enter of [followLinks, collectChars]) {
+      for (const id of reachable) {
+        const layer = layerById.get(id)!;
+        for (const row of layer.rows) for (const key of row.keys) visit(key, enter);
       }
     }
   }
 
-  return { uncovered: inventory.filter((char) => !covered.has(char.normalize("NFC"))) };
+  const uncovered: string[] = [];
+  for (const char of inventory) if (!covered.has(char.normalize("NFC"))) uncovered.push(char);
+  return { uncovered };
 }

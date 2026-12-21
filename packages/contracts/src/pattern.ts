@@ -1,6 +1,6 @@
 import type { StrategyId } from "./strategy";
 import type { IRNodeRef } from "./keyboard-ir";
-import { defined } from "./utils/defined";
+import { stripUndefined } from "./utils/charUtils";
 
 export interface DemoObject {
   filled_kmn?: string | null;
@@ -70,6 +70,10 @@ export type PatternInit = {
 };
 
 export interface Pattern extends PatternInit {}
+
+// Result spreads into a literal as optional keys that satisfy exactOptionalPropertyTypes.
+const defined = <T extends object>(obj: T) =>
+  stripUndefined(obj) as unknown as { [K in keyof T]?: Exclude<T[K], undefined> };
 
 // Result lists the required fields first, then the optional ones that are set.
 export function makePattern(init: PatternInit): Pattern {

@@ -1,5 +1,4 @@
 import { stripUndefined } from "./utils/charUtils";
-import { defined } from "./utils/defined";
 
 export interface CommunityRepresentative {
   name?: string;
@@ -34,9 +33,7 @@ export type KeyboardProvenanceInit = KeyboardProvenance;
 export function makeKeyboardProvenance(init: KeyboardProvenanceInit): KeyboardProvenance {
   return stripUndefined({
     ...init,
-    ...defined({
-      requester: init.requester && stripUndefined(init.requester),
-      communityRep: init.communityRep && stripUndefined(init.communityRep),
-    }),
+    ...(init.requester !== undefined ? { requester: stripUndefined(init.requester) } : {}),
+    ...(init.communityRep !== undefined ? { communityRep: stripUndefined(init.communityRep) } : {}),
   });
 }

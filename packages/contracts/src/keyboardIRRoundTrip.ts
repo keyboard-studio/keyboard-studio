@@ -1,4 +1,4 @@
-import type { KeyboardIR, IRRule, StoreItem, ContextElement, OutputElement } from "./keyboard-ir";
+import type { KeyboardIR, IRHeader, IRRule, StoreItem, ContextElement, OutputElement } from "./keyboard-ir";
 
 export interface SemanticDifference {
   path: string;
@@ -14,64 +14,97 @@ export interface SemanticEquivalenceResult {
 
 type Report = (path: string, a: unknown, b: unknown, reason: string) => void;
 type Element = StoreItem | ContextElement | OutputElement;
+type LooseElement = Record<string, unknown>;
+type ElementKeys = Record<string, (el: LooseElement) => string>;
 
-const sortedBy = <T>(items: T[], key: (item: T) => string) =>
-  [...items].sort((x, y) => key(x).localeCompare(key(y)));
+function sortedPair<T>(a: T[], b: T[], key: (item: T) => string): [T[], T[]] {
+  const byKey = (x: T, y: T) => key(x).localeCompare(key(y));
+  return [[...a].sort(byKey), [...b].sort(byKey)];
+}
 
 const sameWhenSet = (x: unknown, y: unknown) => (x ?? undefined) === (y ?? undefined);
 
 // Runs `each` on every positional pair, or only `mismatch` when the lengths differ.
 function pairwise<T>(a: T[], b: T[], mismatch: () => void, each: (x: T, y: T, i: number) => void): void {
   if (a.length !== b.length) mismatch();
-  else a.forEach((x, i) => each(x, b[i]!, i));
+  else for (let i = 0; i < a.length; i++) each(a[i]!, b[i]!, i);
 }
 
-// Two elements are the same when their keys match; vkey modifier order is not significant.
-function elementKey(el: Element): string {
-  switch (el.kind) {
-    case "char":
-      return `char:${el.value}`;
-    case "vkey":
-      return "modifiers" in el ? `vkey:${el.name}|${[...el.modifiers].sort().join("+")}` : `vkey:${el.name}`;
-    case "deadkey":
-      return `dk:${el.id}`;
-    case "any":
-      return "storeRef" in el ? `any:${el.storeRef}` : "any";
-    case "notany":
-      return `notany:${el.storeRef}`;
-    case "context":
-      return `ctx:${el.offset}`;
-    case "index":
-      return `index:${el.storeRef}:${el.offset}`;
-    case "baselayout":
-      return `baselayout:${el.value}`;
-    case "beep":
-      return "beep";
-    case "outs":
-      return `outs:${el.storeRef}`;
-    case "useGroup":
-      return `useGroup:${el.groupName}`;
-    case "raw":
-      return `raw:${el.text}`;
-    default:
-      return JSON.stringify(el);
-  }
-}
+const normModifiers = (mods: string[]) => [...mods].sort().join("+");
+const indexKey = (el: LooseElement) => `index:${el.storeRef}:${el.offset}`;
 
-function compareElements(a: Element[], b: Element[], path: string, noun: string, report: Report): void {
+// Two elements of one family are the same when their keys match. A kind the family lacks keys by its JSON.
+const COMMON_KEYS: ElementKeys = {
+  char: (el) => `char:${el.value}`,
+  deadkey: (el) => `dk:${el.id}`,
+  raw: (el) => `raw:${el.text}`,
+};
+const STORE_ITEM_KEYS: ElementKeys = {
+  ...COMMON_KEYS,
+  vkey: (el) => `vkey:${el.name}`,
+  any: () => "any",
+};
+const CONTEXT_KEYS: ElementKeys = {
+  ...COMMON_KEYS,
+  // Modifier order is not significant.
+  vkey: (el) => `vkey:${el.name}|${normModifiers(el.modifiers as string[])}`,
+  any: (el) => `any:${el.storeRef}`,
+  notany: (el) => `notany:${el.storeRef}`,
+  context: (el) => `ctx:${el.offset}`,
+  index: indexKey,
+  baselayout: (el) => `baselayout:${el.value}`,
+};
+const OUTPUT_KEYS: ElementKeys = {
+  ...COMMON_KEYS,
+  beep: () => "beep",
+  index: indexKey,
+  outs: (el) => `outs:${el.storeRef}`,
+  useGroup: (el) => `useGroup:${el.groupName}`,
+};
+
+function compareElements(
+  a: Element[],
+  b: Element[],
+  path: string,
+  noun: string,
+  keys: ElementKeys,
+  report: Report,
+): void {
+  const keyOf = (el: Element) => (Object.hasOwn(keys, el.kind) ? keys[el.kind]!(el) : JSON.stringify(el));
   pairwise(
     a,
     b,
     () => report(path, a, b, `${noun} count differs`),
     (x, y, i) => {
-      if (elementKey(x) !== elementKey(y)) report(`${path}[${i}]`, x, y, `${noun} differs`);
+      if (keyOf(x) !== keyOf(y)) report(`${path}[${i}]`, x, y, `${noun} differs`);
     },
   );
 }
 
+function compareHeader(a: IRHeader, b: IRHeader, report: Report): void {
+  const scalar = (field: "keyboardId" | "name" | "copyright" | "version", reason: string) => {
+    if (a[field] !== b[field]) report(`header.${field}`, a[field], b[field], reason);
+  };
+  const list = (field: string, x: string[], y: string[], reason: string) => {
+    if (x.join("\0") !== y.join("\0")) report(`header.${field}`, x, y, reason);
+  };
+  scalar("keyboardId", "keyboard ID differs");
+  scalar("name", "display name differs");
+  list("bcp47", [...a.bcp47].sort(), [...b.bcp47].sort(), "BCP47 language tag set differs");
+  scalar("copyright", "copyright string differs");
+  scalar("version", "version string differs");
+  list("targets", [...a.targets].sort(), [...b.targets].sort(), "target platform set differs");
+  list(
+    "storeDirectives",
+    a.storeDirectives,
+    b.storeDirectives,
+    "file-level store directives differ (order is significant)",
+  );
+}
+
 function compareRule(a: IRRule, b: IRRule, path: string, report: Report): void {
-  compareElements(a.context, b.context, `${path}.context`, "context element", report);
-  compareElements(a.output, b.output, `${path}.output`, "output element", report);
+  compareElements(a.context, b.context, `${path}.context`, "context element", CONTEXT_KEYS, report);
+  compareElements(a.output, b.output, `${path}.output`, "output element", OUTPUT_KEYS, report);
   if (!sameWhenSet(a.matchKind, b.matchKind)) {
     report(`${path}.matchKind`, a.matchKind, b.matchKind, "match/nomatch kind differs");
   }
@@ -88,25 +121,9 @@ export function assertSemanticEquivalence(a: KeyboardIR, b: KeyboardIR): Semanti
     differences.push({ path, a: x, b: y, reason });
   };
 
-  const scalar = (field: "keyboardId" | "name" | "copyright" | "version", reason: string) => {
-    if (a.header[field] !== b.header[field]) report(`header.${field}`, a.header[field], b.header[field], reason);
-  };
-  const list = (field: "bcp47" | "targets" | "storeDirectives", reason: string, ordered = false) => {
-    const normalise = (values: string[]) => (ordered ? values : [...values].sort());
-    const x = normalise(a.header[field]);
-    const y = normalise(b.header[field]);
-    if (x.join("\0") !== y.join("\0")) report(`header.${field}`, x, y, reason);
-  };
-  scalar("keyboardId", "keyboard ID differs");
-  scalar("name", "display name differs");
-  list("bcp47", "BCP47 language tag set differs");
-  scalar("copyright", "copyright string differs");
-  scalar("version", "version string differs");
-  list("targets", "target platform set differs");
-  list("storeDirectives", "file-level store directives differ (order is significant)", true);
+  compareHeader(a.header, b.header, report);
 
-  const storesA = sortedBy(a.stores, (s) => s.name);
-  const storesB = sortedBy(b.stores, (s) => s.name);
+  const [storesA, storesB] = sortedPair(a.stores, b.stores, (s) => s.name);
   pairwise(
     storesA,
     storesB,
@@ -123,7 +140,7 @@ export function assertSemanticEquivalence(a: KeyboardIR, b: KeyboardIR): Semanti
       if (!sameWhenSet(x.targetSelector, y.targetSelector)) {
         report(`${path}.targetSelector`, x.targetSelector, y.targetSelector, "target-selector differs");
       }
-      compareElements(x.items, y.items, `${path}.items`, "store item", report);
+      compareElements(x.items, y.items, `${path}.items`, "store item", STORE_ITEM_KEYS, report);
     },
   );
 
@@ -156,8 +173,7 @@ export function assertSemanticEquivalence(a: KeyboardIR, b: KeyboardIR): Semanti
     },
   );
 
-  const rawA = sortedBy(a.raw, (r) => r.sourceText);
-  const rawB = sortedBy(b.raw, (r) => r.sourceText);
+  const [rawA, rawB] = sortedPair(a.raw, b.raw, (r) => r.sourceText);
   pairwise(
     rawA,
     rawB,
@@ -176,7 +192,7 @@ export function assertSemanticEquivalence(a: KeyboardIR, b: KeyboardIR): Semanti
     const x = a[field];
     const y = b[field];
     if (x === undefined && y === undefined) return;
-    const json = (value: typeof x) => JSON.stringify({ ...value, nodeIds: undefined });
+    const json = (value: typeof x) => JSON.stringify(JSON.parse(JSON.stringify({ ...value, nodeIds: undefined })));
     if (x === undefined || y === undefined) report(field, x, y, missing);
     else if (json(x) !== json(y)) report(field, x, y, differs);
   };
@@ -191,8 +207,7 @@ export function assertSemanticEquivalence(a: KeyboardIR, b: KeyboardIR): Semanti
     "visual keyboard layers/keys differ (nodeIds excluded)",
   );
 
-  const patternsA = sortedBy(a.recognizedPatterns, (p) => p.id);
-  const patternsB = sortedBy(b.recognizedPatterns, (p) => p.id);
+  const [patternsA, patternsB] = sortedPair(a.recognizedPatterns, b.recognizedPatterns, (p) => p.id);
   pairwise(
     patternsA,
     patternsB,

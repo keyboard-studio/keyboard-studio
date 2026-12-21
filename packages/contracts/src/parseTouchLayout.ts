@@ -1,7 +1,7 @@
-import type { TouchLayoutIR, TouchKeyIR, IRNodeRef } from "./keyboard-ir";
+import type { TouchLayoutIR, TouchKeyIR, IRNodeRef, TouchKeyProvenance } from "./keyboard-ir";
 import type { VirtualFS } from "./virtualFS";
 import { TouchKeyProvenanceSchema, DEFAULT_TOUCH_PROVENANCE } from "./schemas";
-import { defined } from "./utils/defined";
+import { stripUndefined } from "./utils/charUtils";
 
 // The ES2022 lib this package compiles against does not declare TextDecoder.
 declare const TextDecoder: {
@@ -38,17 +38,25 @@ export function touchLayoutPath(keyboardId: string): string {
   return `source/${keyboardId}.keyman-touch-layout`;
 }
 
+function readProvenance(raw: unknown): TouchKeyProvenance {
+  const parsed = TouchKeyProvenanceSchema.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_TOUCH_PROVENANCE;
+}
+
 function toNumber(value: Numeric | undefined): number | undefined {
   const n = value === undefined || value === "" ? NaN : Number(value);
   return Number.isFinite(n) ? n : undefined;
 }
 
+// Result spreads into a literal as optional keys that satisfy exactOptionalPropertyTypes.
+const defined = <T extends object>(obj: T) =>
+  stripUndefined(obj) as unknown as { [K in keyof T]?: Exclude<T[K], undefined> };
+
 function convertKey(raw: RawKey, nextId: () => string): TouchKeyIR {
-  const provenance = TouchKeyProvenanceSchema.safeParse(raw[PROVENANCE_WIRE_KEY]);
   const key: TouchKeyIR = {
     nodeId: nextId(),
     id: raw.id ?? "",
-    provenance: provenance.success ? provenance.data : DEFAULT_TOUCH_PROVENANCE,
+    provenance: readProvenance(raw[PROVENANCE_WIRE_KEY]),
     ...defined({
       text: raw.text,
       output: raw.output,
@@ -108,7 +116,7 @@ export function parseTouchLayoutString(json: string): TouchLayoutIR {
       }
       layers.push({ id, rows });
     }
-    platforms.push({ id: platformId, ...defined({ font: platform.font }), layers });
+    platforms.push({ id: platformId, ...(platform.font !== undefined ? { font: platform.font } : {}), layers });
   }
 
   return { platforms, nodeIds };

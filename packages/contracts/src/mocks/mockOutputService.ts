@@ -8,7 +8,9 @@ const published = (): Promise<PublishPRResult> =>
 
 export const mockOutputService: OutputService = {
   // Bare end-of-central-directory signature.
-  toZip: () => Promise.resolve(new Uint8Array([0x50, 0x4b, 0x05, 0x06])),
+  toZip(_fs) {
+    return Promise.resolve(new Uint8Array([0x50, 0x4b, 0x05, 0x06]));
+  },
   verifyToken(token) {
     if (token === "") return Promise.resolve({ ok: false, scopes: [], missingScopes: ["public_repo"] });
     const ok = token.startsWith("ghp_") || token.startsWith("github_pat_");
@@ -19,6 +21,10 @@ export const mockOutputService: OutputService = {
       missingScopes: ok ? [] : ["public_repo"],
     });
   },
-  publishPR: published,
-  publishManagedPR: published,
+  publishPR(_fs, _opts) {
+    return published();
+  },
+  publishManagedPR(_fs, _opts) {
+    return published();
+  },
 };

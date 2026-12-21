@@ -20,6 +20,11 @@ export type CompileResultInit = {
 export interface CompileResult extends CompileResultInit {}
 
 export function makeCompileResult(init: CompileResultInit): CompileResult {
-  const { success, artifacts, diagnostics, compileMs, isWarmCompile } = init;
-  return { success, artifacts, diagnostics, compileMs, isWarmCompile };
+  return {
+    success: init.success,
+    artifacts: init.artifacts,
+    diagnostics: init.diagnostics,
+    compileMs: init.compileMs,
+    isWarmCompile: init.isWarmCompile,
+  };
 }

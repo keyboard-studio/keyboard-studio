@@ -7,8 +7,9 @@ export function toUPlusNotation(char: string): string {
 }
 
 export function isDecomposableAccented(char: string): boolean {
-  const [, mark, extra] = [...char.normalize("NFD")];
-  return mark !== undefined && extra === undefined && /^[̀-ͯ]$/.test(mark);
+  const cps = [...char.normalize("NFD")];
+  const mark = cps[1]?.codePointAt(0) ?? 0;
+  return cps.length === 2 && mark >= 0x0300 && mark <= 0x036f;
 }
 
 export function isNoncharacterCodePoint(cp: number): boolean {

@@ -2,13 +2,16 @@ import type { PatternLibraryService } from "../patternLibrary";
 import type { Pattern } from "../pattern";
 import { toPatternMatch } from "../patternMatch";
 import { samplePatterns } from "../fixtures/index";
-import { indexById, sortedById } from "./byId";
 
-const byId = indexById(samplePatterns);
+const byId = new Map(samplePatterns.map((p) => [p.id, p] as const));
 
 export const mockPatternLibrary: PatternLibraryService = {
-  listAll: () => Promise.resolve(sortedById(samplePatterns)),
-  getById: (id) => Promise.resolve(byId.get(id)),
+  listAll() {
+    return Promise.resolve([...samplePatterns].sort((a, b) => a.id.localeCompare(b.id)));
+  },
+  getById(id) {
+    return Promise.resolve(byId.get(id));
+  },
   // With axes given, S-02 patterns rank first as primaries when diacriticBehavior is "multi-family".
   filterFor(base, axes) {
     const isPrimary = (p: Pattern) => axes?.diacriticBehavior === "multi-family" && p.strategyId === "S-02";

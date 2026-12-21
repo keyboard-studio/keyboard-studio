@@ -1,11 +1,14 @@
 import type { BaseBrowserService } from "../baseBrowser";
+import type { BaseKeyboard } from "../baseKeyboard";
 import { sampleBaseKeyboards } from "../fixtures/index";
-import { indexById, sortedById } from "./byId";
 
-const byId = indexById(sampleBaseKeyboards);
+const byId = new Map(sampleBaseKeyboards.map((kb) => [kb.id, kb] as const));
+const sortedById = (keyboards: readonly BaseKeyboard[]) => [...keyboards].sort((a, b) => a.id.localeCompare(b.id));
 
 export const mockBaseBrowser: BaseBrowserService = {
-  listAll: () => Promise.resolve(sortedById(sampleBaseKeyboards)),
+  listAll() {
+    return Promise.resolve(sortedById(sampleBaseKeyboards));
+  },
   search(query, opts) {
     const q = query.toLowerCase();
     return Promise.resolve(
@@ -19,5 +22,7 @@ export const mockBaseBrowser: BaseBrowserService = {
       ),
     );
   },
-  getById: (id) => Promise.resolve(byId.get(id)),
+  getById(id) {
+    return Promise.resolve(byId.get(id));
+  },
 };

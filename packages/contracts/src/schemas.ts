@@ -7,7 +7,7 @@ import type { TouchKeyProvenance, TouchKeyIR, TouchLayoutIR } from "./keyboard-i
 import type { AxisFill, AxisFillSource } from "./axisFill";
 import type { Scale, ScriptClass } from "./axes";
 import type { StrategyId } from "./strategy";
-import { defined } from "./utils/defined";
+import { stripUndefined } from "./utils/charUtils";
 
 const strings = z.array(z.string());
 const optionalString = z.string().optional();
@@ -209,9 +209,13 @@ export const RawPatternSchema = z
     strategyId: optionalString,
     combinesWith: strings.optional(),
     questions: z.array(
-      PatternQuestionSchema.extend({
+      z.object({
+        id: z.string(),
+        prompt: z.string(),
         answerType: z.string(),
         options: z.array(QuestionOptionSchema.passthrough()).optional(),
+        default: optionalString,
+        required: z.boolean().optional(),
       }),
     ),
     kmnFragment: z.string(),
@@ -231,6 +235,10 @@ export const RawPatternSchema = z
   .passthrough();
 
 export type RawPattern = z.infer<typeof RawPatternSchema>;
+
+// Result spreads into a literal as optional keys that satisfy exactOptionalPropertyTypes.
+const defined = <T extends object>(obj: T) =>
+  stripUndefined(obj) as unknown as { [K in keyof T]?: Exclude<T[K], undefined> };
 
 export function toPattern(data: RawPattern): Pattern {
   const text = (value: string | null | undefined) => (typeof value === "string" ? value : undefined);

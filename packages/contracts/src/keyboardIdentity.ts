@@ -1,5 +1,4 @@
 import type { RoutingGroup } from "./scaffolder";
-import { defined } from "./utils/defined";
 
 export type ScriptFamily = "indic" | "sea" | "rtl" | "syllabic" | "logographic" | "alpha-nonlatin" | "other";
 
@@ -15,6 +14,12 @@ export interface KeyboardIdentity {
 export type KeyboardIdentityInit = KeyboardIdentity;
 
 export function makeKeyboardIdentity(init: KeyboardIdentityInit): KeyboardIdentity {
-  const { languageName, bcp47Tag, displayName, copyrightHolder, routingGroup, scriptFamily } = init;
-  return { languageName, bcp47Tag, displayName, copyrightHolder, routingGroup, ...defined({ scriptFamily }) };
+  return {
+    languageName: init.languageName,
+    bcp47Tag: init.bcp47Tag,
+    displayName: init.displayName,
+    copyrightHolder: init.copyrightHolder,
+    routingGroup: init.routingGroup,
+    ...(init.scriptFamily !== undefined ? { scriptFamily: init.scriptFamily } : {}),
+  };
 }

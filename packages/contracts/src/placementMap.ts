@@ -41,11 +41,12 @@ export function topCandidate(entry: PlacementEntry): PlacementCandidate | undefi
 
 // Groups of 2+ entries whose top candidates land on the same key and modifier set (modifier order ignored).
 export function collisions(map: PlacementMap): PlacementEntry[][] {
+  const slotOf = (c: PlacementCandidate) => `${c.vkey}|${[...c.modifiers].sort().join(",")}`;
   const bySlot = new Map<string, PlacementEntry[]>();
   for (const entry of map.entries) {
     const top = topCandidate(entry);
     if (top === undefined) continue;
-    const slot = `${top.vkey}|${[...top.modifiers].sort().join(",")}`;
+    const slot = slotOf(top);
     const group = bySlot.get(slot);
     if (group) group.push(entry);
     else bySlot.set(slot, [entry]);

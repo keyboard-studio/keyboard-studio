@@ -57,12 +57,17 @@ export function irPath<const T extends IRPath>(...segments: T): T {
 export function formatIRPath(path: IRPath): string {
   const segments: readonly PathSegment[] = path;
   if (segments.length === 0) return "(root)";
-  let text = "";
-  segments.forEach((segment, i) => {
-    const joinsKey = typeof segment !== "string" && segment.kind === "[]" && typeof segments[i - 1] === "string";
-    text += (i === 0 || joinsKey ? "" : ".") + (typeof segment === "string" ? segment : "[]");
-  });
-  return text;
+  const parts: string[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const next = segments[i + 1];
+    if (typeof seg !== "string") parts.push("[]");
+    else if (next !== undefined && typeof next === "object" && next.kind === "[]") {
+      parts.push(`${seg}[]`);
+      i++;
+    } else parts.push(seg);
+  }
+  return parts.join(".");
 }
 
 export type AssignableTo<A, B> = A extends B ? true : false;
