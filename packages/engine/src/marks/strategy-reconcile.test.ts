@@ -231,9 +231,8 @@ describe("deriveMarksComputedAxes (spec 052 FR-027, research D6)", () => {
   it("FR-027: changing the recorded treatment changes the subsequent selection", () => {
     // Axes chosen so A4 is the deciding input: at A1=small / A3=weak, §7.2's
     // earlier rules (1, 2, 3, 3a, 4, 5, 6, 8, 11) are all dormant, so rule 7
-    // ("A4=stacking-combining AND A1 ∈ {small, medium}") is what separates the
-    // two selections. Under A3=strong, rule 5 fires on phonetic intuition alone
-    // and A4 would not reach the outcome at all.
+    // ("A4=stacking-combining AND A1 ∈ {small, medium, large}") is what
+    // separates the two selections.
     const alphabet = makeConfirmedAlphabet({
       bases: ["a", "e"],
       marks: [ACUTE, GRAVE], // one family — derives "stacking-combining"

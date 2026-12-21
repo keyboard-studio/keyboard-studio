@@ -83,7 +83,7 @@ Ordered rules. The first matching rule fixes the **primary** strategy; rules 9�
 
 `defaultFillAxes` structurally never overwrites an axis already present, so this precedence already *holds in behaviour*; it is stated here because behaviour that is only implicit is not a contract, and because spec 052's marks station is the first producer to depend on it. Concretely, the marks series now emits `computedAxes: { diacriticBehavior, markInputOrder }` derived from the recorded mark treatment (A4 from whether marks earn keys of their own and across how many mark families; A3a verbatim), so **A4 and A3a arriving from that station take precedence over any prior or fill**.
 
-Precedence is not the whole story: a base keyboard's own mechanism is one of the marks station's proposal signals, so an author may knowingly answer against it — that is a legitimate override, not a conflict. What must never happen is the *recorded answer* and the *selected strategy* implying different mechanisms for the same mark (spec 052 FR-024/SC-011). That check therefore runs on the selection, **after** the tree fires, not on the raw axis vector — see `packages/engine/src/marks/strategy-reconcile.ts`. Note that deriving A4 correctly does not by itself prevent the contradiction: rule 5 below fires on `A3=strong AND A1 ∈ {medium, large}` alone, so a compose-as-you-type primary can still be selected when the recorded answer gives every marked character its own key.
+Precedence is not the whole story: a base keyboard's own mechanism is one of the marks station's proposal signals, so an author may knowingly answer against it — that is a legitimate override, not a conflict. What must never happen is the *recorded answer* and the *selected strategy* implying different mechanisms for the same mark (spec 052 FR-024/SC-011). That check therefore runs on the selection, **after** the tree fires, not on the raw axis vector — see `packages/engine/src/marks/strategy-reconcile.ts`. Rule 5 below is conditioned on `A4=none`, so a recorded deadkey treatment (stacking-combining or multi-family) reaches the A4-conditioned rules 6/7 instead of being pre-empted by phonetic intuition alone; the after-the-tree check still guards selections that land on a compose-as-you-type primary by other routes.
 
 | # | Condition | Primary | Add secondaries |
 |---|-----------|---------|-----------------|
@@ -92,9 +92,9 @@ Precedence is not the whole story: a base keyboard's own mechanism is one of the
 | 3 | A4=replacing-cycling | **S-07** Diacritic cycle | + S-04 |
 | 3a | A2=alphabetic AND A3=strong AND A3a=postfix | **S-03** Sequence replace | + S-04 |
 | 4 | A5=two-orthography | **S-11** Stateful option toggle | (wraps whichever strategy fits the per-mode rules) |
-| 5 | A3=strong AND A1 ∈ {medium, large} | **S-05** Mnemonic spelling | + S-04 |
-| 6 | A4=multi-family AND A1=large | **S-06** Chained deadkeys (family selection) | + S-04 |
-| 7 | A4=stacking-combining AND A1 ∈ {small, medium} | **S-02** Deadkey composition | + S-04 |
+| 5 | A3=strong AND A1 ∈ {medium, large} AND A4=none | **S-05** Mnemonic spelling | + S-04 |
+| 6 | A4=multi-family AND A1 ∈ {medium, large} | **S-06** Chained deadkeys (family selection) | + S-04 |
+| 7 | A4=stacking-combining AND A1 ∈ {small, medium, large} | **S-02** Deadkey composition | + S-04 |
 | 8 | A2=alphabetic AND A7a=full-remap | **S-06** Chained deadkeys (pending-letter) | + S-04, + S-08 |
 | 9 | A6=loud | (whatever above) | + **S-10** Constraints + beep |
 | 10 | A7=fully booked | (whatever above) | + **S-08** RAlt modifier-layer |
@@ -105,6 +105,8 @@ Precedence is not the whole story: a base keyboard's own mechanism is one of the
 
 1. **Primary-fixing pass.** Try rules 1, 2, 3, 3a, 4, 5, 6, 7, 8 in order (rule 3a, when A3a is elicited, intercepts postfix-preference keyboards before rules 5 and 7 can claim them); the first matching rule sets `primary`. If none of 1, 2, 3, 3a, 4, 5, 6, 7, 8 match, try rule 11 (`A1=tiny AND A3=strong`); if it matches, primary is S-01. Otherwise rule 12 (catch-all) sets primary to S-03.
 2. **Secondary-adding pass.** Regardless of which primary was chosen, rules 9 (A6=loud → +S-10) and 10 (A7=fully-booked → +S-08) fire to APPEND axis-conditional secondaries to `StrategyRecommendation.secondaries`. These rules never set the primary — see {@link PrimaryRuleNumber} in `packages/contracts` which excludes 9 and 10 from valid `triggeredRule` values.
+
+**Rule 5 priority is conditioned on A4=none** *(ruling, 2026-12-16)*. A recorded deadkey treatment outranks phonetic intuition: strong+stacking-combining reaches rule 7 (the S-02 card's own vector, at any scale up to large) and strong+multi-family reaches rule 6. Rule 6 extends to medium — family selection is justified by family count (A4), not inventory size, and the S-03 fallback would contradict the recorded treatment; Below medium, multi-family still misses rule 6 (small falls to rule 8 under full-remap, else the rule-12 fallback) — a named residue of this ruling, as are tiny/massive stacking-combining and massive multi-family, which miss rules 6/7 at the other end. No §7.5 row validates rule 5 as a primary or medium rule 6; both are pinned by synthetic selector cases, not claimed as validated.
 
 An implementation that walked the table top-to-bottom and halted on the first match would mis-categorize keyboards where rule 9 (A6=loud) fires before any 1-8 match — they'd be left with no primary. The Mermaid diagram below shows the correct flow (R1-R8 → R11 → R12 chain for primary, then `Sec → R9 → R10` for add-ons).
 
@@ -120,11 +122,11 @@ flowchart TD
     R3a -- yes --> S03a[/"<b>S-03</b> Sequence replace<br/>+ S-04 (postfix mental model)"/]
     R3a -- no --> R4{A5=two-orthography?}
     R4 -- yes --> S11[/"<b>S-11</b> Stateful option toggle<br/>(wraps inner strategy)"/]
-    R4 -- no --> R5{A3=strong AND<br/>A1 in medium,large?}
+    R4 -- no --> R5{A3=strong AND<br/>A1 in medium,large AND<br/>A4=none?}
     R5 -- yes --> S05[/"<b>S-05</b> Mnemonic spelling<br/>+ S-04"/]
-    R5 -- no --> R6{A4=multi-family AND<br/>A1=large?}
+    R5 -- no --> R6{A4=multi-family AND<br/>A1 in medium,large?}
     R6 -- yes --> S06[/"<b>S-06</b> Chained deadkeys<br/>(family selection) + S-04"/]
-    R6 -- no --> R7{A4=stacking-combining AND<br/>A1 in small,medium?}
+    R6 -- no --> R7{A4=stacking-combining AND<br/>A1 in small,medium,large?}
     R7 -- yes --> S02[/"<b>S-02</b> Deadkey composition<br/>+ S-04"/]
     R7 -- no --> R8{A2=alphabetic AND<br/>A7a=full-remap?}
     R8 -- yes --> S06full[/"<b>S-06</b> Chained deadkeys<br/>(pending-letter) + S-04, + S-08"/]
@@ -161,7 +163,7 @@ flowchart TD
     class R1,R2,R3,R3a,R4,R5,R6,R7,R8,R9,R10,R11,Sec decision
 ```
 
-**Prose summary.** Massive logographic → only the OS IME is fast enough; delegate (S-12). Indic/Arabic-shaped scripts need context-aware cluster rules (S-09); phonetic ones add mnemonic spelling. Tonal cycling (S-07) is neither stacking nor deadkey. Dual orthography (S-11) wraps a state toggle around the inner strategy. Big phonetic alphabets (S-05) — let the user type spellings, collapsed with `any`/`index`. Big diacritic palettes — S-06 (family selection, rule 6): one deadkey key chooses the family, and the letter key after it chooses inside that family. Small accent-heavy Latin (S-02) — classic deadkey composition. Non-Latin alphabetic full-remap (Russian/Armenian/Greek mnemonic) — S-06 (pending-letter, rule 8): a typed letter may be held back as deadkey state until the next key settles whether it stands alone or forms a different letter, plus an RAlt modifier plane (S-08) for the lesser-used letters. Loud feedback (S-10) and fully-booked layouts (S-08) are add-ons, never the whole answer. A handful of phonetic additions (S-01) — just swap them in. Otherwise (S-03) — short ASCII sequences expand to single chars.
+**Prose summary.** Massive logographic → only the OS IME is fast enough; delegate (S-12). Indic/Arabic-shaped scripts need context-aware cluster rules (S-09); phonetic ones add mnemonic spelling. Tonal cycling (S-07) is neither stacking nor deadkey. Dual orthography (S-11) wraps a state toggle around the inner strategy. Big phonetic alphabets (S-05) — let the user type spellings, collapsed with `any`/`index`. Diacritic palettes with many families — S-06 (family selection, rule 6): one deadkey key chooses the family, and the letter key after it chooses inside that family. Accent-heavy Latin (S-02) — classic deadkey composition, at any scale up to large. Non-Latin alphabetic full-remap (Russian/Armenian/Greek mnemonic) — S-06 (pending-letter, rule 8): a typed letter may be held back as deadkey state until the next key settles whether it stands alone or forms a different letter, plus an RAlt modifier plane (S-08) for the lesser-used letters. Loud feedback (S-10) and fully-booked layouts (S-08) are add-ons, never the whole answer. A handful of phonetic additions (S-01) — just swap them in. Otherwise (S-03) — short ASCII sequences expand to single chars.
 
 **Encoding.** The tree may be encoded as JSON/TS rules in `packages/contracts` or reasoned over by the LLM directly against this table; both are valid (pick per studio architecture). The strategy selector returns `{ primary: strategyId, secondaries: strategyId[] }`, which the gallery resolves to patterns via the `strategyId` / `combinesWith` fields (Sec 5). This pair seeds the **default scope**; the gallery may then refine it per character class or individual character per the assignment-map model (Sec 7.7).
 
@@ -193,7 +195,7 @@ group(main) using keys
 
 #### S-02 Deadkey composition
 
-**When to use:** A1 ∈ {small, medium}, A4=stacking-combining, A3=strong. User types a diacritic-naming key (`'`, `` ` ``, `:`) then a base letter.
+**When to use:** A1 ∈ {small, medium, large}, A4=stacking-combining (A3=strong is the typical elicited companion; rule 7 itself carries no A3 condition). User types a diacritic-naming key (`'`, `` ` ``, `:`) then a base letter.
 **When to avoid:** When the diacritic should *replace* a previous one (S-07); when many families explode the table (S-06).
 **Combines well with:** S-04 (collapse the post-deadkey table); S-08 (when the trigger needs RAlt); S-11 (when the keyboard toggles between orthographic variants at runtime).
 **Pattern mapping:** `strategyId: "S-02"`; `combinesWith: ["S-04", "S-08", "S-11"]`. (This is the Sec 6 worked example, `latin_deadkey_acute_single`.)
@@ -247,7 +249,7 @@ dk(family) + any(K_lc1) > index(lc1, 2)
 
 #### S-05 Mnemonic spelling / transliteration
 
-**When to use:** A3=strong, A1 ∈ {medium, large}. User types an ASCII transliteration; common for IPA, ITRANS, Sanskrit, romanized Greek.
+**When to use:** A3=strong, A1 ∈ {medium, large}, A4=none. User types an ASCII transliteration; common for IPA, ITRANS, Sanskrit, romanized Greek.
 **When to avoid:** When the user doesn't know the romanization scheme (S-02/S-06 with visual deadkey feedback is gentler).
 **Combines well with:** S-04, S-09 (script also needs cluster rules), S-11 (two romanization schemes).
 **Pattern mapping:** `strategyId: "S-05"`; `combinesWith: ["S-04", "S-09", "S-11"]`.
@@ -273,7 +275,7 @@ dk(family) + any(K_lc1) > index(lc1, 2)
 
 Bare "S-06" remains correct only for slot-level claims that are true of all three senses (e.g. the `combinesWith` list below).
 
-**When to use — S-06 (family selection, rule 6):** A4=multi-family AND A1=large. One deadkey key chooses which family — a set of accents or letters sharing one selector key — comes next; the letter key after it chooses inside that family.
+**When to use — S-06 (family selection, rule 6):** A4=multi-family AND A1 ∈ {medium, large}. One deadkey key chooses which family — a set of accents or letters sharing one selector key — comes next; the letter key after it chooses inside that family.
 **When to use — S-06 (pending-letter, rule 8):** A2=alphabetic AND A7a=full-remap, where one letter key has multiple legitimate outputs and the *following* key decides which one was meant, so letters are held pending.
 **When to avoid:** A single diacritic family (S-02 suffices); when the user can't predict the family key (family selection); when every letter has exactly one form (pending-letter machinery buys nothing).
 **Combines well with:** S-04 (essential for the per-family table), S-08 (RAlt to host the family keys), S-11 (when the keyboard toggles between orthographic variants at runtime).
@@ -473,7 +475,7 @@ The decision tree must agree with the strategy each exemplar actually uses. This
 | Exemplar | A1 | A2 | A3 | A3a | A4 | A5 | A6 | A7 | A7a | Tree → strategy | Actual primary |
 |----------|----|----|----|-----|----|----|----|----|-----|-----------------|----------------|
 | `release/a/akan/` | tiny | alphabetic | strong | — | none | single | none | many | addition | rule 11 → S-01 | S-01 ✓ |
-| `release/sil/sil_euro_latin/` | large | alphabetic | strong | — | multi-family | single | none | RAlt only | addition | rule 5 → S-05 (fires before rule 6 in array order) | S-02 + S-04/S-08 ✗ |
+| `release/sil/sil_euro_latin/` | large | alphabetic | strong | — | multi-family | single | none | RAlt only | addition | rule 6 → S-06 (family selection) + S-04 | S-02 + S-04/S-08 ✗ |
 | `release/sil/sil_ipa/` | medium | alphabetic | strong | postfix | none | single | none | many | addition | rule 3a → S-03 + S-04 | S-03 + S-04 ✓ |
 | `release/sil/sil_devanagari_phonetic/` | medium | abugida | strong | — | none | single | none | many | — | rule 2 → S-09 + S-05 | S-09 + S-05 ✓ |
 | `release/v/vietnamese_telex/` | medium | alphabetic | strong | — | replacing-cycling | single | none | many | addition | rule 3 → S-07 + S-04 | S-07 ✓ |
@@ -497,14 +499,14 @@ The A4/A3a projection likewise cannot move a row here: the table supplies its ow
 
 **Known mismatches (intended v1.1 work, not bugs).** Rule 8 (added in v1.0.1) closed the alphabetic full-remap gap; Armenian and Russian mnemonic now round-trip correctly. Rule 3a (added in v1.1.1) closed the IPA postfix-sequence gap. One exemplar still doesn't round-trip; it marks a tree gap to fix in v1.1:
 
-- **EuroLatin**: A2=alphabetic, A1=large, A4=multi-family, A3=strong, A7a=addition. Tree picks **S-05 (mnemonic spelling, rule 5 — fires before rule 6's A4=multi-family match since A3=strong AND A1∈{medium,large} is checked first in array order)** but the actual keyboard uses **S-02 with broad parallel stores**. *Reclassified 2026-06-15 as out-of-scope (MML), not a tree gap.* See the **Monolingual scope** note above: EuroLatin is a massively multilingual keyboard, an expert per-language compromise the §7.2 tree was not designed to reproduce. The tree's S-05 recommendation still produces a working keyboard for any MML-shaped axis vector that reaches it; matching SIL's S-02 choice would require modeling per-language sub-inventories the v1 axis vector doesn't carry. The supported workflow for EuroLatin is *derivation*: instantiate it as a base and simplify to one language, at which point the §7.5 tree validates against the resulting monolingual subset. Counts of this keyboard's deadkeys are stated, with their definitions, at the §7.3 S-02 card ("How this keyboard's deadkeys are counted"); this row makes no family or cluster claim.
+- **EuroLatin**: A2=alphabetic, A1=large, A4=multi-family, A3=strong, A7a=addition. Tree picks **S-06 (family selection, rule 6 — rule 5 is conditioned on A4=none, so the recorded multi-family treatment is not pre-empted by A3=strong)** but the actual keyboard uses **S-02 with broad parallel stores**. *Reclassified 2026-06-15 as out-of-scope (MML), not a tree gap.* See the **Monolingual scope** note above: EuroLatin is a massively multilingual keyboard, an expert per-language compromise the §7.2 tree was not designed to reproduce. The tree's S-06 recommendation still produces a working keyboard for any MML-shaped axis vector that reaches it; matching SIL's S-02 choice would require modeling per-language sub-inventories the v1 axis vector doesn't carry. The supported workflow for EuroLatin is *derivation*: instantiate it as a base and simplify to one language, at which point the §7.5 tree validates against the resulting monolingual subset. Counts of this keyboard's deadkeys are stated, with their definitions, at the §7.3 S-02 card ("How this keyboard's deadkeys are counted"); this row makes no family or cluster claim.
 - **IPA**: ~~A3=strong but the user prefers sequence modifiers~~ — closed in v1.1.1 by rule 3a (A3a=postfix → S-03 + S-04). See §7.1 A3a. (The §7.5 IPA row tests the *axis logic*; the actual `sil_ipa` keyboard is itself MML and falls under the Monolingual-scope note for new-authoring purposes.) Rule 3a has a base-derived supply path wired into the live studio pipeline: `detectMarkInputOrderFromImport` (`packages/engine/src/strategy-selector/import-mark-order.ts`) scans a base's `KeyboardIR` for the postfix sequence-replace shape `any(base) + char > index(marked, 1)` — base typed first, mark-trigger key second, the `index()` offset pointing at the leading `any()` — and also scans `ir.raw[]` for the `if(option_key=…)`-guarded form `if(…) any(base) + char > index(marked, 2)`, where the guard occupies context position 1 and the `index()` offset (resolved from the rule's token order, not assumed) points at the `any()` at position 2 — and records `markInputOrder="postfix"` via `axisFills` with `source: "import-derived"`, distinct from the script-class default-fill prior's `"script-class-prior"` tag (which must never emit `postfix`). This is base-derived, not script-derived, because postfix mark-input order isn't justifiable from script class alone. The studio consumes it at base instantiation (either track): `seedIrAxesFromBaseIr` (studio `workingCopyStore.ts`) seeds `markInputOrder="postfix"` onto `irAxes`, which flows through `defaultFillAxes` into `selectStrategy`, so rule 3a fires for such a base **in production**, not only in tests. **Reachability:** the live `sil_ipa` postfix rules are all `if(option_key=…)`-guarded, and the codec classifies any `if(...)` context as opaque (`IF_OPTION_STORE`) — guarded rules become `RawKmnFragment`s and never reach `group.rules`. The detector's raw-fragment scan recovers the guarded shape from each fragment's `sourceText` and `producedOutput` sketch, so **the live `sil_ipa` postfix rules are now reachable through it** (locked by an integration test against the real `sil_ipa.kmn` in `import-mark-order.test.ts`), as is any live guard-free postfix rule. Modelling the guard as first-class IR instead of recovering it from fragment text remains a separate, deferred approach. The generic survey-elicited path (a Phase B question) remains a separate, still-deferred half — see the phase-gated elicitation gaps note below.
 
 The EuroLatin row remains in §7.5 as a regression fixture for the MML-derivation path, not as a v1 closure target.
 
 **EuroLatin multi-family gap — restated as OPEN, reason unchanged (2026-07-29, [specs/052-marks-treatment-question](../_archive/052-marks-treatment-question/spec.md) FR-026 / US4 AC4).** Spec 052 requires each documented gap to be either closed with evidence or restated with its reason intact. This one is **restated, not closed**. Its reason is that EuroLatin is a massively multilingual keyboard and **MML-as-target is out of scope for v1**; matching SIL's S-02 choice would require modelling per-language sub-inventories the v1 axis vector does not carry. Nothing in spec 052 changes MML scope or adds per-language sub-inventory modelling, so closing the row would need evidence this feature does not produce. It stays in the table as the MML-derivation regression fixture it already is.
 
-Note also what spec 052's A4 projection does *not* do here: it derives `"multi-family"` from the recorded treatment when marks across two or more mark families earn keys of their own, which is the same A4 value this row already supplies. Supplying that value from a new producer does not change which rule fires — rule 5 still precedes rule 6 on `A3=strong AND A1 ∈ {medium, large}` — so the row's outcome is unchanged.
+Note also what spec 052's A4 projection does *not* do here: it derives `"multi-family"` from the recorded treatment when marks across two or more mark families earn keys of their own, which is the same A4 value this row already supplies. Supplying that value from a new producer does not change which rule fires — rule 5 is conditioned on `A4=none`, so this row reaches rule 6 either way — so the row's outcome is unchanged.
 
 **Phase-gated elicitation gaps (intended phased-delivery omissions, not tree bugs).**  The following §7.2 rules cannot be reached from a *user-supplied* axis in the currently shipped survey phases (A, B, F) because the required axis is not yet elicited.  Each is gated on Phase C delivery.  The §7.5 validation rows for these exemplars confirm the *tree logic* is correct when a full axis vector is supplied — the gap is upstream in the survey layer.
 
