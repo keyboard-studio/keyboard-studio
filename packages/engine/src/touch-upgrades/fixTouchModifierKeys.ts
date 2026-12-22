@@ -1,5 +1,15 @@
-// Consistent Ctrl / RAlt touch keys (spec 111 T059b). The per-key rule is
-// `touchModifierKeyPatch` in contracts, shared with the 18.17 check.
+/**
+ * Consistent Ctrl / RAlt touch keys (spec 111 T059b): a port of
+ * `process_modifier_key` from the owner's `processTouch.py`.
+ *
+ * Ids become `K_RALT`, legacy labels (`ctrl`, `RALT`, `*Alt*`, `default`, ...)
+ * become `*Ctrl*` / `*RAlt*`, `nextlayer` points at the Ctrl or RAlt layer (or
+ * its shift/caps variant), and the key is the active special style (sp 2) on
+ * the layer it opened. The per-key rule is `touchModifierKeyPatch` in
+ * contracts, shared with the 18.17 check. Raw JSON in, raw JSON out: members
+ * the fix does not concern are kept, and a layout with nothing to fix comes
+ * back as the same string.
+ */
 
 import { touchModifierKeyPatch } from "@keyboard-studio/contracts";
 import {

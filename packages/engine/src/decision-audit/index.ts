@@ -1,4 +1,15 @@
-// The pure half of the per-keyboard decision record (specs/053-decision-audit).
+// decision-audit — the engine's half of the per-keyboard decision record
+// (specs/053-decision-audit).
+//
+// What lives here is only what is PURE and shared: the line differ, the
+// stable serializer, the tolerant reader, the save-budget shed pass, and the
+// two shippable-evidence surfaces (the pull-request block and the packaged
+// sidecar). The recording itself — which decisions get made, and when — is a
+// studio concern (packages/studio/src/decisions/), because it hangs off the
+// survey's own step-completion seam.
+//
+// The canonical types are in `@keyboard-studio/contracts`; nothing is redeclared
+// here.
 
 export { diffLines, diffMagnitude } from "./lineDiff.js";
 export {

@@ -1,5 +1,8 @@
-// The `symbol` layer of the owner's Template Cleanup scripts (`symbols.json`), added to a touch
-// layout that has none (spec 111 T059c). Plain JSON-compatible data: copy it before changing it.
+// The symbols layer of the owner's Template Cleanup scripts (`symbols.json`,
+// MattGyverLee/KeymanValidation): a `symbol` layer of digits, punctuation and
+// currency signs whose `*abc*` key returns to `default`. Embedded as data so
+// the touch upgrade can add it to a layout that has none (spec 111 T059c).
+// Plain JSON-compatible data: `addTouchSymbolsLayerRaw` deep-copies it per use.
 
 type Key = Record<string, unknown>;
 const key = (id: string, text: string, extra: Key = {}): Key => ({ id, text, ...extra });

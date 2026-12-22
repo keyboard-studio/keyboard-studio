@@ -1,12 +1,47 @@
+/**
+ * producedGlyphs — thin wrapper over the canonical `buildProducedSet` utility
+ * in @keyboard-studio/contracts.
+ *
+ * Returns a sorted string[] (ascending Unicode codepoint) for use by the §8
+ * inventory diff: `alphabet − producedGlyphs = letters-to-add`.
+ *
+ * The NFC run-merge semantics (consecutive {kind:"char"} elements accumulated
+ * into a run buffer, joined, then NFC-normalized on flush) live in
+ * buildProducedSet. This module preserves the existing public API shape:
+ * sorted string[], ProducedGlyphsOptions, and the collectFromOutput helper.
+ *
+ * Browser-safe: operates entirely on the in-memory IR, does no I/O.
+ */
+
 import type { KeyboardIR, IRStore, OutputElement } from "@keyboard-studio/contracts";
 import { buildProducedSet, collectFromElements } from "@keyboard-studio/contracts";
 
 export interface ProducedGlyphsOptions {
-  /** Include U+0020 SPACE; default false. */
+  /**
+   * When true, U+0020 SPACE is included in the output set.
+   * Default: false (space is excluded as it is not a language character).
+   */
   includeSpace?: boolean;
 }
 
-/** Distinct NFC glyphs the keyboard produces (spec §8), in ascending code-point order. */
+/**
+ * Extract the distinct set of glyphs the keyboard can produce, derived
+ * statically from the in-memory `KeyboardIR` (spec §8).
+ *
+ * Delegates to `buildProducedSet` from @keyboard-studio/contracts for the
+ * core logic (including the NFC run-merge fix for base+combining sequences).
+ *
+ * @param ir - The parsed keyboard IR.
+ * @param options - Optional filtering overrides.
+ * @returns A sorted array of distinct NFC codepoints (one JS character each).
+ *          Order is deterministic: ascending Unicode code-point value.
+ *
+ * @example
+ * ```ts
+ * const glyphs = producedGlyphs(ir);
+ * const delta = linguistAlphabet.filter(ch => !glyphs.includes(ch));
+ * ```
+ */
 export function producedGlyphs(
   ir: KeyboardIR,
   options: ProducedGlyphsOptions = {},
@@ -14,13 +49,30 @@ export function producedGlyphs(
   return [...buildProducedSet(ir, options)].sort((a, b) => (a.codePointAt(0) ?? 0) - (b.codePointAt(0) ?? 0));
 }
 
+/**
+ * Collect glyphs from a single rule's output element array.
+ * Exported for unit-testing individual output sequences.
+ *
+ * NOTE: This helper accumulates directly into the provided collector Set.
+ * Consecutive char elements are run-merged by the contracts walk shared with
+ * buildProducedSet.
+ *
+ * @param output      - The output elements of a single rule.
+ * @param storeMap    - Store lookup map for the IR.
+ * @param collector   - Set to accumulate results into.
+ * @param includeSpace - Whether to include U+0020.
+ */
 export function collectFromOutput(
   output: readonly OutputElement[],
   storeMap: ReadonlyMap<string, IRStore>,
   collector: Set<string>,
   includeSpace: boolean,
 ): void {
+  // The same run-merge + store-resolution walk buildProducedSet applies to each
+  // rule's output, applied to this one output sequence.
   collectFromElements(output, new Map(storeMap), collector, includeSpace);
 }
 
+// Re-export the contracts type so callers can import it from this module
+// if they prefer (backward-compatible convenience).
 export type { KeyboardIR };

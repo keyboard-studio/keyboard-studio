@@ -1,4 +1,23 @@
-// Symbols-layer upgrade for a touch layout (spec 111 T059c).
+/**
+ * Symbols-layer upgrade for a touch layout (spec 111 T059c).
+ *
+ * Adds the owner's `symbol` layer (`symbols.json`, embedded in
+ * `symbolsLayerData.ts`) when a platform has none, and a `K_SYMBOLS` link key
+ * on every other layer: `symbol` from most layers, `symbol-caps` from the caps
+ * layers (that layer is derived from `symbol`, its `*abc*` key replaced by an
+ * `*ABC*` key that returns to `caps`).
+ *
+ * The link key follows the keyboards fork's "add K_SYMBOLS link key" change:
+ * one placement for the whole platform so keys do not move between layers --
+ * on the row that holds `K_SPACE`, just after `K_LOPT`, as wide as `K_LOPT`,
+ * taking its room from the row's slack first and from `K_SPACE` for the rest
+ * (the spacebar never goes below 500). A platform where that does not fit is
+ * left alone.
+ *
+ * Platforms on the numerals scheme (a `K_NUMERALS` key) already reach symbols
+ * through their own layers and are not touched. Raw JSON in, raw JSON out; a
+ * layout with nothing to add comes back as the same string.
+ */
 
 import { isTouchCapsLayerId, isTouchOneShotKey } from "@keyboard-studio/contracts";
 import {
@@ -31,7 +50,11 @@ const rowTotal = (row: RawRow): number =>
     0,
   );
 
-/** One-shot keys return to `back`, as the caps upgrade makes them, so the two upgrades agree in either order. */
+/**
+ * A copy of the symbols data whose character keys return to `back` after one
+ * tap (the one-shot rule the caps upgrade applies to every non-default layer,
+ * so the two upgrades agree whichever runs first).
+ */
 function symbolsLayer(id: "symbol" | "symbol-caps", back: string): RawLayer {
   const layer = structuredClone(SYMBOLS_LAYER) as RawLayer;
   layer.id = id;
@@ -58,6 +81,7 @@ interface Slot {
   slack: number;
 }
 
+/** Where a layer's K_SYMBOLS goes, or undefined when the layer has no K_SPACE row. */
 function slotFor(layer: RawLayer): Slot | undefined {
   const rows = layer.row ?? [];
   for (const row of rows) {
@@ -77,6 +101,8 @@ function slotFor(layer: RawLayer): Slot | undefined {
 }
 
 /**
+ * Add what one platform lacks; returns true when anything changed.
+ *
  * The link key has one width (K_LOPT's) for the whole platform, taken from each row's slack
  * first and from K_SPACE for the rest. A platform on the numerals scheme, or one the key does
  * not fit, is left alone.
@@ -85,6 +111,7 @@ function fixPlatform(layers: RawLayer[]): boolean {
   const def = layers.find((l) => l.id === "default");
   if (def === undefined || layers.some((l) => hasKey(l, "K_NUMERALS"))) return false;
 
+  // Plan the link key first: a platform it does not fit is left untouched.
   const outsideRoute = layers.filter((l) => typeof l.id === "string" && !isSymbolFamily(l.id));
   const slots: Slot[] = [];
   for (const layer of outsideRoute) {
