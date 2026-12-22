@@ -13,7 +13,7 @@ Tracks [NVlabs/nanolize](https://github.com/NVlabs/nanolize) runs over this repo
 | `@keyboard-studio/glottolog` | 2026-12-21 | 6,455 → 2,925 tokens (45%); 6 files, +184 / −507 lines | 5/5 vitest checks (32 cases) + API output comparison + 3/3 install steps | `claude/nanolize-15d61ed2940d4c219257c152d1d457d3` (local, not pushed) | **Rejected** — stale base; see Notes |
 | `@keyboard-studio/glottolog` (re-run) | 2026-12-21 | 6,633 → 3,260 tokens (49%); 6 files, +189 / −488 lines | 4/4 vitest checks + API output comparison + 3/3 install steps; studio `tsc` clean | [#3139](https://github.com/keyboard-studio/keyboard-studio/pull/3139) (merged) | Merged as experiment |
 | `@keyboard-studio/contracts` (re-run) | 2026-12-21 | src (excl. tests/generated) 23,721 → 17,743 lines (−25%); code 13,069 → 11,109 (−15%) after rationale restored | 21/22 frozen checks (vitest 1,211 cases, 81 drift guards, downstream `tsc` of 5 packages, install); `api-surface` failed on type-print order only (v2 check: 0 diffs) | [#3141](https://github.com/keyboard-studio/keyboard-studio/pull/3141) | In review |
-| `@keyboard-studio/engine` (first pass: inventory, icon, stub-mutator, touch-upgrades, decision-audit) | 2026-12-21 | 43 files, +1,753 / −2,211 lines | 10/10 baseline checks passed (6 test groups, api-surface, engine + downstream build, public-surface); gaps `original_coverage_incomplete`, `behavior_obligations_incomplete` | `claude/nanolize-7c65674e77194dda9dc50046f2134897` (local, not pushed) | Awaiting review |
+| `@keyboard-studio/engine` (first pass: inventory, icon, stub-mutator, touch-upgrades, decision-audit) | 2026-12-21 | 22 files, +621 / −2,083 lines (vs base `aa38a0204`) | 10/10 baseline checks passed; on the branch engine build, 351 engine test files (5,710 tests), 921 studio test files (13,530 tests) and `pnpm lint` all pass; gaps `original_coverage_incomplete`, `behavior_obligations_incomplete` | `claude/nanolize-7c65674e77194dda9dc50046f2134897` (local, not pushed) | **Held** — comment-protection gate fails; see Notes |
 | `utilities/facet-index` | 2026-12-21 | 50 files, +1,230 / −4,329 lines; 52.1% of 63.5k tokens kept (target 50%, unmet) | 0 failed checks on the candidate; delivered with 4 gaps (see Notes); 2/2 install steps | `claude/nanolize-be29064569ea4980a8a93175a6ac4c89` (local, not pushed) | Awaiting review |
 
 States: `Awaiting review` → `In review` → `Merged` / `Rejected` (say why in Notes).
@@ -88,7 +88,10 @@ not December's:
 ### engine, first pass (2026-12-21)
 
 - Job `7c65674e` on `aa38a0204` (equal to `origin/main` at start), run from the repo root with Claude Code, scope per `nanolize-runs/engine/BRIEF.md`. About 20 minutes of job time; delivered `completed_with_gaps`.
-- Baseline `api-surface` (v2) printed 2,555 characters and was not truncated. Not yet done: comment-protection count, downstream studio tests on the branch, `pnpm lint`.
+- Baseline `api-surface` (v2) printed 2,555 characters and was not truncated.
+- Branch checks (Node 22.24): engine `tsc -b`, engine tests, studio tests and `pnpm lint` pass.
+- Comment audit against the run base `aa38a0204` (22 changed non-generated `.ts` files): comment lines 935 → 101 (−89%); lines citing spec / FR / ruling / D-id / criteria 58 → 39 (−33%). **This fails the 25% gate**, so the branch is not pushed. Same failure as the first contracts run; restore rationale comments before any PR.
+- Trap: the run checkout's local `main` is stale (`02a94cc8`); diff against `aa38a0204` or `origin/main`, never local `main`.
 
 ### facet-index (2026-12-21)
 
