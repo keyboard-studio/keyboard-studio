@@ -94,6 +94,18 @@ touch".
 
 **OSK** — the on-screen keyboard rendering of a layout (KeymanWeb).
 
+**Starting `.kvks`** — the OSK file of the starting point: the copied
+keyboard's `.kvks` in Track 1, the current released `.kvks` in Track 2. The
+one `.kvks` producer merges onto it ([ADR 0005](../adr/0005-kvks-single-producer.md),
+where it is called "Base").
+
+**Label** — the text a `.kvks` key shows on the OSK. Distinct from what a
+click on that key types.
+
+**Decided cell** — a (shift state, virtual key) position of the `.kvks` whose
+label the rules or an assignment decide. Every other position keeps what the
+starting `.kvks` has.
+
 In code, the hardware layout is spelled `physical*` (`physicalLayout`,
 `PhysicalLayoutValue`), and the persisted values `"physical"` (modality),
 `"physical-layout"` (decision id) and `"physical-suggested"` are kept
@@ -111,6 +123,8 @@ user-facing terms. The rules are the `.kmn` source and its `KeyboardIR`.
 | "layout" (for the `.kmn`, after Keyman Developer's Layout tab) | Say **rules**. "Layout" is kept for key arrangements: the hardware layout and the touch layout. |
 | "dead key" (for a touch key with no output) | Retired in that sense. "Dead key" means only what Keyman and the OS mean: a key that changes the next keystroke (strategy S-02; `dk()` in the rules). An inert key is a **blank key** or **spacer key**; a pressable key with no or the wrong effect is a **misleading key** ([touch editor glossary](touch-editor-glossary.md)). |
 | "base layout" | Retired; it appeared beside "base keyboard" for two different concepts. |
+| "base `.kvks`", "shipped `.kvks`" | Retired. Say **starting `.kvks`**; "base" belongs to the base keyboard. ADR 0005's "Base" is this term. |
+| "keycap text" (for a `.kvks` key) | Say **label**. |
 | "source keyboard" | Retired in UI copy; the copied keyboard / starting point names above apply. |
 | "template" (for a keyboard) | Retired — see **Template** above. |
 | "working copy" | Code only, never user-facing. The UI says "your keyboard". |

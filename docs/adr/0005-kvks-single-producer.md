@@ -97,3 +97,35 @@ decided cells through this merge (`pattern-apply/kvksProjection.ts`, wired at
 projected file. Still outstanding: precondition 2 (generator fixes + hardware-layout
 fill), precondition 3 (the review UI and its persisted per-key choices), and the
 remaining patchers (carve keycap removals, the open-apply OSK path).
+
+## Terminology note (2026-12-21)
+
+"Base" above is the **starting `.kvks`** in the
+[keyboard vocabulary glossary](../design-notes/keyboard-vocabulary-glossary.md); "base" is
+reserved there for the base keyboard. The glossary also defines **label** and **decided cell**.
+
+## Decisions note (2026-12-21): retiring the remaining patchers
+
+OWNER RULING 2026-12-21 (Matthew Lee), after an architecture review. Step 4 proceeds for the
+remaining patchers ahead of preconditions 2 and 3: "only once the merge covers their cases" is
+checked per patcher, and carve blanking and Open's direct edits need neither generated labels nor
+the overlay.
+
+- **Interface.** The producer takes the starting `.kvks` text and a list of edits, and returns the
+  text, whether it changed, warnings, and whether the starting `.kvks` fails to round-trip. It
+  does not write; the caller does. Edits are `label` (Unicode encoding only), `blank` (every
+  encoding; clears `chars` too), the four header flags, and `kbdname`.
+- **Carve** finds its matching cells by reading the codec and sends `blank` edits. Keys inside XML
+  comments are not touched; a bitmap key keeps its picture, with a warning.
+- **Open.** An OSK editor edit is an edit to the starting `.kvks`, written on apply, not an overlay
+  entry. The editor sends cell and flag edits. The author is asked first only when the starting
+  `.kvks` does not round-trip; Copy turns that case into a warning.
+- **Codec first.** Two fidelity defects the corpus never exercised are fixed before Open cuts
+  over: markup inside a key, and a key inside an XML comment.
+- **Also through the producer:** the `kbdname` rename and the scaffolder's empty `.kvks` stub.
+- **Outside the seam:** the touch-layout halves (ADR 0003), and writes of bytes the author
+  supplied or already had (Code Apply, the code pane, undo).
+- **Guard.** A dependency-cruiser rule limits `emitKvks` imports to the codec, the producer, the
+  code pane (display) and the OSK step's decision record.
+- **Separate:** Copy-mode OSK edits are recorded on `osk-layout` and never projected. That gap is
+  tracked on its own, with the overlay work in precondition 3.
