@@ -1,3 +1,25 @@
+// Splice tool for the `script-family` / `combining-mark-repertoire` data-hole
+// fix (data/iso15924-script-family.json gained 49 ISO-15924 codes).
+//
+// The shipped `docs/keyboard-facet-index.json` was built against the pinned
+// corpus commit recorded in its manifest (`corpusCommit`), which is OLDER than
+// the local `../keyboards` checkout. A full rebuild would therefore churn
+// hundreds of unrelated keyboards against a different corpus commit — forbidden.
+// Instead this script surgically recomputes exactly two facets
+// (`script-family`, `combining-mark-repertoire`) for exactly the keyboards the
+// data-file edit can affect, scanning a throwaway worktree of the corpus pinned
+// at the manifest's `corpusCommit`, and leaves every other byte of the artifact
+// untouched.
+//
+// Reuses the tool's own scan/codec/classifier/validator plumbing — does not
+// reimplement any classification logic.
+//
+// TODO: this is a one-shot transitional tool (has-icon precedent) — delete it
+// once a full facet-index rebuild against a newer pinned corpus subsumes this
+// splice.
+//
+// Usage: tsx splice-script-family.ts --pinned-corpus <path> [--out <path>]
+
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +58,9 @@ function main(): void {
   const families = sfDef.limits.values;
   if (!families) throw new Error(`${TAG}: script-family facet def has no limits.values`);
 
+  // A keyboard is a recompute candidate when its committed `script` is a
+  // determined ISO-15924 code (not "undetermined") but its `script-family` did
+  // not resolve to one of the five families.
   const affectedIds = Object.keys(index.keyboards)
     .filter((id) => {
       const { script, "script-family": family } = index.keyboards[id]!.facets;
@@ -57,6 +82,8 @@ function main(): void {
     } catch {}
     const family = ir ? classifyScriptFamily(ir, sfDef) : null;
     if (!ir || !family) {
+      // Still unmapped (one of the 7 deliberately-undetermined codes, or a
+      // genuine parse failure) — leave this keyboard's facets byte-identical.
       stillUndeterminedIds.push(id);
       continue;
     }
@@ -70,6 +97,7 @@ function main(): void {
     changedIds.push(id);
   }
 
+  // Recompute ONLY the facetCoverage tallies for the two spliced facets.
   for (const facetId of SPLICED_FACETS) {
     const counts = emptyTierCounts();
     for (const record of Object.values(index.keyboards)) {
@@ -80,6 +108,7 @@ function main(): void {
     index.manifest.facetCoverage[facetId] = counts;
   }
   writeStable(outPath, index);
+  // Companion audit md mirrors the JSON (same write-only-if-changed discipline).
   writeTextIfChanged(outPath.replace(/\.json$/, ".md"), renderCompanionMd(index));
   console.log(`[${TAG}] changed: ${changedIds.length}`);
   console.log(`[${TAG}] changedIds: ${JSON.stringify(changedIds.sort())}`);

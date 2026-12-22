@@ -1,4 +1,8 @@
 // Touch symbol-layer classifier (spec 041 US2, T026) — touch-layout evidence.
+//
+// `valueType: enum`, values in {present, absent}: whether the keyboard's
+// `.keyman-touch-layout` defines a dedicated symbol layer (a layer whose id
+// carries "symbol", the Keyman convention, reachable via a layer-switch key).
 // Read from the touch layout's layer list directly (FR-021), independent of the
 // desktop `.kmn`. A keyboard with no touch layout is `notApplicable` (FR-022).
 import type { KeyboardIR } from "@keyboard-studio/contracts";

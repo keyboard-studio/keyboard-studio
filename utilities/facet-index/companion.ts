@@ -1,6 +1,13 @@
 // Human-readable companion renderer (spec 070 T034; FR-007). Emits an audit-trail
+// markdown view of the machine-readable index — build inputs, per-facet coverage,
+// and a deterministic sample of records — so a human can eyeball what the build
+// produced without parsing the JSON.
+//
+// Deterministic by construction (no timestamps; keyboards sampled in sorted id
+// order) so a no-op rebuild produces no git diff, matching the JSON artifact.
 import type { FacetIndex } from "./types.js";
 
+// How many sample rows per facet to show in the companion.
 const SAMPLE_ROWS = 12;
 
 export function renderCompanionMd(index: FacetIndex): string {

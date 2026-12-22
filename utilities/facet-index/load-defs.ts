@@ -1,13 +1,27 @@
 // Facet-definition loader + validator (spec 070 T024; US2 acceptance 3).
+//
+// Reads every `content/keyboard-facets/*.yaml` definition and validates each
+// against contracts/facet-definition.schema.md before the build reads it, so a
+// malformed definition fails the build loud rather than shipping a broken shape.
+//
+// Checks implemented here (the definition-shape gate the build depends on):
+// - shape: the JSON-Schema required fields + types + `id` pattern.
 // - C1 id↔path:   `id` matches the filename stem.
 // - C2 uniqueness: no duplicate `id` across the directory.
 // - C3 limits↔valueType: enum/set/histogram ⇒ `limits.values` present + non-empty;
+//                        scalar ⇒ `limits.domain` present.
+//
 // C4 (feedsSessionFacets resolve to real content/facets ids) and C5 (self-check)
+// are the repo-lint's job (T032) — they cross-reference the wider catalog and are
+// reimplemented there in the `facet-lint` JS style. This module is the build-time
+// subset the orchestrator needs to load defs safely.
+
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { FacetDefinition } from "./types.js";
 
+// Shape vocab from contracts/facet-definition.schema.md.
 const VALUE_TYPES = ["enum", "set", "scalar", "histogram"];
 const ARCHETYPES = ["character-content", "rule-structure", "declared-metadata"];
 
@@ -16,8 +30,12 @@ const isText = (v: unknown): boolean => typeof v === "string" && v.trim().length
 const isList = (v: unknown, type: string, min: number): boolean =>
   Array.isArray(v) && v.length >= min && v.every((x) => typeof x === type);
 
-// C3 limits↔valueType). Returns an array of human-readable problem strings;
-// empty means the definition is shape-valid. C1/C2 are path/cross-file checks
+/**
+ * Validate one parsed definition's shape (JSON-Schema required fields/types +
+ * C3 limits↔valueType). Returns an array of human-readable problem strings;
+ * empty means the definition is shape-valid. C1/C2 are path/cross-file checks
+ * done by the loader, not here.
+ */
 export function validateFacetDefinition(rec: unknown): string[] {
   if (!isMapping(rec)) return ["definition is not a YAML mapping"];
   const problems: string[] = [];
@@ -62,7 +80,12 @@ export function validateFacetDefinition(rec: unknown): string[] {
   return problems;
 }
 
-// (fail loud, US2 acceptance 3) on any shape/C1/C2/C3 violation, aggregating all
+/**
+ * Load + validate every `content/keyboard-facets/*.yaml`, sorted by id. Throws
+ * (fail loud, US2 acceptance 3) on any shape/C1/C2/C3 violation, aggregating all
+ * problems into one message so a caller sees every fault at once. Returns [] when
+ * the directory does not exist (no facets defined yet).
+ */
 export function loadFacetDefs(dir: string): FacetDefinition[] {
   if (!existsSync(dir)) return [];
   const problems: string[] = [];

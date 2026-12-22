@@ -1,4 +1,14 @@
 // Build orchestrator for the per-keyboard facet index (spec 070 T018).
+//
+// load facet defs -> scanCorpus -> per keyboard: classify (content-derived) or
+// fall back (declared-metadata / default-fallback / undetermined) -> assemble
+// records + per-keyboard freshness -> build the manifest -> write via
+// writeStable.
+//
+// A `content/keyboard-facets/*.yaml` definition without a registered classifier
+// fails the build loud (rather than silently shipping a partial index); see
+// `onlyClassifiedFacets` for the explicit opt-out.
+
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,10 +64,21 @@ import type {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../..");
+/** Default write target: `docs/keyboard-facet-index.json` at the repo root. */
 export const DEFAULT_OUT_PATH = resolve(REPO_ROOT, "docs/keyboard-facet-index.json");
 
+/**
+ * One facet's derivation pair: `classify` reads the parsed IR (content-derived
+ * tier, may return null when there is no evidence); `fallback` derives from
+ * declared metadata / defaults when `classify` yields nothing. The build shell
+ * is facet-agnostic — it iterates `facetIds` and dispatches through this
+ * registry; nothing script-specific lives in the per-keyboard loop (T026).
+ */
 export interface ClassifierPair {
   // Content-derived tier. Reads the parsed IR and, for touch facets (spec 041),
+  // the scanned source set `kb` (the `.keyman-touch-layout` bytes live in
+  // `kb.sources`, not the IR — research R1). Desktop/script classifiers ignore
+  // `kb`. Additive: existing `(ir, def)` classifiers stay assignable.
   classify: (ir: KeyboardIR, def: FacetDefinition, kb: ScannedKeyboard) => Categorization | null;
   fallback: (kb: ScannedKeyboard, def: FacetDefinition) => Categorization;
 }
@@ -67,6 +88,12 @@ const pair = (classify: ClassifierPair["classify"], fallback: ClassifierPair["fa
   fallback,
 });
 
+// Script fallback: an explicit script subtag already present in a declared BCP47
+// tag (e.g. "Deva" from "hi-Deva"), else null. Deliberately NOT
+// `parseKps(...).script` — that field defaults to "Latn" when no tag carries an
+// explicit script subtag (a UI-display convenience), which would misreport every
+// such keyboard as having a *declared* Latin script instead of falling through
+// to the langtags default-fallback tier.
 function scriptFallback(kb: ScannedKeyboard, def: FacetDefinition): Categorization {
   const kpsXml = kb.sources.find((s) => s.path === kb.kpsPath)?.bytes.toString("utf8") ?? "";
   const bcp47Tags = parseKps(kpsXml).languages;
@@ -74,6 +101,12 @@ function scriptFallback(kb: ScannedKeyboard, def: FacetDefinition): Categorizati
   return deriveScriptFallback({ bcp47Tags, declaredScript }, def);
 }
 
+/**
+ * The shipped classifier registry, keyed by facet `id` (`def.id`) — NOT by
+ * `derivation.classifierId`, which is a free-form `<facet>-classifier`
+ * freshness/doc label. Exported so tests can compose it with a demo facet to
+ * prove the shell is pure-addition extensible without polluting the shipped set.
+ */
 export const DEFAULT_CLASSIFIERS: Record<string, ClassifierPair> = {
   script: pair(classifyScript, scriptFallback),
   "strategy-fingerprint": pair(classifyStrategyFingerprint, strategyFingerprintFallback),
@@ -109,9 +142,14 @@ export const DEFAULT_CLASSIFIERS: Record<string, ClassifierPair> = {
   "script-family": pair(classifyScriptFamily, scriptFamilyFallback),
   "declared-bcp47-tags": pair(classifyDeclaredBcp47Tags, declaredBcp47TagsFallback),
   "package-completeness": pair(classifyPackageCompleteness, packageCompletenessFallback),
+  // Keyboard-icon presence (declared-metadata): &BITMAP header store OR a
+  // bundled .ico/.bmp. Broader than package-completeness's icon member.
   "has-icon": pair(classifyHasIcon, hasIconFallback),
 };
 
+// Parse failures are distinguished from "no primary .kmn" (kb.kmnText === null):
+// only a genuine codec parse failure carries `parseError`, which is surfaced on the
+// fallback categorization's `notes`. A missing .kmn is not a failure and gets no note.
 function buildKeyboardRecord(
   kb: ScannedKeyboard,
   defs: FacetDefinition[],
@@ -126,6 +164,13 @@ function buildKeyboardRecord(
       parseError = err instanceof Error ? err.message : String(err);
     }
   }
+  // Run pattern recognition ONCE, centrally, before the classifier loop. The
+  // rule-structure classifier (strategy-fingerprint) reads recognition state off
+  // the IR; recognizing here (rather than lazily inside that one classifier)
+  // keeps the shared IR's mutation explicit and out of any classifier's body, so
+  // no classifier silently mutates state another might read (km-qc review, 037).
+  // recognizePatterns is idempotent and origin-blind, so a classifier that also
+  // calls it standalone (unit tests) still behaves identically.
   if (ir) recognizePatterns(ir);
 
   const facets: Record<string, Categorization> = {};
@@ -141,6 +186,11 @@ function buildKeyboardRecord(
     let record = ir ? classifier.classify(ir, def, kb) : null;
     if (!record) {
       record = classifier.fallback(kb, def);
+      // Only a genuine codec parse failure gets a note (audit honesty, P1-A) — not
+      // "no .kmn at all" or "parsed fine but no content evidence for this facet".
+      // Append rather than overwrite: a fallback that derived a real value from a
+      // non-.kmn source (e.g. the touch classifiers reading the touch layout)
+      // carries its own descriptive notes, which must survive this annotation.
       if (parseError) {
         const note = `parse failure: ${parseError}`;
         record = { ...record, notes: record.notes ? `${record.notes}; ${note}` : note };
@@ -150,12 +200,18 @@ function buildKeyboardRecord(
   }
 
   // SC-001 / X3: every keyboard in scope MUST have a record for every defined
+  // facet. The loop above guarantees this by construction (throw above), but
+  // assert it explicitly so a future refactor that breaks the guarantee fails
+  // loud here rather than downstream in the lint.
   if (Object.keys(facets).length !== defs.length) {
     throw new Error(`facet-index build: keyboard "${kb.id}" is missing a facet record (SC-001/X3)`);
   }
 
   // X1/X2/X4: validate every freshly-produced categorization at the point of
   // production (T025; FR-008). A bad value — a classifier emitting outside its
+  // facet's limits, a malformed distribution — fails the build loud rather than
+  // being written (US2 acceptance 2). The repo lint (T032) re-checks the
+  // committed artifact as a second gate.
   const problems = defs.flatMap((def) => validateCategorization(kb.id, def, facets[def.id]!));
   if (problems.length > 0) {
     throw new Error(`facet-index build: ${problems.length} record-validation failure(s):\n  ` + problems.join("\n  "));
@@ -198,13 +254,27 @@ export interface BuildOptions {
   limit?: number | null;
   incremental?: boolean;
   outPath?: string;
+  /** Override the facet-definition dir (default `content/keyboard-facets`). Tests only. */
   facetDefsDir?: string;
+  /** Override the classifier registry (default `DEFAULT_CLASSIFIERS`). Tests only. */
   classifiers?: Record<string, ClassifierPair>;
-  // (e.g. spec 039's construction facets). Off by default: the default build
+  /**
+   * Build only the facets that have a registered classifier, silently skipping
+   * definition-only YAMLs a later spec has landed ahead of its classifier
+   * (e.g. spec 039's construction facets). Off by default: the default build
+   * still fails loud on a classifier-less def (the intentional guard). This
+   * opt-in produces the shipped artifact scoped to the facets we can actually
+   * classify while cross-crew work lands the rest.
+   */
   onlyClassifiedFacets?: boolean;
 }
 
-/** Builds the index and, unless `outPath` is "", writes it and its `.md` companion. */
+/**
+ * Build the facet index and return it. Writes to `opts.outPath` (default
+ * `docs/keyboard-facet-index.json`) via `writeStable` when a path is set (the
+ * default is always set; pass `outPath: ""` from a caller that wants an
+ * in-memory-only build for tests). Also writes the `.md` companion alongside it.
+ */
 export function buildIndex(opts: BuildOptions = {}): FacetIndex {
   const outPath = opts.outPath ?? DEFAULT_OUT_PATH;
   const classifiers = opts.classifiers ?? DEFAULT_CLASSIFIERS;
@@ -216,12 +286,19 @@ export function buildIndex(opts: BuildOptions = {}): FacetIndex {
   });
   const facetIds = defs.map((d) => d.id).sort();
 
+  // Incremental rescan (US3, T030): read the prior committed index and carry a
+  // keyboard's record forward verbatim when its source hashes are unchanged and
+  // no version bump forces a full recompute; only the dirty set re-analyzes.
   let prior: FacetIndex | null = null;
   let carried = new Set<string>();
   if (opts.incremental) {
     if (outPath && existsSync(outPath)) {
       try {
         const parsed: FacetIndex = JSON.parse(readFileSync(outPath, "utf8"));
+        // A change to the facet SET (a facet added/removed since the prior build)
+        // reshapes every record — the prior records would be missing/carrying an
+        // extra facet key. Discard the prior so the build falls back to a full
+        // rescan rather than carrying forward stale-shaped records (which would
         // trip the X3 coverage assert below with a confusing message).
         if (JSON.stringify([...(parsed.manifest?.facetIds ?? [])].sort()) === JSON.stringify(facetIds)) prior = parsed;
       } catch {}

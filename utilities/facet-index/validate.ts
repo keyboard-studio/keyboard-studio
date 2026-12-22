@@ -1,12 +1,31 @@
 // Build-time record validation (spec 070 T025; FR-008; contract X1/X2/X4).
-// X1 limits:  the `value` (and every `distribution` key) is within the facet
-// validates shape. THE single most important check (FR-008).
-// X2 sum:     a `distribution` sums to 1 ± ε when `residue` is absent; a
-// X4 outcome↔tier: `analysisOutcome: 'fallback-only'` ⇒ `provenanceTier` is not
+//
+// Invoked inside `build-index.ts` for every categorization BEFORE the artifact
+// is written. Any violation is a loud build failure (the caller throws / exits
+// non-zero) — a bad record is never recorded (US2 acceptance 2). The repo lint
+// (T032) re-runs the equivalent checks over the committed artifact as a second
+// gate; this is the first, at the point of production.
+//
+// Checks:
+//   X1 limits:  the `value` (and every `distribution` key) is within the facet
+//               definition's `limits`. A closed set (`open` unset/false) enforces
+//               membership; `open: true` skips the membership check but still
+//               validates shape. THE single most important check (FR-008).
+//   X2 sum:     a `distribution` sums to 1 ± ε when `residue` is absent; a
+//               `distribution` + `residue` sums to 1 ± ε when `residue` is present.
+//   X4 outcome↔tier: `analysisOutcome: 'fallback-only'` ⇒ `provenanceTier` is not
+//               `'content-derived'`.
+
 import type { Categorization, FacetDefinition } from "./types.js";
 
+/** Distribution-sum tolerance — fractional shares are exact rationals but land in float. */
 const SUM_EPSILON = 1e-6;
 
+/**
+ * Validate one categorization against its facet definition. Returns an array of
+ * human-readable problems; empty means valid. `keyboardId` is threaded only for
+ * message context.
+ */
 export function validateCategorization(
   keyboardId: string,
   def: FacetDefinition,
@@ -20,6 +39,8 @@ export function validateCategorization(
   // X1 — value + distribution keys within limits.
   if (["enum", "set", "histogram"].includes(def.valueType) && open !== true && Array.isArray(values)) {
     // Normalize a categorization `value` to the string tokens X1 must membership-check:
+    // a bare string => [string]; an array (set valueType) => its string members; a
+    // number/other => [] (non-closed-set domains are checked elsewhere).
     const tokens = [cat.value].flat().filter((v): v is string => typeof v === "string");
     for (const v of tokens) {
       if (!values.includes(v)) problems.push(`X1: ${where} value "${v}" is outside limits.values`);
