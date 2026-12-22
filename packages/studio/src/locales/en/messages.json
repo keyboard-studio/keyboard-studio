@@ -1018,6 +1018,7 @@
   "editor.assignLoop.mechanisms.code.lateSource.caps": "the caps handling choice",
   "editor.assignLoop.mechanisms.code.lateSource.contextTolerance": "the context-tolerance fix",
   "editor.assignLoop.mechanisms.code.lateSource.markGuards": "the marks step",
+  "editor.assignLoop.mechanisms.code.lateSource.touchForm": "the touch output-form step",
   "editor.assignLoop.mechanisms.code.loading": "Loading code editor…",
   "editor.assignLoop.mechanisms.code.overriddenByBuild": "A later build step changes this back, so the keyboard as built would not match what you wrote. Change it in the step that produces it instead.",
   "editor.assignLoop.mechanisms.code.owner.anotherStep": "another step",
