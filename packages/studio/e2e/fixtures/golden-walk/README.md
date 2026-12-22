@@ -305,3 +305,27 @@ reflected the pre–#2934 / pre–#2924 walk. After merging current `main`
 live capture replaced the zip; every entry matches that walk except
 `HISTORY.md` (capture date; verify normalises) and
 `.studio/decision-record.json` (presence/parse only).
+
+## 2026-12-21 — Re-capture after #3123 (mark emission follows output-form policy, #2335)
+
+**Re-capture: 2026-12-21 (America/Chicago), from main `007c43ce`**
+(merge of PR #3123). Taken from the golden lane's received archive
+(`golden-walk-received`, CI run `50970396794` on main), not a local
+run: the seven differing entries were spliced into this zip and every
+other entry is byte-identical to the previous baseline, including
+`HISTORY.md` and `.studio/decision-record.json` (verify normalises /
+presence-checks those regardless).
+
+#3123 merged with the golden lane known-red and this recapture owed.
+The diff is exactly #2335's intended touch output-form change, not a
+regression: `source/test.kmn` gains the two generated rules
+`+ [U_00C7] > U+0043 U+0327` and `+ [U_00C9] > U+0045 U+0301`
+(touch long-press Ç/É now emit base-plus-mark per the walk's
+output-form policy instead of the precomposed code point), and
+`build/test.js` / `build/test.kmx` are recompiled from it. Because
+those rules make Ç and É produced characters, the generated docs now
+enumerate them: `README.md` Letters gains Ç É, `source/help/test.php`
+and `source/welcome/welcome.htm` gain their typing-guide and
+character-list rows (keys `U_00C7` / `U_00C9`), and
+`source/readme.htm`'s adds-summary counts two more. No other entry
+changed.

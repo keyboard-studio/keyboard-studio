@@ -197,12 +197,14 @@ describe("deriveCarveNeededSet", () => {
     expect(result.blockCandidates).toEqual([{ base: "e", mark: ACUTE }]);
   });
 
-  it("cross-combining-class stack (Vietnamese ậ): typed order preserved verbatim under base-plus-mark, and collapses to the produced grapheme once the comparison seam normalizes", () => {
+  it("cross-combining-class stack (Vietnamese ậ): base-plus-mark needed literal is canonical NFD order (#2335), matching the produced grapheme at the comparison seam", () => {
     // circumflex (ccc 230) is typed/attested BEFORE dot-below (ccc 220), so the
     // author's stacking order is the REVERSE of Unicode's canonical
-    // (ascending-ccc) order. composeCombo must never re-derive canonical order
-    // (that would erase the order-distinct-stack contract), so under
-    // base-plus-mark the needed literal is preserved verbatim.
+    // (ascending-ccc) order. Since #2335 the shared emission seam
+    // (outputStringForStack) emits base-plus-mark in canonical NFD order, and
+    // composeCombo delegates to that seam — so the needed literal tracks the
+    // grapheme the keyboard actually produces, in canonical order, not the
+    // typed order verbatim.
     const alphabet = makeConfirmedAlphabet({
       bases: ["a"],
       marks: [CIRCUMFLEX, DOT_BELOW],
@@ -222,11 +224,12 @@ describe("deriveCarveNeededSet", () => {
     // ready-made NFC-composes to the precomposed grapheme U+1EAD (ậ).
     expect(readyMade.requiredPrimary.has("ậ")).toBe(true);
 
-    // base-plus-mark preserves the author's typed order verbatim — NOT the
-    // canonical NFD order (which puts dot-below before circumflex).
+    // base-plus-mark: canonical NFD order (dot-below before circumflex) —
+    // the same string the emission seam produces for this stack.
     const verbatim = "a" + CIRCUMFLEX + DOT_BELOW;
     const canonical = "a" + DOT_BELOW + CIRCUMFLEX;
-    expect(basePlusMark.requiredPrimary.has(verbatim)).toBe(true);
+    expect(basePlusMark.requiredPrimary.has(canonical)).toBe(true);
+    expect(basePlusMark.requiredPrimary.has(verbatim)).toBe(false);
     expect(verbatim.normalize("NFD")).toBe(canonical); // typed order != canonical
 
     // The carve comparison seam (recommendedRemovalChars / CarveGalleryV2's
@@ -234,7 +237,7 @@ describe("deriveCarveNeededSet", () => {
     // the output form's normalization form (base-plus-mark => NFD) before
     // matching. So a produced "ậ" (in either typed or canonical order) collapses
     // to the SAME string as this needed literal — no false "surplus" removal.
-    expect(verbatim.normalize("NFD")).toBe("ậ".normalize("NFD"));
+    expect(canonical.normalize("NFD")).toBe("ậ".normalize("NFD"));
     expect(verbatim.normalize("NFD")).toBe(canonical.normalize("NFD"));
   });
 
