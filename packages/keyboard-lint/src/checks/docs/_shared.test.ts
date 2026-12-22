@@ -239,6 +239,66 @@ describe("normalizeDocBody — document chrome", () => {
   });
 });
 
+describe("normalizeDocBody — inline style attributes", () => {
+  it("ignores quoted and unquoted style attributes, whatever their values", () => {
+    const welcome = "<html><body><p>This keyboard is designed for English.</p></body></html>";
+    const help =
+      "<p style='margin: 16px 0 0 0'>This keyboard is designed for English.</p>" +
+      '<p style="color: red">More.</p><p style=text-align:left;>Even more.</p>';
+    const welcomeMore =
+      "<html><body><p>This keyboard is designed for English.</p><p>More.</p><p>Even more.</p></body></html>";
+    expect(normalizeDocBody(welcomeMore)).toBe(normalizeDocBody(help));
+    expect(normalizeDocBody(welcome)).not.toBe(normalizeDocBody(help));
+  });
+
+  it("keeps data-style attributes and style= mentions in text or other values", () => {
+    expect(normalizeDocBody('<p data-style="a">Hi</p>')).not.toBe(
+      normalizeDocBody('<p data-style="b">Hi</p>'),
+    );
+    expect(normalizeDocBody('<p>Write style="color:red" like this.</p>')).toContain(
+      'style="color:red"',
+    );
+    expect(normalizeDocBody(`<p title=" style='x' ">Hi</p>`)).toContain("style='x'");
+  });
+
+  it("handles a quoted style value containing > and a self-closing tag", () => {
+    expect(normalizeDocBody(`<p style="content:'>'">Hi</p>`)).toBe(normalizeDocBody("<p>Hi</p>"));
+    expect(normalizeDocBody("<br style=clear:both/><p>Hi</p>")).toBe(
+      normalizeDocBody("<br/><p>Hi</p>"),
+    );
+  });
+});
+
+describe("normalizeDocBody — welcome title heading", () => {
+  const help = "<p>This keyboard is designed for English.</p>";
+
+  it("ignores a leading Start Using title only when welcomeTitle is set", () => {
+    const welcome =
+      "<html><head><title>Start Using US Basic</title></head><body>" +
+      "<h1>Start Using US Basic</h1><p>This keyboard is designed for English.</p></body></html>";
+    expect(normalizeDocBody(welcome, { welcomeTitle: true })).toBe(normalizeDocBody(help));
+    expect(normalizeDocBody(welcome)).not.toBe(normalizeDocBody(help));
+  });
+
+  it("tolerates case, heading attributes, and nested inline markup", () => {
+    const welcome =
+      '<h1 class="title">Start using the <em>Test</em> keyboard</h1>' +
+      "<p>This keyboard is designed for English.</p>";
+    expect(normalizeDocBody(welcome, { welcomeTitle: true })).toBe(normalizeDocBody(help));
+  });
+
+  it("keeps other headings, other levels, and mid-document titles", () => {
+    for (const welcome of [
+      "<h1>About this keyboard</h1><p>This keyboard is designed for English.</p>",
+      "<h2>Start Using US Basic</h2><p>This keyboard is designed for English.</p>",
+      "<p>Intro.</p><h1>Start Using US Basic</h1><p>This keyboard is designed for English.</p>",
+      "<h1>Start Using</h1><p>This keyboard is designed for English.</p>",
+    ]) {
+      expect(normalizeDocBody(welcome, { welcomeTitle: true })).not.toBe(normalizeDocBody(help));
+    }
+  });
+});
+
 describe("parsePagename / expectedPagename", () => {
   it("parses $pagename, unescaping PHP single-quote escapes", () => {
     const php = "<?php\n  $pagename = 'Foo\\'s Keyboard Help';\n  $pagetitle = $pagename;\n?>\n";
@@ -328,6 +388,15 @@ describe("extractInlineStyles / arraysEqual", () => {
 
   it("strips non-rendering whitespace differences", () => {
     expect(extractInlineStyles('<p style="color:  red">a</p>')).toEqual(["color:red"]);
+  });
+
+  it("extracts unquoted style values, so 11.10 sees what 11.9 strips", () => {
+    expect(extractInlineStyles("<p style=text-align:left;>a</p>")).toEqual(["text-align:left;"]);
+    expect(extractInlineStyles("<br style=clear:both/>")).toEqual(["clear:both"]);
+  });
+
+  it("does not extract data-style attributes", () => {
+    expect(extractInlineStyles('<p data-style="color:red">a</p>')).toEqual([]);
   });
 
   it("arraysEqual compares by value", () => {
