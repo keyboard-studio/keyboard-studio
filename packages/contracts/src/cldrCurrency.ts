@@ -1,21 +1,18 @@
 // CLDR currency-by-territory data (spec 084 Batch 3, criterion 18.7).
 //
-// Provenance: Unicode CLDR 48 (the version this repo pins —
-// scripts/cldr-version.json), via unicode-org/cldr-json, retrieved
-// 2026-10-14:
+// Provenance: Unicode CLDR 48 (the version this repo pins — scripts/cldr-version.json), via
+// unicode-org/cldr-json, retrieved 2026-10-14:
 //   - territory -> currencies: cldr-core/supplemental/currencyData.json
 //     (`supplemental.currencyData.region`)
 //   - currency -> symbol: cldr-numbers-full/main/en/currencies.json
 //     (`main.en.numbers.currencies`)
 //
-// Generation rule (deterministic; regenerate, don't hand-edit): for
-// each ISO 3166 alpha-2 territory, take the FIRST currency in CLDR's
-// list that is current tender (no `_to` date and `_tender` is not
-// "false"); its symbol is `symbol-alt-narrow` when CLDR gives one,
-// else `symbol`. Territories whose current currency has no CLDR symbol
-// are omitted — criterion 18.7 degrades to Not yet checkable there
-// rather than guessing. Copyright (c) 1991-2025 Unicode, Inc.; CLDR data
-// is distributed under the Unicode License v3.
+// Generation rule (deterministic; regenerate, don't hand-edit): for each ISO 3166 alpha-2
+// territory, take the FIRST currency in CLDR's list that is current tender (no `_to` date and
+// `_tender` is not "false"); its symbol is `symbol-alt-narrow` when CLDR gives one, else
+// `symbol`. Territories whose current currency has no CLDR symbol are omitted — criterion 18.7
+// degrades to Not yet checkable there rather than guessing. Copyright (c) 1991-2025 Unicode,
+// Inc.; CLDR data is distributed under the Unicode License v3.
 
 /** One territory's current currency and its CLDR symbol. */
 export interface TerritoryCurrency {
@@ -25,261 +22,272 @@ export interface TerritoryCurrency {
   symbol: string;
 }
 
+// One row per territory: territory, currency, symbol (which may contain spaces).
+const ROWS = `
+AC SHP £
+AD EUR €
+AE AED AED
+AF AFN ؋
+AG XCD $
+AI XCD $
+AL ALL ALL
+AM AMD ֏
+AO AOA Kz
+AR ARS $
+AS USD $
+AT EUR €
+AU AUD $
+AW AWG AWG
+AX EUR €
+AZ AZN ₼
+BA BAM KM
+BB BBD $
+BD BDT ৳
+BE EUR €
+BF XOF F CFA
+BG EUR €
+BH BHD BHD
+BI BIF BIF
+BJ XOF F CFA
+BL EUR €
+BM BMD $
+BN BND $
+BO BOB Bs
+BQ USD $
+BR BRL R$
+BS BSD $
+BT BTN BTN
+BV NOK kr
+BW BWP P
+BY BYN BYN
+BZ BZD $
+CA CAD $
+CC AUD $
+CD CDF CDF
+CF XAF FCFA
+CG XAF FCFA
+CH CHF CHF
+CI XOF F CFA
+CK NZD $
+CL CLP $
+CM XAF FCFA
+CN CNY ¥
+CO COP $
+CR CRC ₡
+CU CUP $
+CV CVE CVE
+CW XCG Cg.
+CX AUD $
+CY EUR €
+CZ CZK Kč
+DE EUR €
+DG USD $
+DJ DJF DJF
+DK DKK kr
+DM XCD $
+DO DOP $
+DZ DZD DZD
+EA EUR €
+EC USD $
+EE EUR €
+EG EGP E£
+EH MAD MAD
+ER ERN ERN
+ES EUR €
+ET ETB ETB
+EU EUR €
+FI EUR €
+FJ FJD $
+FK FKP £
+FM USD $
+FO DKK kr
+FR EUR €
+GA XAF FCFA
+GB GBP £
+GD XCD $
+GE GEL ₾
+GF EUR €
+GG GBP £
+GH GHS GH₵
+GI GIP £
+GL DKK kr
+GM GMD GMD
+GN GNF FG
+GP EUR €
+GQ XAF FCFA
+GR EUR €
+GS GBP £
+GT GTQ Q
+GU USD $
+GW XOF F CFA
+GY GYD $
+HK HKD $
+HM AUD $
+HN HNL L
+HR EUR €
+HT HTG HTG
+HU HUF Ft
+IC EUR €
+ID IDR Rp
+IE EUR €
+IL ILS ₪
+IM GBP £
+IN INR ₹
+IO USD $
+IQ IQD IQD
+IR IRR IRR
+IS ISK kr
+IT EUR €
+JE GBP £
+JM JMD $
+JO JOD JOD
+JP JPY ¥
+KE KES KES
+KG KGS ⃀
+KH KHR ៛
+KI AUD $
+KM KMF CF
+KN XCD $
+KP KPW ₩
+KR KRW ₩
+KW KWD KWD
+KY KYD $
+KZ KZT ₸
+LA LAK ₭
+LB LBP L£
+LC XCD $
+LI CHF CHF
+LK LKR Rs
+LR LRD $
+LS ZAR R
+LT EUR €
+LU EUR €
+LV EUR €
+LY LYD LYD
+MA MAD MAD
+MC EUR €
+MD MDL MDL
+ME EUR €
+MF EUR €
+MG MGA Ar
+MH USD $
+MK MKD MKD
+ML XOF F CFA
+MM MMK K
+MN MNT ₮
+MO MOP MOP
+MP USD $
+MQ EUR €
+MR MRU MRU
+MS XCD $
+MT EUR €
+MU MUR Rs
+MV MVR MVR
+MW MWK MWK
+MX MXN $
+MY MYR RM
+MZ MZN MZN
+NA NAD $
+NC XPF CFPF
+NE XOF F CFA
+NF AUD $
+NG NGN ₦
+NI NIO C$
+NL EUR €
+NO NOK kr
+NP NPR Rs
+NR AUD $
+NU NZD $
+NZ NZD $
+OM OMR OMR
+PA PAB PAB
+PE PEN PEN
+PF XPF CFPF
+PG PGK PGK
+PH PHP ₱
+PK PKR Rs
+PL PLN zł
+PM EUR €
+PN NZD $
+PR USD $
+PS ILS ₪
+PT EUR €
+PW USD $
+PY PYG ₲
+QA QAR QAR
+RE EUR €
+RO RON lei
+RS RSD RSD
+RU RUB ₽
+RW RWF RF
+SA SAR SAR
+SB SBD $
+SC SCR SCR
+SD SDG SDG
+SE SEK kr
+SG SGD $
+SH SHP £
+SI EUR €
+SJ NOK kr
+SK EUR €
+SL SLE SLE
+SM EUR €
+SN XOF F CFA
+SO SOS SOS
+SR SRD $
+SS SSP £
+ST STN Db
+SV USD $
+SX XCG Cg.
+SY SYP £
+SZ SZL SZL
+TA GBP £
+TC USD $
+TD XAF FCFA
+TF EUR €
+TG XOF F CFA
+TH THB ฿
+TJ TJS TJS
+TK NZD $
+TL USD $
+TM TMT TMT
+TN TND TND
+TO TOP T$
+TR TRY ₺
+TT TTD $
+TV AUD $
+TW TWD $
+TZ TZS TZS
+UA UAH ₴
+UG UGX UGX
+UM USD $
+US USD $
+UY UYU $
+UZ UZS UZS
+VA EUR €
+VC XCD $
+VE VES VES
+VG USD $
+VI USD $
+VN VND ₫
+VU VUV VUV
+WF XPF CFPF
+WS WST WST
+XK EUR €
+YE YER YER
+YT EUR €
+ZA ZAR R
+ZM ZMW ZK
+ZW ZWG ZWG
+`;
+
 /** Territory (uppercase ISO 3166 alpha-2 / BCP47 region) -> currency. */
-export const CLDR_TERRITORY_CURRENCY: Readonly<Record<string, TerritoryCurrency>> = {
-  "AC": { currency: "SHP", symbol: "£" },
-  "AD": { currency: "EUR", symbol: "€" },
-  "AE": { currency: "AED", symbol: "AED" },
-  "AF": { currency: "AFN", symbol: "؋" },
-  "AG": { currency: "XCD", symbol: "$" },
-  "AI": { currency: "XCD", symbol: "$" },
-  "AL": { currency: "ALL", symbol: "ALL" },
-  "AM": { currency: "AMD", symbol: "֏" },
-  "AO": { currency: "AOA", symbol: "Kz" },
-  "AR": { currency: "ARS", symbol: "$" },
-  "AS": { currency: "USD", symbol: "$" },
-  "AT": { currency: "EUR", symbol: "€" },
-  "AU": { currency: "AUD", symbol: "$" },
-  "AW": { currency: "AWG", symbol: "AWG" },
-  "AX": { currency: "EUR", symbol: "€" },
-  "AZ": { currency: "AZN", symbol: "₼" },
-  "BA": { currency: "BAM", symbol: "KM" },
-  "BB": { currency: "BBD", symbol: "$" },
-  "BD": { currency: "BDT", symbol: "৳" },
-  "BE": { currency: "EUR", symbol: "€" },
-  "BF": { currency: "XOF", symbol: "F CFA" },
-  "BG": { currency: "EUR", symbol: "€" },
-  "BH": { currency: "BHD", symbol: "BHD" },
-  "BI": { currency: "BIF", symbol: "BIF" },
-  "BJ": { currency: "XOF", symbol: "F CFA" },
-  "BL": { currency: "EUR", symbol: "€" },
-  "BM": { currency: "BMD", symbol: "$" },
-  "BN": { currency: "BND", symbol: "$" },
-  "BO": { currency: "BOB", symbol: "Bs" },
-  "BQ": { currency: "USD", symbol: "$" },
-  "BR": { currency: "BRL", symbol: "R$" },
-  "BS": { currency: "BSD", symbol: "$" },
-  "BT": { currency: "BTN", symbol: "BTN" },
-  "BV": { currency: "NOK", symbol: "kr" },
-  "BW": { currency: "BWP", symbol: "P" },
-  "BY": { currency: "BYN", symbol: "BYN" },
-  "BZ": { currency: "BZD", symbol: "$" },
-  "CA": { currency: "CAD", symbol: "$" },
-  "CC": { currency: "AUD", symbol: "$" },
-  "CD": { currency: "CDF", symbol: "CDF" },
-  "CF": { currency: "XAF", symbol: "FCFA" },
-  "CG": { currency: "XAF", symbol: "FCFA" },
-  "CH": { currency: "CHF", symbol: "CHF" },
-  "CI": { currency: "XOF", symbol: "F CFA" },
-  "CK": { currency: "NZD", symbol: "$" },
-  "CL": { currency: "CLP", symbol: "$" },
-  "CM": { currency: "XAF", symbol: "FCFA" },
-  "CN": { currency: "CNY", symbol: "¥" },
-  "CO": { currency: "COP", symbol: "$" },
-  "CR": { currency: "CRC", symbol: "₡" },
-  "CU": { currency: "CUP", symbol: "$" },
-  "CV": { currency: "CVE", symbol: "CVE" },
-  "CW": { currency: "XCG", symbol: "Cg." },
-  "CX": { currency: "AUD", symbol: "$" },
-  "CY": { currency: "EUR", symbol: "€" },
-  "CZ": { currency: "CZK", symbol: "Kč" },
-  "DE": { currency: "EUR", symbol: "€" },
-  "DG": { currency: "USD", symbol: "$" },
-  "DJ": { currency: "DJF", symbol: "DJF" },
-  "DK": { currency: "DKK", symbol: "kr" },
-  "DM": { currency: "XCD", symbol: "$" },
-  "DO": { currency: "DOP", symbol: "$" },
-  "DZ": { currency: "DZD", symbol: "DZD" },
-  "EA": { currency: "EUR", symbol: "€" },
-  "EC": { currency: "USD", symbol: "$" },
-  "EE": { currency: "EUR", symbol: "€" },
-  "EG": { currency: "EGP", symbol: "E£" },
-  "EH": { currency: "MAD", symbol: "MAD" },
-  "ER": { currency: "ERN", symbol: "ERN" },
-  "ES": { currency: "EUR", symbol: "€" },
-  "ET": { currency: "ETB", symbol: "ETB" },
-  "EU": { currency: "EUR", symbol: "€" },
-  "FI": { currency: "EUR", symbol: "€" },
-  "FJ": { currency: "FJD", symbol: "$" },
-  "FK": { currency: "FKP", symbol: "£" },
-  "FM": { currency: "USD", symbol: "$" },
-  "FO": { currency: "DKK", symbol: "kr" },
-  "FR": { currency: "EUR", symbol: "€" },
-  "GA": { currency: "XAF", symbol: "FCFA" },
-  "GB": { currency: "GBP", symbol: "£" },
-  "GD": { currency: "XCD", symbol: "$" },
-  "GE": { currency: "GEL", symbol: "₾" },
-  "GF": { currency: "EUR", symbol: "€" },
-  "GG": { currency: "GBP", symbol: "£" },
-  "GH": { currency: "GHS", symbol: "GH₵" },
-  "GI": { currency: "GIP", symbol: "£" },
-  "GL": { currency: "DKK", symbol: "kr" },
-  "GM": { currency: "GMD", symbol: "GMD" },
-  "GN": { currency: "GNF", symbol: "FG" },
-  "GP": { currency: "EUR", symbol: "€" },
-  "GQ": { currency: "XAF", symbol: "FCFA" },
-  "GR": { currency: "EUR", symbol: "€" },
-  "GS": { currency: "GBP", symbol: "£" },
-  "GT": { currency: "GTQ", symbol: "Q" },
-  "GU": { currency: "USD", symbol: "$" },
-  "GW": { currency: "XOF", symbol: "F CFA" },
-  "GY": { currency: "GYD", symbol: "$" },
-  "HK": { currency: "HKD", symbol: "$" },
-  "HM": { currency: "AUD", symbol: "$" },
-  "HN": { currency: "HNL", symbol: "L" },
-  "HR": { currency: "EUR", symbol: "€" },
-  "HT": { currency: "HTG", symbol: "HTG" },
-  "HU": { currency: "HUF", symbol: "Ft" },
-  "IC": { currency: "EUR", symbol: "€" },
-  "ID": { currency: "IDR", symbol: "Rp" },
-  "IE": { currency: "EUR", symbol: "€" },
-  "IL": { currency: "ILS", symbol: "₪" },
-  "IM": { currency: "GBP", symbol: "£" },
-  "IN": { currency: "INR", symbol: "₹" },
-  "IO": { currency: "USD", symbol: "$" },
-  "IQ": { currency: "IQD", symbol: "IQD" },
-  "IR": { currency: "IRR", symbol: "IRR" },
-  "IS": { currency: "ISK", symbol: "kr" },
-  "IT": { currency: "EUR", symbol: "€" },
-  "JE": { currency: "GBP", symbol: "£" },
-  "JM": { currency: "JMD", symbol: "$" },
-  "JO": { currency: "JOD", symbol: "JOD" },
-  "JP": { currency: "JPY", symbol: "¥" },
-  "KE": { currency: "KES", symbol: "KES" },
-  "KG": { currency: "KGS", symbol: "⃀" },
-  "KH": { currency: "KHR", symbol: "៛" },
-  "KI": { currency: "AUD", symbol: "$" },
-  "KM": { currency: "KMF", symbol: "CF" },
-  "KN": { currency: "XCD", symbol: "$" },
-  "KP": { currency: "KPW", symbol: "₩" },
-  "KR": { currency: "KRW", symbol: "₩" },
-  "KW": { currency: "KWD", symbol: "KWD" },
-  "KY": { currency: "KYD", symbol: "$" },
-  "KZ": { currency: "KZT", symbol: "₸" },
-  "LA": { currency: "LAK", symbol: "₭" },
-  "LB": { currency: "LBP", symbol: "L£" },
-  "LC": { currency: "XCD", symbol: "$" },
-  "LI": { currency: "CHF", symbol: "CHF" },
-  "LK": { currency: "LKR", symbol: "Rs" },
-  "LR": { currency: "LRD", symbol: "$" },
-  "LS": { currency: "ZAR", symbol: "R" },
-  "LT": { currency: "EUR", symbol: "€" },
-  "LU": { currency: "EUR", symbol: "€" },
-  "LV": { currency: "EUR", symbol: "€" },
-  "LY": { currency: "LYD", symbol: "LYD" },
-  "MA": { currency: "MAD", symbol: "MAD" },
-  "MC": { currency: "EUR", symbol: "€" },
-  "MD": { currency: "MDL", symbol: "MDL" },
-  "ME": { currency: "EUR", symbol: "€" },
-  "MF": { currency: "EUR", symbol: "€" },
-  "MG": { currency: "MGA", symbol: "Ar" },
-  "MH": { currency: "USD", symbol: "$" },
-  "MK": { currency: "MKD", symbol: "MKD" },
-  "ML": { currency: "XOF", symbol: "F CFA" },
-  "MM": { currency: "MMK", symbol: "K" },
-  "MN": { currency: "MNT", symbol: "₮" },
-  "MO": { currency: "MOP", symbol: "MOP" },
-  "MP": { currency: "USD", symbol: "$" },
-  "MQ": { currency: "EUR", symbol: "€" },
-  "MR": { currency: "MRU", symbol: "MRU" },
-  "MS": { currency: "XCD", symbol: "$" },
-  "MT": { currency: "EUR", symbol: "€" },
-  "MU": { currency: "MUR", symbol: "Rs" },
-  "MV": { currency: "MVR", symbol: "MVR" },
-  "MW": { currency: "MWK", symbol: "MWK" },
-  "MX": { currency: "MXN", symbol: "$" },
-  "MY": { currency: "MYR", symbol: "RM" },
-  "MZ": { currency: "MZN", symbol: "MZN" },
-  "NA": { currency: "NAD", symbol: "$" },
-  "NC": { currency: "XPF", symbol: "CFPF" },
-  "NE": { currency: "XOF", symbol: "F CFA" },
-  "NF": { currency: "AUD", symbol: "$" },
-  "NG": { currency: "NGN", symbol: "₦" },
-  "NI": { currency: "NIO", symbol: "C$" },
-  "NL": { currency: "EUR", symbol: "€" },
-  "NO": { currency: "NOK", symbol: "kr" },
-  "NP": { currency: "NPR", symbol: "Rs" },
-  "NR": { currency: "AUD", symbol: "$" },
-  "NU": { currency: "NZD", symbol: "$" },
-  "NZ": { currency: "NZD", symbol: "$" },
-  "OM": { currency: "OMR", symbol: "OMR" },
-  "PA": { currency: "PAB", symbol: "PAB" },
-  "PE": { currency: "PEN", symbol: "PEN" },
-  "PF": { currency: "XPF", symbol: "CFPF" },
-  "PG": { currency: "PGK", symbol: "PGK" },
-  "PH": { currency: "PHP", symbol: "₱" },
-  "PK": { currency: "PKR", symbol: "Rs" },
-  "PL": { currency: "PLN", symbol: "zł" },
-  "PM": { currency: "EUR", symbol: "€" },
-  "PN": { currency: "NZD", symbol: "$" },
-  "PR": { currency: "USD", symbol: "$" },
-  "PS": { currency: "ILS", symbol: "₪" },
-  "PT": { currency: "EUR", symbol: "€" },
-  "PW": { currency: "USD", symbol: "$" },
-  "PY": { currency: "PYG", symbol: "₲" },
-  "QA": { currency: "QAR", symbol: "QAR" },
-  "RE": { currency: "EUR", symbol: "€" },
-  "RO": { currency: "RON", symbol: "lei" },
-  "RS": { currency: "RSD", symbol: "RSD" },
-  "RU": { currency: "RUB", symbol: "₽" },
-  "RW": { currency: "RWF", symbol: "RF" },
-  "SA": { currency: "SAR", symbol: "SAR" },
-  "SB": { currency: "SBD", symbol: "$" },
-  "SC": { currency: "SCR", symbol: "SCR" },
-  "SD": { currency: "SDG", symbol: "SDG" },
-  "SE": { currency: "SEK", symbol: "kr" },
-  "SG": { currency: "SGD", symbol: "$" },
-  "SH": { currency: "SHP", symbol: "£" },
-  "SI": { currency: "EUR", symbol: "€" },
-  "SJ": { currency: "NOK", symbol: "kr" },
-  "SK": { currency: "EUR", symbol: "€" },
-  "SL": { currency: "SLE", symbol: "SLE" },
-  "SM": { currency: "EUR", symbol: "€" },
-  "SN": { currency: "XOF", symbol: "F CFA" },
-  "SO": { currency: "SOS", symbol: "SOS" },
-  "SR": { currency: "SRD", symbol: "$" },
-  "SS": { currency: "SSP", symbol: "£" },
-  "ST": { currency: "STN", symbol: "Db" },
-  "SV": { currency: "USD", symbol: "$" },
-  "SX": { currency: "XCG", symbol: "Cg." },
-  "SY": { currency: "SYP", symbol: "£" },
-  "SZ": { currency: "SZL", symbol: "SZL" },
-  "TA": { currency: "GBP", symbol: "£" },
-  "TC": { currency: "USD", symbol: "$" },
-  "TD": { currency: "XAF", symbol: "FCFA" },
-  "TF": { currency: "EUR", symbol: "€" },
-  "TG": { currency: "XOF", symbol: "F CFA" },
-  "TH": { currency: "THB", symbol: "฿" },
-  "TJ": { currency: "TJS", symbol: "TJS" },
-  "TK": { currency: "NZD", symbol: "$" },
-  "TL": { currency: "USD", symbol: "$" },
-  "TM": { currency: "TMT", symbol: "TMT" },
-  "TN": { currency: "TND", symbol: "TND" },
-  "TO": { currency: "TOP", symbol: "T$" },
-  "TR": { currency: "TRY", symbol: "₺" },
-  "TT": { currency: "TTD", symbol: "$" },
-  "TV": { currency: "AUD", symbol: "$" },
-  "TW": { currency: "TWD", symbol: "$" },
-  "TZ": { currency: "TZS", symbol: "TZS" },
-  "UA": { currency: "UAH", symbol: "₴" },
-  "UG": { currency: "UGX", symbol: "UGX" },
-  "UM": { currency: "USD", symbol: "$" },
-  "US": { currency: "USD", symbol: "$" },
-  "UY": { currency: "UYU", symbol: "$" },
-  "UZ": { currency: "UZS", symbol: "UZS" },
-  "VA": { currency: "EUR", symbol: "€" },
-  "VC": { currency: "XCD", symbol: "$" },
-  "VE": { currency: "VES", symbol: "VES" },
-  "VG": { currency: "USD", symbol: "$" },
-  "VI": { currency: "USD", symbol: "$" },
-  "VN": { currency: "VND", symbol: "₫" },
-  "VU": { currency: "VUV", symbol: "VUV" },
-  "WF": { currency: "XPF", symbol: "CFPF" },
-  "WS": { currency: "WST", symbol: "WST" },
-  "XK": { currency: "EUR", symbol: "€" },
-  "YE": { currency: "YER", symbol: "YER" },
-  "YT": { currency: "EUR", symbol: "€" },
-  "ZA": { currency: "ZAR", symbol: "R" },
-  "ZM": { currency: "ZMW", symbol: "ZK" },
-  "ZW": { currency: "ZWG", symbol: "ZWG" }
-};
+export const CLDR_TERRITORY_CURRENCY: Readonly<Record<string, TerritoryCurrency>> =
+  Object.fromEntries(
+    ROWS.trim()
+      .split("\n")
+      .map((row): [string, TerritoryCurrency] => {
+        const [territory = "", currency = "", ...symbol] = row.split(" ");
+        return [territory, { currency, symbol: symbol.join(" ") }];
+      }),
+  );

@@ -1,25 +1,19 @@
-// Documentation completeness (spec 080, data-model.md).
-//
-// Additive contract types for the six documentation members every produced
-// package ships, the tier each member's content came from, the base's
-// documentation profile, the HISTORY proposal, layout charts, and the input
-// to the Layer C documentation checks. Every runtime-boundary type here has a
-// zod mirror in schemas.ts pinned by a compile-time drift guard (Article I).
+// Documentation completeness (spec 080, data-model.md): additive contract types for the six
+// documentation members every produced package ships. Every runtime-boundary type here has a zod
+// mirror in schemas.ts pinned by a compile-time drift guard (Article I).
 
 import type { KeyboardIR, KvksIR, TouchLayoutIR } from "./keyboard-ir";
 
-// ---------------------------------------------------------------------------
 // §1 Documentation member + source tier
-// ---------------------------------------------------------------------------
 
 /** The six shipped documentation members, in checklist order (FR-001). */
 export type DocMemberId =
-  | "readme-md" // README.md
-  | "history-md" // HISTORY.md
-  | "license-md" // LICENSE.md
-  | "readme-htm" // source/readme.htm
-  | "welcome-htm" // source/welcome/welcome.htm
-  | "help-php"; // source/help/<id>.php
+  | "readme-md"
+  | "history-md"
+  | "license-md"
+  | "readme-htm"
+  | "welcome-htm"
+  | "help-php";
 
 /** Checklist order and the closed set behind `DocMemberId` (one source). */
 export const DOC_MEMBER_IDS: readonly DocMemberId[] = [
@@ -31,30 +25,24 @@ export const DOC_MEMBER_IDS: readonly DocMemberId[] = [
   "help-php",
 ];
 
+const FIXED_PATHS: Record<Exclude<DocMemberId, "help-php">, string> = {
+  "readme-md": "README.md",
+  "history-md": "HISTORY.md",
+  "license-md": "LICENSE.md",
+  "readme-htm": "source/readme.htm",
+  "welcome-htm": "source/welcome/welcome.htm",
+};
+
 /**
- * Projected output path of each member (FR-001); only the help page is
- * keyboard-id dependent. Lives here — not in the engine — because both the
- * engine (tier derivation) and `@keymanapp/keyboard-lint` (finding locations)
- * need the one rule, and keyboard-lint may import contracts only.
+ * Projected output path of a member (FR-001); only the help page is keyboard-id dependent. Lives
+ * here, not in the engine, because both the engine (tier derivation) and `@keymanapp/keyboard-lint`
+ * (finding locations) need the one rule, and keyboard-lint may import contracts only.
  */
 export function docMemberPath(member: DocMemberId, keyboardId: string): string {
-  switch (member) {
-    case "readme-md":
-      return "README.md";
-    case "history-md":
-      return "HISTORY.md";
-    case "license-md":
-      return "LICENSE.md";
-    case "readme-htm":
-      return "source/readme.htm";
-    case "welcome-htm":
-      return "source/welcome/welcome.htm";
-    case "help-php":
-      return `source/help/${keyboardId}.php`;
-  }
+  return member === "help-php" ? `source/help/${keyboardId}.php` : FIXED_PATHS[member];
 }
 
-/** Where a member's current content came from — the FR-005 priority order. */
+/** Where a member's content came from, in the FR-005 priority order. */
 export type DocSourceTier = "derived" | "inherited" | "authored";
 
 export interface DocMemberState {
@@ -63,7 +51,7 @@ export interface DocMemberState {
   path: string;
   /** Highest-priority tier that contributed prose (FR-005 order). */
   tier: DocSourceTier;
-  /** True while content is the fallback stub (FR-017 marker). */
+  /** The content is still the fallback stub (FR-017 marker). */
   placeholder: boolean;
   /** Step id that supplies this member's content (checklist link-back target). */
   fillStepId: string;
@@ -71,9 +59,7 @@ export interface DocMemberState {
   warnings: string[];
 }
 
-// ---------------------------------------------------------------------------
 // §2 Base documentation profile
-// ---------------------------------------------------------------------------
 
 /** "unknown" until computed for the focused/selected base (FR-008). */
 export type StartDocLevel = "none" | "minimal" | "full" | "unknown";
@@ -83,38 +69,33 @@ export type WelcomeConvention = "folder" | "flat" | "absent";
 
 export interface StartDocumentationProfile {
   level: StartDocLevel;
-  /** Members the base ships (from its .kps <Files>). */
+  /** From the base's .kps <Files>. */
   members: DocMemberId[];
   welcomeConvention: WelcomeConvention;
-  /** Welcome-folder image paths declared by the base's .kps (source/-relative). */
+  /** source/-relative. */
   welcomeImages: string[];
   /** FR-009 gate: the base has a usable description per the spec's threshold. */
   hasUsableDescription: boolean;
 }
 
 /**
- * One file fetched from a base's `source/welcome/` folder (data-model §6),
- * carried into the working copy so the projection can write it beside the
- * welcome page (FR-006) and the descriptor can list it (FR-002).
- *
- * `path` is `source/`-relative in POSIX form (`welcome/desktop_default.png`) —
- * the same shape the projection writes under `source/`. The descriptor's
- * backslash form (`welcome\desktop_default.png`) is derived at write time,
- * never stored.
+ * A file of a base's `source/welcome/` folder (data-model §6), carried so the projection writes it
+ * beside the welcome page (FR-006) and the descriptor lists it (FR-002). `path` is `source/`-relative
+ * in POSIX form (`welcome/desktop_default.png`), the same shape the projection writes under
+ * `source/`. The descriptor's backslash form (`welcome\desktop_default.png`) is derived at write
+ * time, never stored.
  */
 export interface WelcomeFolderImage {
   path: string;
   bytes: Uint8Array;
 }
 
-// ---------------------------------------------------------------------------
 // §3 HISTORY proposal
-// ---------------------------------------------------------------------------
 
 export type HistoryProposalStatus = "proposed" | "confirmed" | "edited" | "dismissed";
 
 export interface HistoryProposal {
-  /** Version the heading was derived for; re-derived on version change. */
+  /** Re-derived on version change. */
   version: string;
   /** Injected date recorded at proposal/confirmation time (determinism, R12). */
   dateIso: string;
@@ -124,18 +105,16 @@ export interface HistoryProposal {
 export interface HistoryEntryState {
   status: HistoryProposalStatus;
   proposal: HistoryProposal;
-  /** Author-edited bullets; null until edited. */
+  /** null until edited. */
   editedBullets: string[] | null;
 }
 
-// ---------------------------------------------------------------------------
 // §4 Layout charts
-// ---------------------------------------------------------------------------
 
 export type LayoutChartPlatform = "desktop" | "phone" | "tablet";
 
 export interface LayoutChartFile {
-  /** "ks-layout-<platform>-<layer>.svg" — reserved prefix, collision-free (FR-015). */
+  /** "ks-layout-<platform>-<layer>.svg": reserved prefix, collision-free (FR-015). */
   filename: string;
   platform: LayoutChartPlatform;
   layerId: string;
@@ -153,31 +132,26 @@ export interface LayoutChartInput {
   touchLayout: TouchLayoutIR | null;
 }
 
-// ---------------------------------------------------------------------------
 // §5 Chart preference (working-copy slice)
-// ---------------------------------------------------------------------------
 
 /** Defaults to "keep-base-images" when the base ships images, else "regenerate" (FR-015). */
 export type ChartPreference = "keep-base-images" | "regenerate";
 
 /**
- * The author's answer to one deterministic documentation-fix proposal
- * (issue #1908, the #504 posture): a proposal is only ever applied after
- * the author accepts it, and a decline is recorded too — so the same
- * finding is not re-proposed as if never seen, and either answer can be
- * revisited (the record is a whole-value working-copy slice, replaced on
- * every change).
+ * The author's answer to one deterministic documentation-fix proposal (issue #1908, the #504
+ * posture): a proposal is only ever applied after the author accepts it, and a decline is recorded
+ * too, so the same finding is not re-proposed as if never seen, and either answer can be revisited
+ * (the record is a whole-value working-copy slice, replaced on every change).
  */
 export type DocFixProposalState = "accepted" | "declined";
 
-/** Which inherited page's body a body-parity fix copies to the other (issue #1908). */
+/** The inherited page whose body a body-parity fix copies to the other (issue #1908). */
 export type DocBodySyncSource = "welcome" | "help";
 
 /**
- * The recorded documentation-fix proposals for an adaptation (issue
- * #1908): the deterministic Layer C fixes for the inherited welcome/help
- * members, each present only once the author has answered its proposal.
- * Absent fields mean "not answered yet" — the inherited bytes and their
+ * The recorded documentation-fix proposals for an adaptation (issue #1908): the deterministic
+ * Layer C fixes for the inherited welcome/help members, each present only once the author has
+ * answered its proposal. Absent fields mean "not answered yet": the inherited bytes and their
  * findings are then exactly as they were.
  */
 export interface DocFixProposals {
@@ -189,9 +163,7 @@ export interface DocFixProposals {
   imageWidth?: DocFixProposalState;
 }
 
-// ---------------------------------------------------------------------------
 // §7 Layer C documentation check input
-// ---------------------------------------------------------------------------
 
 export interface DocLintCopyrightHolders {
   license?: string;
@@ -216,11 +188,10 @@ export interface DocLintInput {
   /** Rendered / current member texts. */
   members: Partial<Record<DocMemberId, string>>;
   /**
-   * Texts of the package's bundled stylesheets (every `.css` under
-   * `source/`), for criterion 11.8 (spec 084 Batch 2): a custom help
-   * image's width constraint may live in a CSS class rule rather than
-   * on the tag. Optional — collectors that cannot see the stylesheets
-   * omit it, and 11.8 then judges tag-level constraints only.
+   * Texts of the package's bundled stylesheets (every `.css` under `source/`), for criterion 11.8
+   * (spec 084 Batch 2): a custom help image's width constraint may live in a CSS class rule rather
+   * than on the tag. Optional: collectors that cannot see the stylesheets omit it, and 11.8 then
+   * judges tag-level constraints only.
    */
   cssTexts?: readonly string[];
   /** For criterion 3.7. */

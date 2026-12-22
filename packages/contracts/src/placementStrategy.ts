@@ -1,44 +1,20 @@
-// ---------------------------------------------------------------------------
-// Derivation utility: PlacementCandidate → StrategyId
-//
-// Per spec §7.3 strategy cards, a placement candidate maps to a strategy:
-//   S-02 ("deadkey") — mechanism 'deadkey' or 'store-index'
-//   S-01 ("key substitution") — direct mechanism, no RALT modifier
-//   S-08 ("RALT-layer extension") — direct mechanism with RALT modifier
-//
-// 'opaque' candidates are a forward-compatibility seam not yet wired to a
-// strategy (see placementMap.ts §7.6) and fall back to 'S-01' — callers
-// should treat that fallback result as advisory only.
-// ---------------------------------------------------------------------------
-
 import type { PlacementCandidate } from "./placementMap";
 import type { StrategyId } from "./strategy";
 
 /**
- * Derive the §7.3 strategy card for a placement candidate.
+ * The spec §7.3 strategy card of a candidate: deadkey / store-index is S-02, direct with RALT is
+ * S-08 (RALT-layer extension), direct without is S-01 (key substitution). "opaque" has no card yet
+ * (see placementMap.ts §7.6) and falls back to S-01, which callers should treat as advisory.
  *
- * Rule (spec §7.3):
- *   - `mechanism === 'deadkey'` or `'store-index'` → `'S-02'`
- *     (deadkey: character reached via a trigger key + base letter sequence)
- *   - `mechanism === 'direct'` with `'RALT'` in modifiers → `'S-08'`
- *     (RALT-layer extension: character lives on RALT+key, base key untouched)
- *   - `mechanism === 'direct'` without `'RALT'` → `'S-01'`
- *     (key substitution: character remaps a free key directly)
+ * - S-02 deadkey: the character is reached via a trigger key + base letter sequence.
+ * - S-08 RALT-layer extension: the character lives on RALT+key, the base key untouched.
+ * - S-01 key substitution: the character remaps a free key directly.
  *
- * Candidates with `mechanism === 'opaque'` are not assigned a strategy by
- * this utility and default to `'S-01'` as a safe fallback — callers should
- * treat that result as advisory only until §7.3 support for opaque
- * candidates is added.
- *
+ * "opaque" is a forward-compatibility seam not yet wired to a strategy.
  * @see spec.md §7.3 (S-01, S-02, S-08 strategy cards)
- * @see placementMap.ts (PlacementCandidate.mechanism note)
  */
 export function strategyForCandidate(candidate: PlacementCandidate): StrategyId {
-  if (candidate.mechanism === "deadkey" || candidate.mechanism === "store-index") {
-    return "S-02";
-  }
-  if (candidate.mechanism === "direct" && candidate.modifiers.includes("RALT")) {
-    return "S-08";
-  }
-  return "S-01";
+  const { mechanism, modifiers } = candidate;
+  if (mechanism === "deadkey" || mechanism === "store-index") return "S-02";
+  return mechanism === "direct" && modifiers.includes("RALT") ? "S-08" : "S-01";
 }

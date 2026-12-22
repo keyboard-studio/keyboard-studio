@@ -12,6 +12,7 @@ Tracks [NVlabs/nanolize](https://github.com/NVlabs/nanolize) runs over this repo
 | `@keyboard-studio/contracts` | 2026-12-21 | 68.5k → 20.6k tokens (30%); 7,160 → 2,647 lines | 7/7 vitest checks + 2/2 install steps; `type-surface` failed on whitespace only | `claude/nanolize-fbd2718471424eb7b4991f50416fa85d` at `e6d834d3` (pushed) | **Rejected** — run on a stale base; see Notes |
 | `@keyboard-studio/glottolog` | 2026-12-21 | 6,455 → 2,925 tokens (45%); 6 files, +184 / −507 lines | 5/5 vitest checks (32 cases) + API output comparison + 3/3 install steps | `claude/nanolize-15d61ed2940d4c219257c152d1d457d3` (local, not pushed) | **Rejected** — stale base; see Notes |
 | `@keyboard-studio/glottolog` (re-run) | 2026-12-21 | 6,633 → 3,260 tokens (49%); 6 files, +189 / −488 lines | 4/4 vitest checks + API output comparison + 3/3 install steps; studio `tsc` clean | [#3139](https://github.com/keyboard-studio/keyboard-studio/pull/3139) (merged) | Merged as experiment |
+| `@keyboard-studio/contracts` (re-run) | 2026-12-21 | src (excl. tests/generated) 23,721 → 17,743 lines (−25%); code 13,069 → 11,109 (−15%) after rationale restored | 21/22 frozen checks (vitest 1,211 cases, 81 drift guards, downstream `tsc` of 5 packages, install); `api-surface` failed on type-print order only (v2 check: 0 diffs) | [#3141](https://github.com/keyboard-studio/keyboard-studio/pull/3141) | In review |
 
 States: `Awaiting review` → `In review` → `Merged` / `Rejected` (say why in Notes).
 
@@ -73,6 +74,14 @@ not December's:
 - Closes the earlier gap on type-only exports: `studio`'s `tsc --noEmit` is clean against the rewrite.
 - Local checks needed Node 22.19 and a fresh `pnpm install`; the reset left `node_modules` without workspace links.
 - Merged 2026-12-21 as `457d3795` after muse-triage approve-park (differential harness: 103,508 base-vs-head checks equivalent) and a rationale-restoration commit (`19ad36db`: pseudo-family labels + pin-bump procedure, tier definitions, no-default-cap rule; `Languoid` kept explicit fields so the `.d.ts` shape is unchanged). Comment lines in the six rewritten files: 217 → 50.
+
+### contracts re-run (2026-12-21)
+
+- Job `5ec9e28c` on `02a94cc8` (equal to `origin/main` at start), run from the repo root with Claude Code (`claude-fable-5-2`), scope all (14 contracts capabilities). Carried byte-identical: the rest of the monorepo, contracts `README.md` / `CHANGELOG.md` / `data/**`, `assignmentMap.ts` (NUL bytes), `surveySession.ts`, `unicodeData.generated.ts`. 7 designed tests for 3 leaves.
+- Delivered candidate-6 after 1 repair round. 21 of 22 checks passed. The failure, `api-surface`, compared TypeScript's printed type text, so union-member and property *order* changed the output with no type change. A v2 check (sorted unions/props, private aliases expanded) shows 0 differences; use it for future TS runs. Two later repair rounds hit the Claude 5-hour limit and the job was cancelled; no shrink pass ran.
+- Comment loss: the rewrite cut comment lines 10,652 → 3,738 and deleted `src/unicode/README.md` (not in carry). Restored in two commits on the PR branch: the README, and rationale comments (why, invariants, spec/ruling citations, worked examples, warnings) across 87 files. An AST guard (TS printer, `removeComments`) proves those 87 files' code is identical to candidate-6. After restoration: 6,634 comment lines, 822 citation lines (849 on main).
+- Gates on the branch: contracts 61 files / 1,392 tests, `pnpm build && pnpm test` across the workspace, `tsc -b --force` over contracts/engine/keyboard-lint/glottolog/studio, `pnpm lint` (0 errors).
+- Environment: the repo had become a shallow clone during the run (`.git/shallow` at `02a94cc8`), which made the result branch look unrelated to `main`; fixed with `git fetch --unshallow`. Prebuild and the pre-push hook need Node ≥ 22.19.
 
 ## Adding a run
 

@@ -1,50 +1,33 @@
 // Help-docs answers captured during Phase F authoring (spec 061, data-model.md).
 
 /**
- * The author-supplied side of a keyboard's shipped documentation.
- *
- * Lives on the working copy store as `helpDocs: HelpDocsAnswers | null` — `null`
- * until Phase F's `onCommit` first fires, mirroring `Attribution | null`'s own
- * null-until-set convention. Every field except `description` is optional; a
- * field absent or blank means the author left it out, rendered as no section at
- * all, never an empty one.
+ * The author-supplied side of a keyboard's shipped documentation. Lives on the working copy store
+ * as `helpDocs: HelpDocsAnswers | null`, `null` until Phase F's `onCommit` first fires (mirroring
+ * `Attribution | null`). Every field except `description` is optional; a field absent or blank
+ * means the author left it out and renders as no section at all, never an empty one. Comments name
+ * the survey question ids.
  */
 export interface HelpDocsAnswers {
   /** pf_welcome_paragraph. The one required field (FR-001). */
   description: string;
-
-  /** pf_usage_tip_1, pf_usage_tip_2 (only these two are reachable — research D-11). */
+  /** pf_usage_tip_1, pf_usage_tip_2 (only these two are reachable, research D-11). */
   usageTips: string[];
-
-  /** pf_credits. */
-  credits?: string;
-
-  /** pf_contact_info. */
-  contactInfo?: string;
-
-  /** pf_project_url line 1 (required if any line is given). */
+  credits?: string; // pf_credits
+  contactInfo?: string; // pf_contact_info
+  /** pf_project_url line 1, then line 2. */
   projectHomeUrl?: string;
-  /** pf_project_url line 2, when a second line is given. */
   projectHelpUrl?: string;
-
-  /**
-   * Legacy pf_doc_language answer, superseded by `docLanguageTags`. No longer
-   * written; still accepted so drafts saved before the change keep loading.
-   * No render path reads it.
-   */
+  /** Legacy pf_doc_language answer: no longer written or rendered, still accepted so old drafts load. */
   docLanguage?: "english" | "target" | "bilingual";
-
   /**
-   * The language(s) the author writes the help prose in, as BCP 47 tags in
-   * presentation order: one tag, or two for a bilingual page
-   * (pf_doc_language, pf_doc_language_second and their "another language"
-   * pickers). The first tag is the shipped page's `<html lang>`. Absent means
-   * the author didn't say, and `lang` falls back to the keyboard's
-   * `primaryBcp47`.
+   * BCP 47 tags of the help prose in presentation order (one, or two for a bilingual page;
+   * pf_doc_language, pf_doc_language_second and their "another language" pickers); the first is the
+   * page's `<html lang>`. Absent means the author didn't say, and `lang` falls back to the
+   * keyboard's `primaryBcp47`.
    */
   docLanguageTags?: string[];
 
-  // Opt-in "additional detail" battery (FR-011/FR-014) — order in research D-10.
+  // Opt-in "additional detail" battery (FR-011/FR-014), in the order of research D-10.
   designRationale?: string; // pf_design_rationale
   fontGuidance?: string; // pf_font_guidance
   canonicalOrder?: string; // pf_canonical_order (non-roman scripts only — existing gate)
