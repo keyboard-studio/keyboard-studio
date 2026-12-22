@@ -422,7 +422,7 @@ describe("MechanismGallery — RAlt layer targeting (S-08)", () => {
     expect(raltOption?.textContent).toBe("RALT (in use)");
   });
 
-  it("shows a desktop-only note when the combo includes CAPS", async () => {
+  it("shows a hardware-only note when the combo includes CAPS", async () => {
     instantiateWorkingCopy();
     seedInventory(["ε"]);
     await act(async () => {
@@ -436,7 +436,7 @@ describe("MechanismGallery — RAlt layer targeting (S-08)", () => {
     ) as HTMLElement;
     await changeSelectMenu(firstLayerSelect, "CAPS");
 
-    expect(screen.getByText(/desktop only/i)).toBeTruthy();
+    expect(screen.getByText(/hardware only/i)).toBeTruthy();
   });
 
   it("drops a now-invalid later pick when an earlier dropdown changes", async () => {
