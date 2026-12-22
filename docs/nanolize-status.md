@@ -13,6 +13,8 @@ Tracks [NVlabs/nanolize](https://github.com/NVlabs/nanolize) runs over this repo
 | `@keyboard-studio/glottolog` | 2026-12-21 | 6,455 → 2,925 tokens (45%); 6 files, +184 / −507 lines | 5/5 vitest checks (32 cases) + API output comparison + 3/3 install steps | `claude/nanolize-15d61ed2940d4c219257c152d1d457d3` (local, not pushed) | **Rejected** — stale base; see Notes |
 | `@keyboard-studio/glottolog` (re-run) | 2026-12-21 | 6,633 → 3,260 tokens (49%); 6 files, +189 / −488 lines | 4/4 vitest checks + API output comparison + 3/3 install steps; studio `tsc` clean | [#3139](https://github.com/keyboard-studio/keyboard-studio/pull/3139) (merged) | Merged as experiment |
 | `@keyboard-studio/contracts` (re-run) | 2026-12-21 | src (excl. tests/generated) 23,721 → 17,743 lines (−25%); code 13,069 → 11,109 (−15%) after rationale restored | 21/22 frozen checks (vitest 1,211 cases, 81 drift guards, downstream `tsc` of 5 packages, install); `api-surface` failed on type-print order only (v2 check: 0 diffs) | [#3141](https://github.com/keyboard-studio/keyboard-studio/pull/3141) | In review |
+| `@keyboard-studio/engine` (first pass: inventory, icon, stub-mutator, touch-upgrades, decision-audit) | 2026-12-21 | 43 files, +1,753 / −2,211 lines | 10/10 baseline checks passed (6 test groups, api-surface, engine + downstream build, public-surface); gaps `original_coverage_incomplete`, `behavior_obligations_incomplete` | `claude/nanolize-7c65674e77194dda9dc50046f2134897` (local, not pushed) | Awaiting review |
+| `utilities/facet-index` | 2026-12-21 | 50 files, +1,230 / −4,329 lines; 52.1% of 63.5k tokens kept (target 50%, unmet) | 0 failed checks on the candidate; delivered with 4 gaps (see Notes); 2/2 install steps | `claude/nanolize-be29064569ea4980a8a93175a6ac4c89` (local, not pushed) | Awaiting review |
 
 States: `Awaiting review` → `In review` → `Merged` / `Rejected` (say why in Notes).
 
@@ -82,6 +84,19 @@ not December's:
 - Comment loss: the rewrite cut comment lines 10,652 → 3,738 and deleted `src/unicode/README.md` (not in carry). Restored in two commits on the PR branch: the README, and rationale comments (why, invariants, spec/ruling citations, worked examples, warnings) across 87 files. An AST guard (TS printer, `removeComments`) proves those 87 files' code is identical to candidate-6. After restoration: 6,634 comment lines, 822 citation lines (849 on main).
 - Gates on the branch: contracts 61 files / 1,392 tests, `pnpm build && pnpm test` across the workspace, `tsc -b --force` over contracts/engine/keyboard-lint/glottolog/studio, `pnpm lint` (0 errors).
 - Environment: the repo had become a shallow clone during the run (`.git/shallow` at `02a94cc8`), which made the result branch look unrelated to `main`; fixed with `git fetch --unshallow`. Prebuild and the pre-push hook need Node ≥ 22.19.
+
+### engine, first pass (2026-12-21)
+
+- Job `7c65674e` on `aa38a0204` (equal to `origin/main` at start), run from the repo root with Claude Code, scope per `nanolize-runs/engine/BRIEF.md`. About 20 minutes of job time; delivered `completed_with_gaps`.
+- Baseline `api-surface` (v2) printed 2,555 characters and was not truncated. Not yet done: comment-protection count, downstream studio tests on the branch, `pnpm lint`.
+
+### facet-index (2026-12-21)
+
+- Job `be290645` on `2cf9f5606` (equal to `origin/main` at start; checked after clone). Scope: the classifiers and index-build capabilities; 3,874 other files carried byte-identical. About 30 minutes of job time.
+- Delivered with gaps `original_retained_checks_not_passed` and `current_full_behavior_comparison_missing_or_failed`. Cause: the run's `api-surface` check printed 458,702 bytes for the original, hit the check's output cap and was killed (exit −9), so nothing could be compared. The candidate failed 0 checks. The v2 template had only been validated offline; it needs a hash mode for packages with many exports (`nanolize-runs/facet-index/notes/api-surface-facet-hash.js`: one 16-character sha256 prefix per export, 8,119 bytes; `FULL=1` prints the text).
+- Run by hand in one environment: original and candidate give 0 differences across 222 exports (hash and full). This is not the job's own comparison; the job still records the gap until the baseline is re-captured with the hash check.
+- `original_coverage_incomplete` / `behavior_obligations_incomplete`: the `monorepo-rest` carry has no valid test, as expected. The keyboards corpus was absent from the job tree, so one real-corpus case skips and the CLI check uses fixtures only.
+- Comment audit (crude count of `//`, `*` and `/*` lines in 100 non-fixture source files): comment lines 2,910 → 1,109 (−62%); lines that cite spec / FR / ruling / D-id / criteria 235 → 234. The 25% gate passes, but 62% of all comment lines went; review the rationale loss before merging.
 
 ## Adding a run
 
