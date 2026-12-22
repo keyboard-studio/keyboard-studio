@@ -11,6 +11,7 @@
 import { z } from "zod";
 import type { AssignableTo, DeepStripUndefined, Expect } from "./utils/schemaGuards";
 
+/** Current pack schema version. Packs carrying any other version are rejected. */
 export const PACK_VERSION = "1.0" as const;
 
 /** Closed set of behaviour kinds (spec 076's 7 kinds + `authored`). */
@@ -31,12 +32,22 @@ export type BehaviourKind = z.infer<typeof BehaviourKindSchema>;
 
 /** A canned before/after demo pair (spec 082 FR-007, FR-010); the pack gallery runs every pair green before "accept" enables. */
 export interface DemoPair {
-  /** Prose a non-programmer can read, not keystroke codes. */
+  /**
+   * Human description of the typed input, e.g. "type `5`, then press the grave-accent key
+   * (K_QUOTE)". A description, not keystroke codes: the pair must stay legible to a
+   * non-programmer.
+   */
   input: string;
-  /** Code points as text. */
+  /** The expected stored output after the input (code points as text). */
   expectedOutput: string;
+  /** Optional author note, e.g. the host-layout condition the pair assumes. */
   note?: string;
-  /** Recorded from the Track A demo pane, hence proven. Absent ("1.0" packs before the flag) means unverified. */
+  /**
+   * True when the pair was recorded from the Track A demo pane: recording implies the demo ran
+   * green, so the pair is proven. Manually added pairs carry false (or omit the flag). Optional for
+   * backwards compatibility with "1.0" packs exported before the flag existed; absent means
+   * unverified.
+   */
   verified?: boolean;
 }
 
@@ -47,15 +58,27 @@ export const DemoPairSchema = z.object({
   verified: z.boolean().optional(),
 });
 
-/** Per-idiom provenance (spec 082 FR-006), wired to the facet index's `license-fork-eligibility` at install time. */
+/**
+ * Per-idiom provenance (spec 082 FR-006): source keyboard id(s), author/copyright line, license
+ * pointer, and corpus commit. Wired to the facet index's `license-fork-eligibility` at install
+ * time. Packs without complete provenance are spec violations and fail validation.
+ */
 export interface BehaviourProvenance {
+  /** Keyboard id the behaviour was curated from, e.g. "sil_cameroon_qwerty". */
   sourceKeyboardId: string;
-  /** The `&NAME` store. */
+  /** Human keyboard name, e.g. "Cameroon QWERTY" (the `&NAME` store). */
   sourceKeyboardName: string;
-  /** The `&COPYRIGHT` store. */
+  /** Copyright line, e.g. "© SIL Cameroon" (the `&COPYRIGHT` store). */
   copyright: string;
-  /** e.g. "MIT"; say so explicitly when it cannot be confirmed. */
+  /**
+   * License pointer, e.g. "MIT". When the license cannot be confirmed from the source, say so
+   * explicitly in the string (never silently claim one).
+   */
   license: string;
+  /**
+   * Corpus commit the source was taken from. Entered manually in this build; optional so a pack
+   * can be drafted before the commit is known.
+   */
   corpusCommit?: string;
   /** The `&KEYBOARDVERSION` store. */
   sourceKeyboardVersion?: string;
@@ -74,18 +97,29 @@ export const BehaviourProvenanceSchema = z.object({
   sourceKeyboardVersion: z.string().optional(),
 });
 
-// Lowercased parameter keys that hold a raw KMN snippet, which FR-005 forbids.
+// Parameter keys that are never structured data: a pack whose parameters are only a raw KMN snippet
+// under one of these keys is a spec violation (FR-005) and fails validation. The check is
+// case-insensitive (keys are compared lowercased).
 const RAW_KMN_PARAMETER_KEYS = new Set(["kmn", "kmntext", "rawkmn", "rawtext", "snippet", "kmnsnippet"]);
 
 /**
- * Reserved, optional parameter keys of family-aware exporters (spec 082 FR-018): the source rule
- * family's id and name. Inert plain data to readers that predate families.
+ * Reserved, optional parameter keys of family-aware exporters (spec 082 FR-018): when a pack is
+ * built from family-level rule selection (see the rule builder's `families` prop), the source rule
+ * family's id and name are recorded here so the pack round-trips the grouping. Additive only:
+ * `parameters` is an open record, so schema "1.0" files exported before families existed validate
+ * unchanged, and packs carrying these keys validate on readers that predate families (the keys are
+ * inert plain data).
  */
 export const FAMILY_ID_PARAMETER_KEY = "familyId";
 export const FAMILY_NAME_PARAMETER_KEY = "familyName";
 
+/**
+ * A closed-kind intent with structured parameters, provenance, the compiled KMN rule texts
+ * (auditability only), and canned demo pairs.
+ */
 export interface BehaviourRecord {
   kind: BehaviourKind;
+  /** Stable snake_case id, e.g. "cameroon_diacritic_blocking". */
   id: string;
   /** Non-empty structured data, never a raw KMN snippet under a text key (FR-005). May carry the family keys (spec 082 FR-018). */
   parameters: Record<string, unknown>;
@@ -128,10 +162,15 @@ export const BehaviourRecordSchema = z.object({
 
 /** The export product of the rule builder (spec 082 FR-007). */
 export interface RulePack {
+  /** Schema version; currently the literal "1.0". */
   packVersion: typeof PACK_VERSION;
+  /** Stable kebab-case pack id, e.g. "cameroon-diacritic-blocking". */
   id: string;
+  /** Human pack name, e.g. "Cameroon diacritic blocking". */
   name: string;
+  /** What the pack does, in author language. */
   description: string;
+  /** Script the pack applies to, e.g. "Latn". */
   scriptKey: string;
   behaviours: BehaviourRecord[];
 }

@@ -15,6 +15,7 @@ export type DocMemberId =
   | "welcome-htm"
   | "help-php";
 
+/** Checklist order and the closed set behind `DocMemberId` (one source). */
 export const DOC_MEMBER_IDS: readonly DocMemberId[] = [
   "readme-md",
   "history-md",
@@ -32,7 +33,11 @@ const FIXED_PATHS: Record<Exclude<DocMemberId, "help-php">, string> = {
   "welcome-htm": "source/welcome/welcome.htm",
 };
 
-/** Projected output path of a member (FR-001). In contracts because keyboard-lint needs the rule and may import contracts only. */
+/**
+ * Projected output path of a member (FR-001); only the help page is keyboard-id dependent. Lives
+ * here, not in the engine, because both the engine (tier derivation) and `@keymanapp/keyboard-lint`
+ * (finding locations) need the one rule, and keyboard-lint may import contracts only.
+ */
 export function docMemberPath(member: DocMemberId, keyboardId: string): string {
   return member === "help-php" ? `source/help/${keyboardId}.php` : FIXED_PATHS[member];
 }
@@ -42,13 +47,15 @@ export type DocSourceTier = "derived" | "inherited" | "authored";
 
 export interface DocMemberState {
   member: DocMemberId;
+  /** Projected output path, e.g. "source/welcome/welcome.htm". */
   path: string;
   /** Highest-priority tier that contributed prose (FR-005 order). */
   tier: DocSourceTier;
   /** The content is still the fallback stub (FR-017 marker). */
   placeholder: boolean;
-  /** Step that supplies this member's content. */
+  /** Step id that supplies this member's content (checklist link-back target). */
   fillStepId: string;
+  /** Row annotations, e.g. missing inherited images (spec edge case). */
   warnings: string[];
 }
 
@@ -57,7 +64,7 @@ export interface DocMemberState {
 /** "unknown" until computed for the focused/selected base (FR-008). */
 export type StartDocLevel = "none" | "minimal" | "full" | "unknown";
 
-/** "folder" wins when both exist. */
+/** Which welcome-page convention a base uses; "folder" wins when both exist. */
 export type WelcomeConvention = "folder" | "flat" | "absent";
 
 export interface StartDocumentationProfile {
@@ -74,7 +81,9 @@ export interface StartDocumentationProfile {
 /**
  * A file of a base's `source/welcome/` folder (data-model §6), carried so the projection writes it
  * beside the welcome page (FR-006) and the descriptor lists it (FR-002). `path` is `source/`-relative
- * POSIX; the descriptor's backslash form is derived at write time.
+ * in POSIX form (`welcome/desktop_default.png`), the same shape the projection writes under
+ * `source/`. The descriptor's backslash form (`welcome\desktop_default.png`) is derived at write
+ * time, never stored.
  */
 export interface WelcomeFolderImage {
   path: string;
@@ -119,6 +128,7 @@ export interface LayoutChartInput {
   kvks: KvksIR | null;
   /** Desktop fallback via rule outputs. */
   ir: KeyboardIR;
+  /** Geometry-bearing touch model. */
   touchLayout: TouchLayoutIR | null;
 }
 
@@ -127,13 +137,23 @@ export interface LayoutChartInput {
 /** Defaults to "keep-base-images" when the base ships images, else "regenerate" (FR-015). */
 export type ChartPreference = "keep-base-images" | "regenerate";
 
-/** The author's answer to a documentation-fix proposal (issue #1908, the #504 posture): applied only once accepted, and a decline is recorded too. */
+/**
+ * The author's answer to one deterministic documentation-fix proposal (issue #1908, the #504
+ * posture): a proposal is only ever applied after the author accepts it, and a decline is recorded
+ * too, so the same finding is not re-proposed as if never seen, and either answer can be revisited
+ * (the record is a whole-value working-copy slice, replaced on every change).
+ */
 export type DocFixProposalState = "accepted" | "declined";
 
 /** The inherited page whose body a body-parity fix copies to the other (issue #1908). */
 export type DocBodySyncSource = "welcome" | "help";
 
-/** Layer C fixes for the inherited welcome/help members (issue #1908); an absent field is not answered yet. */
+/**
+ * The recorded documentation-fix proposals for an adaptation (issue #1908): the deterministic
+ * Layer C fixes for the inherited welcome/help members, each present only once the author has
+ * answered its proposal. Absent fields mean "not answered yet": the inherited bytes and their
+ * findings are then exactly as they were.
+ */
 export interface DocFixProposals {
   /** Criterion 11.7: rewrite the help page's $pagename/$pagetitle to the expected form. */
   pagename?: DocFixProposalState;
@@ -165,10 +185,13 @@ export interface DocLintInput {
   displayName: string;
   /** For criterion 4.7. */
   copyrightHolders: DocLintCopyrightHolders;
+  /** Rendered / current member texts. */
   members: Partial<Record<DocMemberId, string>>;
   /**
-   * Texts of every `.css` under `source/`, for criterion 11.8 (spec 084 Batch 2): a help image's
-   * width constraint may live in a CSS class rule. Without it 11.8 judges tag-level constraints only.
+   * Texts of the package's bundled stylesheets (every `.css` under `source/`), for criterion 11.8
+   * (spec 084 Batch 2): a custom help image's width constraint may live in a CSS class rule rather
+   * than on the tag. Optional: collectors that cannot see the stylesheets omit it, and 11.8 then
+   * judges tag-level constraints only.
    */
   cssTexts?: readonly string[];
   /** For criterion 3.7. */

@@ -6,6 +6,7 @@
 import type { StrategyId } from "./strategy";
 import type { IRNodeRef } from "./keyboard-ir";
 
+/** Structured demo object as stored in content YAML files. */
 export interface DemoObject {
   filled_kmn?: string | null;
   touch_layout_fragment?: string | null;
@@ -14,8 +15,10 @@ export interface DemoObject {
 }
 
 /**
- * The three spec §5 values (desktop, touch, reorder) are the engine's routing categories; the rest
- * are directory names of the content/patterns YAML tree that loader and gallery must accept.
+ * Gallery categories a pattern can belong to. The three spec §5 values (desktop, touch, reorder)
+ * are the engine-canonical routing categories; the rest (substitute, transliteration, ime,
+ * validation) are the actual directory names of the content/patterns YAML tree and must be
+ * accepted by the loader and the gallery.
  */
 export type PatternCategory =
   | "desktop"
@@ -36,79 +39,97 @@ export type AnswerType =
   | "text"; // free-form plain-language answer (LLM maps to slot)
 
 export interface PatternQuestion {
-  /** Referenced by the kmnFragment placeholders. */
+  /** Stable identifier referenced in kmnFragment placeholders. */
   id: string;
   prompt: string;
   answerType: AnswerType;
   options?: Array<{ value: string; label: string }>;
   /**
-   * Static default; the live default may be derived per session with its own provenance, so
-   * optional here is no licence to ask blank (spec §3c / §5 "Base-derived pre-fill").
+   * Statically-known default. The live default may instead be derived per session (base, corpus,
+   * axis fill, CLDR/identity) and carry its own provenance; optionality is a static-slot vs.
+   * runtime-fill split, not licence to ask blank (spec §3c / §5 "Base-derived pre-fill").
    */
   default?: string;
   /**
-   * Omitted means true: the validator blocks submission while the slot is empty. `false` lets the
-   * fragment leave it empty if the result still passes Layer A validation (the "optional slot"
-   * carve-out). Adjudicated mechanically, with no heuristic or LLM judgment.
+   * Whether this slot must be filled before a Pattern can be applied. `true` (or omitted, the safe
+   * default: every slot is required unless explicitly marked optional): the validator blocks
+   * submission when the slot is empty post-substitution (spec §14 Decision 1). `false`: the
+   * substituted fragment may leave it empty IF the result still passes Layer A validation (spec §14
+   * Decision 1's explicit carve-out for the "optional slot"). Adjudicated mechanically; no
+   * heuristic or LLM judgment is involved.
    * @see spec.md §14 Decision 1
    */
   required?: boolean;
 }
 
 export interface TestVector {
-  /** Keyman virtual-key strings: K_XXXX (named) or U_XXXX (uppercase hex, 4-6 digits). U+XXXX is not valid. */
+  /**
+   * Key sequence to simulate. Each element must be a Keyman virtual-key string: K_XXXX (named
+   * virtual key, e.g. "K_A", "K_QUOTE") or U_XXXX (Unicode virtual key, uppercase hex codepoint,
+   * 4-6 digits, e.g. "U_0915"). U+XXXX (codepoint literal syntax) is NOT valid here; use U_XXXX.
+   */
   input: string[];
   expectedOutput: string;
   description?: string;
 }
 
 export interface Pattern {
-  /** snake_case, globally unique. */
+  /** Stable, snake_case, globally unique. Example: "latin_deadkey_acute". */
   id: string;
   title: string;
   description: string;
   category: PatternCategory;
-  /** BCP47 script subtags or base-keyboard IDs the pattern is offered to; empty means everyone. */
+  /**
+   * Restricts which projects this pattern is offered to: BCP47 script subtags (e.g. "Deva",
+   * "Arab") or base-keyboard IDs. An empty array means unrestricted (offered to all groups); a
+   * non-empty one restricts it to the listed subtags or IDs.
+   */
   appliesTo: string[];
   /**
-   * The strategy card (S-01..S-13, spec section 7.3) this pattern implements.
+   * The strategy card (S-01..S-13, spec section 7.3) this pattern implements. The strategy
+   * selector uses it to map a decision-tree result to the pattern(s) the gallery should surface.
    * @see spec.md §5, §7.3
    */
   strategyId?: StrategyId;
   /**
-   * Secondary cards it combines with: the "Combines well with" line of section 7.3 and the
-   * "+ secondaries" output of the decision tree (section 7.2).
+   * Secondary strategy cards it commonly combines with (e.g. ["S-04"]): the "Combines well with"
+   * line of section 7.3 and the "+ secondaries" output of the decision tree (section 7.2).
    * @see spec.md §5, §7.3
    */
   combinesWith?: StrategyId[];
   /**
-   * Omitted means 'survey' (picked from the gallery). 'imported': opaque IR, not survey-editable
-   * in v1. 'recognized': lifted from an imported IR by the pattern recognizer, survey-editable.
+   * Where this Pattern instance came from. Omitted means 'survey' (author picked it from the
+   * gallery). 'imported': round-tripped as opaque IR, not survey-editable in v1 (rendered in the
+   * carve gallery as a deletable card). 'recognized': the pattern recognizer lifted node clusters
+   * from an imported IR into it; survey-editable via the {{slotId}} flow.
    * @see spec.md §5a — KeyboardIR; pending ratification at #232 joint session.
    */
   origin?: "survey" | "imported" | "recognized";
   /**
-   * IR nodes a recognized Pattern owns: what the emitter overwrites on a slot edit and the carve
-   * gallery suppresses.
+   * IR nodes a recognized Pattern owns (populated by the recognizer; empty/omitted for
+   * origin='survey'). Back-references: the emitter overwrites them on a slot edit, and the carve
+   * gallery suppresses those IR cards (already represented by the parent Pattern card).
    * @see spec.md §5a — IRNodeRef; pending ratification at #232 joint session.
    */
   ownedNodes?: IRNodeRef[];
   /**
-   * The author edited slots of a recognized Pattern, so it is authoritative on re-emit.
+   * The author manually edited slots of a recognized Pattern, so it is authoritative on re-emit.
+   * Distinguishes an untouched recognized pattern (safe to re-derive on re-import) from an
+   * overridden one. Default false/omitted; only meaningful when origin='recognized'.
    * @see spec.md §5a — recognized-then-edited semantics; ratified at #232.
    */
   authorModified?: boolean;
   questions: PatternQuestion[];
-  /** KMN with {{slotId}} placeholders; valid KMN once the slots are filled. */
+  /** KMN rule fragment with {{slotId}} placeholders; syntactically valid KMN once the slots are filled. May span multiple rule lines and store declarations. */
   kmnFragment: string;
-  /** Partial keyman-touch-layout JSON, same placeholders. */
+  /** Partial keyman-touch-layout JSON, same placeholders. Present for touch-category patterns and desktop patterns that imply a touch counterpart (e.g. longpress menu from a deadkey). */
   touchLayoutFragment?: string;
-  /** KMN reorder group fragment, same placeholders. */
+  /** KMN reorder group fragment, same placeholders. Present for reorder-category patterns. */
   reorderRules?: string;
-  /** Must pass the Layer A validator and the WASM oracle after slot substitution. */
+  /** Round-trip test vectors. Must pass the Layer A validator and the WASM oracle after slot substitution before the pattern is admitted to the library. */
   tests: TestVector[];
   validatedForFamilies: string[];
-  /** From keymanapp/keyboards/release/. */
+  /** Source keyboards from keymanapp/keyboards/release/ used during mining. */
   sourceKeyboards: string[];
   reviewedBy: string;
   /** YYYY-MM-DD. */
@@ -116,19 +137,26 @@ export interface Pattern {
   frequencyInCorpus?: number;
 
   // Content-layer fields of the YAML sources; the loader may strip them before engine use.
+
+  /** Source keyboards with example rules demonstrating this pattern: a keyboard path, optionally a rule excerpt and notes. Content-layer only; the loader may omit it when building engine Pattern objects. */
   provenance?: Array<{
     keyboard: string;
     rule?: string;
     notes?: string;
   }>;
-  /** A string is the legacy single-string demo. */
+  /** Structured demo with the four sub-fields present in content YAML; the loader passes it through as-is and the engine may extract `filled_kmn` for compilation. A string is the legacy single-string demo. */
   demo?: string | DemoObject | null;
-  /** "all", or the group the pattern is restricted to. */
+  /** Gallery visibility scope: "all" shows it to every user group; other values restrict it to the named group (e.g. a language-family group ID). Used by the pattern-library loader filter. */
   group_visibility?: string;
-  /** Lower = earlier in the gallery. */
+  /** Ordering priority within the gallery (lower number = higher priority); the pattern-library loader's PatternFilter uses it to select a priority tier. */
   priority?: number;
 }
 
+/**
+ * Input shape consumed by `makePattern`. Mirrors `Pattern`'s fields, but optional properties may be
+ * supplied as `undefined` or omitted entirely; `makePattern` strips the `undefined`-valued keys so
+ * the resulting `Pattern` satisfies `exactOptionalPropertyTypes`.
+ */
 export type PatternInit = {
   id: string;
   title: string;
@@ -179,7 +207,10 @@ function copyDefined<T, K extends keyof T>(to: T, from: T, keys: readonly K[]): 
   for (const key of keys) if (from[key] !== undefined) to[key] = from[key];
 }
 
-/** Copies the Pattern fields only, leaving out optional ones whose value is `undefined`. */
+/**
+ * Construct a `Pattern` from a `PatternInit`, copying the Pattern fields only and leaving out
+ * optional ones whose value is `undefined`, so the result is clean under `exactOptionalPropertyTypes`.
+ */
 export function makePattern(init: PatternInit): Pattern {
   const {
     id, title, description, category, appliesTo, questions, kmnFragment, tests,

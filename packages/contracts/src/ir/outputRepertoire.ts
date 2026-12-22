@@ -2,7 +2,11 @@
 // from its `KeyboardIR` alone (spec 086 research R1). Unlike the frozen `buildProducedSet` it
 // keeps the exact code-point form of every cluster and closes the set over rules that rewrite
 // the tail of the text. The result is deliberately a SUPERSET: an extra cluster is harmless, a
-// missing one could make normalization rewrite the keyboard's own output.
+// missing one could make normalization rewrite the keyboard's own output (an extra cluster only
+// adds a harmless map). The closure covers "postfix" rules: a rule whose context consumes a letter
+// or mark and whose output re-emits it plus another mark.
+//
+// Pure, browser-safe, no I/O, deterministic.
 
 import type {
   ContextElement,
@@ -48,8 +52,11 @@ const MAX_SELECTIONS = 5000;
 const MAX_ALTERNATIVES = 256;
 const MAX_CLUSTERS = 400000;
 // Context-free mark appends (`+ [K_X] > U+0301`) extend only clusters holding fewer marks than
-// this; unbounded stacking multiplies the repertoire with clusters nobody types, and patterned
-// rules still extend further (R10). The cap is 3 when some atom itself holds three marks.
+// this. Unbounded stacking of every standalone mark on every base multiplies the repertoire (60
+// bases x 9 marks x 3 deep is ~43,000 clusters on one corpus keyboard) with clusters nobody types;
+// two marks is the reach of a two-key sequence, and patterned rules still extend further (R10).
+// When some atom itself holds three marks, a cluster typed one key at a time (base, then mark,
+// mark, mark) needs the third append too, so the cap follows the depth up to 3.
 const APPEND_STACK_CAP = 2;
 
 const isMark = (cp: string): boolean => /^\p{M}/u.test(cp);

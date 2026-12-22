@@ -1,3 +1,6 @@
+// Shared BCP47 helpers: a single canonical place for tag parsing so engine and studio consumers use
+// the same logic instead of near-identical private copies (see scriptSubtagOf's docstring).
+
 import type { LanguageDefaults } from "../langtags";
 
 const partsOf = (tag: string): Bcp47Parts | undefined => {
@@ -6,23 +9,50 @@ const partsOf = (tag: string): Bcp47Parts | undefined => {
 };
 
 /**
- * Explicit ISO 15924 script subtag (title case), read only from its
- * grammatical slot; `undefined` for a malformed tag.
+ * Explicit ISO 15924 script subtag of a BCP47 tag (e.g. the "Latn" in "az-Latn"), title-cased, read
+ * via `parseBcp47`. The script is only ever read from its grammatical slot (after the language and
+ * any extlang, before the region), never past a variant, extension singleton or private-use
+ * subtag, so "lif-x-Deva" and "en-u-co-phon" yield `undefined`. Malformed tags yield `undefined`.
+ *
+ * Single canonical implementation; it replaced near-identical loops in the engine's characterMap.ts
+ * and suggestMissing.ts and the studio's suggestStart.ts.
  */
 export function scriptSubtagOf(tag: string): string | undefined {
   return partsOf(tag)?.script;
 }
 
-/** Region subtag (uppercase alpha-2 or M.49), read only from its grammatical slot. */
+/**
+ * The region subtag of a BCP47 tag (alpha-2 or 3-digit M.49), uppercased, read via `parseBcp47`.
+ * Never read past a variant, extension or private-use subtag, so "en-x-001" yields `undefined`.
+ * Malformed tags yield `undefined`.
+ */
 export function regionSubtagOf(tag: string): string | undefined {
   return partsOf(tag)?.region;
 }
 
 /**
+ * Resolves the ISO 15924 script code for a BCP47 tag: an explicit script subtag
+ * (`scriptSubtagOf`) wins; otherwise falls back to the langtags default script for the tag's
+ * primary language subtag.
+ *
  * The langtags lookup is a caller-supplied accessor rather than a direct import, because callers
  * reach that data through very different paths — engine's characterMap.ts imports it eagerly; the
  * studio lazy-loads a separate chunk it deliberately keeps out of the initial bundle
- * (FR-011/SC-005) — and this helper must not force either loading strategy.
+ * (FR-011/SC-005) — and this helper must not force either loading strategy. Pass `null`/`undefined`
+ * from the accessor to mean "unknown or not yet loaded"; this function does not distinguish the
+ * two, since neither can contribute a script.
+ *
+ * Single canonical algorithm: it was previously duplicated (explicit-wins-else-langtags-default) in
+ * engine's characterMap.ts (`resolveScript`) and studio's irToCarveNodes.ts
+ * (`targetScriptIsLatin`). Callers that need a Latin/non-Latin verdict rather than the raw script
+ * code (e.g. studio's fail-open-to-Latin behavior on an absent tag or an unloaded module) apply that
+ * interpretation on top of this result themselves: it is caller-specific, not part of the shared
+ * algorithm.
+ *
+ * @param bcp47 Full BCP47 tag, or null/undefined/empty for "no tag known".
+ * @param getLanguageDefaults Accessor returning the langtags default record for a primary subtag
+ *   (case-insensitive), or null/undefined if unknown or not yet loaded.
+ * @returns The ISO 15924 script code, or undefined if it cannot be resolved.
  */
 export function resolveEffectiveScript(
   bcp47: string | null | undefined,
@@ -42,6 +72,7 @@ export interface Bcp47Extension {
   subtags: string[];
 }
 
+/** The parsed form of a BCP47 tag. Produced by `parseBcp47`, consumed by `formatBcp47`. */
 export interface Bcp47Parts {
   /** 2-3 letters, or 4-8 (registered long form); lowercase on format. */
   language: string;
@@ -71,7 +102,7 @@ export type Bcp47ParseErrorReason =
   | "empty-extension"
   | "bad-private-use";
 
-/** `at` is the offending subtag index. */
+/** Failure branch of `parseBcp47`'s result. `at` is the offending subtag index. */
 export interface Bcp47ParseError {
   ok: false;
   reason: Bcp47ParseErrorReason;
@@ -80,7 +111,8 @@ export interface Bcp47ParseError {
 
 export type Bcp47ParseResult = { ok: true; parts: Bcp47Parts } | Bcp47ParseError;
 
-// Parser (spec 115, contracts/bcp47-parser.md, research R1).
+// Parser (spec 115, contracts/bcp47-parser.md, research R1). Pure functions, no data imports, so
+// this module stays safe for /api bundling.
 
 /** Irregular grandfathered tags (RFC 5646 section 2.2.8), lowercase. */
 const IRREGULAR_GRANDFATHERED: ReadonlySet<string> = new Set([
@@ -103,7 +135,12 @@ function fail(reason: Bcp47ParseErrorReason, at: number): Bcp47ParseError {
   return { ok: false, reason, at };
 }
 
-/** Syntax only (RFC 5646 section 2.1): no registry lookup. */
+/**
+ * Parses a BCP47 tag into its parts, or reports why it is not well-formed. Syntax only (RFC 5646
+ * section 2.1): no registry lookup. Language, script, region, variants, extensions and private use
+ * are normalized to their canonical case; variant order is kept as written. `at` is the index of
+ * the offending hyphen-separated subtag.
+ */
 export function parseBcp47(tag: string): Bcp47ParseResult {
   if (tag === "") return fail("empty", 0);
   const parts: Bcp47Parts = { language: "", extlang: [], variants: [], extensions: [], privateUse: [] };
@@ -159,7 +196,8 @@ export function parseBcp47(tag: string): Bcp47ParseResult {
 
   const rest = subtags[i];
   if (rest !== undefined) {
-    // A region-shaped subtag past the region slot is out of order.
+    // A region-shaped subtag that arrives after the region slot (or after variants) is out of
+    // order; anything else is simply not a valid subtag.
     if (rest.toLowerCase() !== "x") return fail(isRegion(rest) ? "out-of-order" : "bad-subtag", i);
     if (++i === subtags.length) return fail("bad-private-use", i - 1);
     while (i < subtags.length) {
@@ -171,7 +209,11 @@ export function parseBcp47(tag: string): Bcp47ParseResult {
   return { ok: true, parts };
 }
 
-/** Canonical string form: only changes case, never reorders or drops a subtag. */
+/**
+ * Canonical string form of parsed parts: language lowercase, script title case, region uppercase,
+ * everything else lowercase, in grammar order. Only changes case; never reorders variants or drops
+ * a subtag.
+ */
 export function formatBcp47(parts: Bcp47Parts): string {
   if (parts.grandfathered !== undefined) return parts.grandfathered;
   const { language, script, region, privateUse } = parts;
@@ -188,6 +230,7 @@ export function formatBcp47(parts: Bcp47Parts): string {
     .join("-");
 }
 
+/** True exactly when `parseBcp47(tag)` succeeds. */
 export function isWellFormedBcp47(tag: string): boolean {
   return parseBcp47(tag).ok;
 }

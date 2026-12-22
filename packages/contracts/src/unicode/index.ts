@@ -1,13 +1,27 @@
 // Pinned in-repo Unicode data table (spec 082, FR-021): the one source of General_Category,
-// canonical combining class and character name for engine, contracts and studio. The checked-in
-// data module is generated from `lib/ucd/UnicodeData.txt` by `node scripts/generate-unicode-data.mjs`.
-// Import from "@keyboard-studio/contracts/unicode", never the package root: the table is ~1.5 MB.
+// canonical combining class and character name for engine, contracts and studio. Generated from the
+// repo's SHA-256-pinned `lib/ucd/UnicodeData.txt` (Unicode 17.0.0, see scripts/ucd-version.json) by
+// `node scripts/generate-unicode-data.mjs`; the generated data module (`unicodeData.generated.ts`)
+// is checked in so builds never need network.
+// Import from "@keyboard-studio/contracts/unicode", never the package root: the table is ~1.5 MB
+// and is only parsed when this subpath is imported.
 //
-// Policy: do not hand-roll a codepoint range, block list or "common marks" list anywhere in this
-// repo for a question this table answers; every one shipped so far has been wrong somewhere.
-// Exceptions, documented at their call site: structural invariants (surrogate bounds, 0x10FFFF,
-// noncharacters), product policy ranges, Unicode block boundaries (not in this table), and engine
-// `\p{…}` regexes.
+// Behaviour: full range 0x0-0x10FFFF. Unassigned codepoints appear in no run, so all three lookups
+// return `undefined` (never "Cn"); so does out-of-range input (negative, > 0x10FFFF, non-integer,
+// NaN). `getName` returns `undefined` where UnicodeData has no real name (`<control>` rows,
+// surrogates, private-use); CJK ideograph, Tangut and Hangul syllable ranges use their normative
+// algorithmic names — never "?", never a `<…>` placeholder.
+//
+// Policy: do not hand-roll a codepoint range (`cp >= 0x0300 && cp <= 0x036f`-style), block list or
+// "common marks" list anywhere in this repo for a question this table answers. The table is
+// pinned, versioned and tested; a hand-rolled range is none of those, and every one shipped so far
+// has been wrong somewhere (see marks/mark-classes.ts's retired v1 gap: U+035C "double breve BELOW"
+// was bucketed "above"). Exceptions, documented at their call site: structural invariants the
+// table cannot express (surrogate bounds, 0x10FFFF maximum, noncharacters), product policy ranges
+// (key-id minting segments) that are not Unicode claims, Unicode *block* boundaries (this table
+// carries category/name/ccc only; a block question needs a Blocks.txt join, future work), and
+// engine `\p{…}` regexes, which read the runtime's own ICU data. If you are about to write a range
+// over codepoints, check this module first.
 
 import {
   CATEGORIES,
@@ -20,6 +34,7 @@ import {
 
 export { UNICODE_VERSION };
 
+/** Every General_Category value present in the pinned table. */
 export type GeneralCategory = (typeof CATEGORIES)[number];
 
 // The run holding `cp`; undefined when `cp` is unassigned, out of range or not an integer.
@@ -37,7 +52,8 @@ function findRun(cp: number) {
   return run && run[0] <= cp ? run : undefined;
 }
 
-// Hangul syllable names are algorithmic (Unicode Standard §3.12, normative and version-stable).
+// Hangul syllable names are algorithmic (Unicode Standard §3.12, normative and version-stable; the
+// generator asserts the U+AC00-U+D7A3 range length).
 const HANGUL_L = "G GG N D DD R M B BB S SS  J JJ C K T P H".split(" ");
 const HANGUL_V = "A AE YA YAE EO E YEO YE O WA WAE OE YO U WEO WE WI YU EU YI I".split(" ");
 const HANGUL_T = " G GG GS N NJ NH D L LG LM LB LS LT LP LH M B BS S SS NG J C K T P H".split(" ");

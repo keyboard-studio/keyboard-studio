@@ -1,16 +1,27 @@
-// Keyman's modifier layer naming: present modifiers in this order joined by "-"; none is "default".
+// Touch layer naming and modifier-key rules shared by the touch upgrade fixers (engine) and their
+// lint checks (keyboard-lint), so a check and the fixer that repairs it cannot drift apart.
+//
+// The rules follow the owner's `processTouch.py` (Template Cleanup), with layer ids as Keyman names
+// them: only Keyman's standard modifier layer ids are modifier-aware (a key on them types with those
+// modifiers), so Ctrl+Shift is `shift-ctrl`, never `ctrl-shift`. All functions are pure and accept
+// the wire form (strings) or the IR form (numbers) of `sp`.
+
+// Keyman's modifier layer naming (TIKE layoutbuilder `constants.ts`, `getModifierCombinationName`):
+// the modifiers present, in this order, joined by "-"; no modifiers is "default".
 const MODIFIER_ORDER = [
   "leftctrl", "rightctrl", "leftalt", "rightalt", "shift", "ctrl", "alt", "caps",
 ] as const;
 
 type LayerModifier = (typeof MODIFIER_ORDER)[number];
 
+/** Keyman's layer id for a set of modifiers. */
 export function keymanModifierLayerId(mods: Iterable<LayerModifier>): string {
   const present = new Set(mods);
   return MODIFIER_ORDER.filter((mod) => present.has(mod)).join("-") || "default";
 }
 
-// The shift-bearing modifier combinations Keyman's touch layout editor offers.
+// The modifier combinations the touch layout editor offers without Caps (TIKE
+// `validModifierCombinations`) that pair with Shift; Shift or Caps is added to each below.
 const SHIFT_COMBINATIONS: ReadonlyArray<readonly LayerModifier[]> = [
   [],
   ["leftctrl"],
@@ -31,15 +42,21 @@ export function touchSpValue(sp: string | number | undefined | null): number | u
   return Number.isFinite(value) ? value : undefined;
 }
 
+/** True for any caps layer, including `symbol-caps`. */
 export function isTouchCapsLayerId(id: string): boolean {
   return id.toLowerCase().includes("caps");
 }
 
+/** True for any shift layer, including `rightalt-shift` and `shift-ralt`. */
 export function isTouchShiftLayerId(id: string): boolean {
   return id.toLowerCase().includes("shift");
 }
 
-/** Each standard shift layer with the caps layer that has Caps in place of Shift. */
+/**
+ * Each standard shift layer with the caps layer built from it: Caps in place of Shift, named as
+ * Keyman names it (`shift` -> `caps`, `rightalt-shift` -> `rightalt-caps`, `shift-ctrl` ->
+ * `ctrl-caps`).
+ */
 export const TOUCH_CAPS_FROM_SHIFT: ReadonlyArray<readonly [shift: string, caps: string]> =
   SHIFT_COMBINATIONS.map((others) => [
     keymanModifierLayerId([...others, "shift"]),
@@ -48,7 +65,8 @@ export const TOUCH_CAPS_FROM_SHIFT: ReadonlyArray<readonly [shift: string, caps:
 
 /**
  * Layer the Shift key of a shift or caps layer returns to (`shift`/`caps` → `default`,
- * `X-shift`/`shift-X` → `X`); undefined when `id` is neither or that layer is absent.
+ * `X-shift`/`shift-X`/`X-caps`/`caps-X` → `X`); undefined when `id` is neither or that layer is
+ * absent.
  */
 export function unshiftedTouchLayerId(id: string, layerIds: ReadonlySet<string>): string | undefined {
   const lower = id.toLowerCase();
@@ -66,13 +84,15 @@ export function unshiftedTouchLayerId(id: string, layerIds: ReadonlySet<string>)
 /** Caps layer a double-tap on Shift reaches from `id`, when the layout has it. */
 export function touchDoubleTapTarget(id: string, layerIds: ReadonlySet<string>): string | undefined {
   for (const [, caps] of TOUCH_CAPS_FROM_SHIFT) {
+    // The caps layer whose Caps-less form is `id`: default -> caps, rightalt -> rightalt-caps.
     const capsless = caps === "caps" ? "default" : caps.replace(/-caps$/, "");
     if (capsless === id) return layerIds.has(caps) ? caps : undefined;
   }
   return undefined;
 }
 
-// sp 1 special, 2 active special, 8 deadkey, 9 blank, 10 spacer never return to default.
+// One-shot Shift: a key that returns to `default` after one tap must not be a special (sp 1),
+// active special (2), deadkey (8), blank (9) or spacer (10) key.
 const STICKY_SP: ReadonlySet<number | undefined> = new Set([1, 2, 8, 9, 10]);
 
 /** True for a key that should return to `default` after one tap on a non-default, non-caps layer. */
@@ -80,10 +100,12 @@ export function isTouchOneShotKey(sp: string | number | undefined | null): boole
   return !STICKY_SP.has(touchSpValue(sp));
 }
 
+// Ctrl / RAlt modifier keys (process_modifier_key).
 const MODIFIER_KEY_IDS = ["K_LCONTROL", "K_RCONTROL", "K_CONTROL", "K_ALT", "K_RALT", "K_LALT"];
 const SHIFTED_ALT_LABELS = ["s-alt", "s alt", "shift alt", "shift-ralt"];
 const ALT_LABELS = ["*alt*", "ralt", "rightalt"];
 
+/** The fields a modifier key must have, limited to those that differ. */
 export interface TouchModifierKeyPatch {
   id?: string;
   text?: string;
@@ -92,9 +114,11 @@ export interface TouchModifierKeyPatch {
 }
 
 /**
- * Fields a Ctrl/RAlt key on `layerId` must change to be consistent: id `K_RALT`, label
- * `*Ctrl*`/`*RAlt*`, the layer it opens (the shift/caps variant when the layout has it) and
- * sp 2 on the layer that key opened. `{}` for non-modifier, blank, unknown-label or consistent keys.
+ * What a Ctrl or RAlt key (ids `K_LCONTROL` ... `K_LALT`, not blank) on `layerId` must look like:
+ * id `K_RALT`, label `*Ctrl*`/`*RAlt*`, the layer it opens (the matching shift or caps variant when
+ * the layout has one) and the active-special style (sp 2) on the layer that key opened. A key whose
+ * label is not one of the legacy spellings is left alone. Returns only the fields that differ; `{}`
+ * when the key is already consistent or is not a modifier key.
  */
 export function touchModifierKeyPatch(
   layerId: string,

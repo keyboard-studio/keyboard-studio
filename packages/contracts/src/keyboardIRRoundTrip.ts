@@ -1,8 +1,22 @@
-// Semantic equivalence oracle for KeyboardIR: after import → mutate → emit → re-import the IRs
-// should be semantically identical. Ignored: nodeIds, rule trailing comments, IRComment nodes,
-// `origin`, and the ownership markers `ownedByPattern` / `ownedByBehaviour` (spec 076 FR-002,
-// decided in T006: the behaviour compiler assigns it after import and the codec neither parses
-// nor emits it). Byte-identical round-trip is explicitly OUT OF SCOPE (spec §16).
+// Semantic equivalence oracle for KeyboardIR: after a KMN source is imported → mutated →
+// re-emitted → re-imported, the resulting IRs should be *semantically* identical (modulo the
+// intentional mutation).
+//
+// Ignored: nodeIds (internal parser bookkeeping), rule trailing comments and IRComment nodes
+// (opaque prose, not keyboard behaviour), `origin` (metadata about how the keyboard entered the
+// studio, not intrinsic to its semantics), and the ownership markers `ownedByPattern`
+// (recognition metadata) / `ownedByBehaviour` (behaviour-compiler metadata, same rationale; spec
+// 076 FR-002, decided in T006: the behaviour compiler assigns it after import and the codec
+// neither parses nor emits it).
+//
+// Compared semantically: header fields (storeDirectives ordered); stores (sorted by name; items
+// ordered); groups and the rules within them (ordered); rule context and output elements (ordered,
+// with vkey modifiers sorted so ["SHIFT","CTRL"] and ["CTRL","SHIFT"] compare equal); raw
+// fragments (sorted by sourceText); touchLayout and visualKeyboard (deep-equal, nodeIds ignored);
+// recognizedPatterns (sorted by id). Optional flags with defaults are normalised first: absent
+// IRStore.isSystem, IRGroup.readonly and IRGroup.usingKeys all read as false.
+//
+// Byte-identical round-trip is explicitly OUT OF SCOPE (spec §16).
 //
 // @see spec.md §5a, §14 (Decision D7, D8), §16
 
@@ -36,7 +50,10 @@ export interface SemanticEquivalenceResult {
 
 type Report = (path: string, a: unknown, b: unknown, reason: string) => void;
 
-/** Compares two IRs without short-circuiting: every detected difference is listed. */
+/**
+ * Assert semantic equivalence between two KeyboardIR instances. Non-short-circuiting: all
+ * differences are collected so callers can see the full set of divergence at once.
+ */
 export function assertSemanticEquivalence(
   a: KeyboardIR,
   b: KeyboardIR,
@@ -78,7 +95,8 @@ function compareHeader(a: IRHeader, b: IRHeader, report: Report): void {
   scalar("copyright", a.copyright, b.copyright, "copyright string differs");
   scalar("version", a.version, b.version, "version string differs");
   strings("targets", [...a.targets].sort(), [...b.targets].sort(), "target platform set differs");
-  // KMN processes store directives in declaration order.
+  // storeDirectives: order IS semantically significant (KMN processes them in declaration order),
+  // and the emitter preserves it, so compare ordered.
   strings(
     "storeDirectives",
     a.storeDirectives,
@@ -140,7 +158,7 @@ function contextKey(el: ContextElement): string {
   if (shared !== undefined) return shared;
   switch (el.kind) {
     case "vkey":
-      // Modifier order is not significant.
+      // Modifier order is not significant: sort so ["SHIFT","CTRL"] === ["CTRL","SHIFT"].
       return `vkey:${el.name}|${[...el.modifiers].sort().join("+")}`;
     case "any":
     case "notany":
@@ -242,11 +260,18 @@ function compareRule(a: IRRule, b: IRRule, path: string, report: Report): void {
     report(`${path}.matchKind`, matchKind(a), matchKind(b), "match/nomatch kind differs");
   }
   compareTargetSelector(a, b, path, report);
-  // trailingComment, ownedByPattern and ownedByBehaviour are intentionally NOT compared
-  // (ownedByBehaviour: spec 076 FR-002, decided in T006).
+  // trailingComment, ownedByPattern and ownedByBehaviour are intentionally NOT compared:
+  // trailing comments are opaque prose; ownedByPattern is recognition metadata assigned by the
+  // pattern recognizer, not stable across import/emit cycles. ownedByBehaviour gets the same
+  // exclusion (spec 076 FR-002, decided in T006): it is assigned by the behaviour compiler (e.g.
+  // "carve-suppression"), which runs after import, so the codec neither parses it from KMN nor
+  // emits it and it cannot survive an emit→re-parse cycle. The oracle compares keyboard logic, not
+  // pipeline-assigned ownership metadata. (The two markers are mutually exclusive on one rule.)
 }
 
-// Group order and rule order are both significant (KMN applies the first matching rule).
+// Group order IS significant: the `begin` directive names the entry group by position; `use(g)`
+// calls jump by name, but the linear order affects which rules fire first for calls from `begin`.
+// Rule order within a group is significant too (KMN applies the first matching rule): do not sort.
 function compareGroups(a: IRGroup[], b: IRGroup[], report: Report): void {
   if (a.length !== b.length) {
     report("groups", a.map((g) => g.name), b.map((g) => g.name), "group count differs");
@@ -277,7 +302,8 @@ function compareGroups(a: IRGroup[], b: IRGroup[], report: Report): void {
   });
 }
 
-// Per spec §14 D8 raw fragments are preserved verbatim, so text equality is the right check.
+// Raw fragments are opaque; sort by sourceText for stable comparison. Per spec §14 D8 they are
+// preserved verbatim, so text equality is the right check.
 function compareRaw(a: RawKmnFragment[], b: RawKmnFragment[], report: Report): void {
   const left = sortedBy(a, (fragment) => fragment.sourceText);
   const right = sortedBy(b, (fragment) => fragment.sourceText);
@@ -296,7 +322,8 @@ function compareRaw(a: RawKmnFragment[], b: RawKmnFragment[], report: Report): v
   });
 }
 
-// Deep comparison of the JSON form with the top-level `nodeIds` left out.
+// Deep comparison of the JSON form with the top-level `nodeIds` (internal parser bookkeeping) left
+// out.
 function compareIgnoringNodeIds<T extends { nodeIds?: unknown }>(
   a: T | undefined,
   b: T | undefined,
@@ -313,6 +340,8 @@ function compareIgnoringNodeIds<T extends { nodeIds?: unknown }>(
   if (json(a) !== json(b)) report(path, a, b, differReason);
 }
 
+// Sorted by id: recognition is deterministic given the same IR, but the order reflects recognizer
+// traversal, which may differ across versions.
 function compareRecognizedPatterns(a: Pattern[], b: Pattern[], report: Report): void {
   const left = sortedBy(a, (pattern) => pattern.id).map((pattern) => pattern.id);
   const right = sortedBy(b, (pattern) => pattern.id).map((pattern) => pattern.id);

@@ -21,7 +21,7 @@ const keys: Array<readonly [string, string, string]> = [
   ...PUNCTUATION,
 ];
 
-/** US-QWERTY: `"K_A"` → unshifted char, `"S+K_A"` → shifted char. */
+/** US-QWERTY base layout: virtual-key name to the character it produces; `"K_A"` → unshifted char, `"S+K_A"` → shifted char. */
 export const US_BASE_LAYOUT: ReadonlyMap<string, string> = new Map(
   keys.flatMap(([name, plain, shifted]): Array<[string, string]> => [
     [`K_${name}`, plain],

@@ -1,5 +1,9 @@
 // Compile-time assertions for IRPath (Design AC / G1, Drift AC / G2). They live in a non-test file
-// so that `tsc --noEmit` (`pnpm typecheck`) compiles them; vitest only transpiles. No runtime code.
+// so that `tsc --noEmit` (`pnpm typecheck`) compiles them; vitest only transpiles. No runtime code,
+// and not a module other files should import. A dedicated non-test file avoids wiring
+// `types: ["vitest/globals"]` into the typecheck tsconfig, which would surface pre-existing type
+// issues in ~16 other contracts test files. Add assertions here when new IR fields appear or new
+// out-of-scope paths need guarding (e.g. further RawKmnFragment sub-field rejections).
 // A valid path that stops being an IRPath (a renamed KeyboardIR field) fails its alias (G2); an
 // invalid path that becomes valid makes its @ts-expect-error unnecessary, which also fails (G1).
 
@@ -38,7 +42,8 @@ type _Assert_VisualPath = IsTrue<
 type _Assert_RootPath = IsTrue<AssignableTo<readonly [], IRPath>>;
 
 // Removing any @ts-expect-error below must make `pnpm typecheck` fail. Each assignment stays on
-// one line so the directive covers its error.
+// one line so the directive covers its error. Opaque fragments are not survey-editable in v1
+// (out-of-scope rule), hence RawKmnFragment is an AtomicLeaf and `raw[]` is as deep as a path goes.
 
 // @ts-expect-error "nonExistentTopLevel" is not a key of KeyboardIR
 const _neg_badTopLevel: IRPath = ["nonExistentTopLevel"] as const;
@@ -53,6 +58,7 @@ const _neg_rawSourceText: IRPath = ["raw", ARRAY_INDEX, "sourceText"] as const;
 // @ts-expect-error RawKmnFragment is an atomic leaf
 const _neg_rawReason: IRPath = ["raw", ARRAY_INDEX, "reason"] as const;
 
+// The `void` keeps these assertion-only bindings from being reported as unused.
 void [
   _neg_badTopLevel,
   _neg_badHeaderChild,

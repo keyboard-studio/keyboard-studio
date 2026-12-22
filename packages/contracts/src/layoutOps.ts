@@ -2,7 +2,11 @@
 // `LayoutOperation`, an entry of the `kmn-edits` decision (./kmnEdits) that the engine's
 // `replayKmnEdits` replays. Additive; the locked `Pattern` schema is untouched.
 
-/** A Keyman modifier token inside a vkey bracket (`[SHIFT K_A]`). */
+/**
+ * A Keyman modifier token inside a vkey bracket (`[SHIFT K_A]`). Lives here (engine
+ * `pattern-apply/modifierCombos.ts` re-exports it) because `LayerCombo` is persisted in
+ * `kmn-edits` and contracts is the dependency root.
+ */
 export type ModifierToken =
   | "SHIFT"
   | "CAPS"
@@ -18,6 +22,8 @@ export type ModifierToken =
 export type LayerCombo = readonly ModifierToken[];
 
 /**
+ * What a key or row produces: literal text, a deadkey, or nothing.
+ *
  * `deadkeyId` is the inner token of the emitted `dk(...)` (research R2, T003): a numeric id as
  * four-digit lowercase hex ("0001"), or a name verbatim ("acute"), which is never all-hex. Compare
  * numeric ids by `parseInt(s, 16)` and names by `deadkeyNameKey`.
@@ -27,20 +33,21 @@ export type LayoutOutput =
   | { kind: "deadkey"; deadkeyId: string }
   | { kind: "nul" };
 
+/** One element of what came before a contextual row's keystroke. */
 export type LayoutContextElement =
   | { kind: "text"; text: string }
   | { kind: "deadkey"; deadkeyId: string };
 
-/** What came before a contextual row's keystroke. */
+/** What came before, for a contextual row (deadkey-keystroke and literal-context rows). */
 export type LayoutContext = readonly LayoutContextElement[];
 
-/** What context + keystroke become. */
+/** What context + keystroke become: literal text, optionally with deadkeys, or nothing. */
 export type LayoutBecomes = readonly LayoutContextElement[] | { kind: "nul" };
 
-/** `seq` is monotonic per draft; `at` is a timestamp in ms. */
+/** One Layout-tab edit. `seq` is monotonic per draft; `at` is a timestamp in ms. */
 export type LayoutOperation = { seq: number; at: number } & (
   | { op: "set-key"; vkey: string; layer: LayerCombo; output: LayoutOutput }
-  /** Replay drops the earlier `set-key`s of this slot. */
+  /** Drop the author's override: replay drops the earlier `set-key`s of this slot. */
   | { op: "clear-key"; vkey: string; layer: LayerCombo }
   | { op: "set-row"; vkey: string; layer: LayerCombo; context: LayoutContext; becomes: LayoutBecomes }
   | { op: "remove-row"; vkey: string; layer: LayerCombo; context: LayoutContext }

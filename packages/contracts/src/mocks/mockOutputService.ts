@@ -8,14 +8,21 @@ const published = (): Promise<PublishPRResult> =>
     commitSha: "deadbeef00000000000000000000000000000000",
   });
 
-/** @see spec.md §12 */
+/**
+ * In-memory mock of {@link OutputService}. Returns fixture data without invoking the real
+ * implementation.
+ * @see spec.md §12
+ */
 export const mockOutputService: OutputService = {
-  // Only the PK end-of-central-directory signature: not a parseable zip.
+  // Minimal 4-byte PK End-of-Central-Directory signature. This is NOT a parseable zip: do not feed
+  // it to a real zip library in tests. It exists only to satisfy the `Uint8Array` return typing.
   toZip(_fs) {
     return Promise.resolve(new Uint8Array([0x50, 0x4b, 0x05, 0x06]));
   },
 
-  // "ghp_"/"github_pat_" tokens pass; any other non-empty token is "mock-user" without the scope.
+  // Mock policy: an empty token is ok:false with no login and no scopes; a token starting with
+  // "ghp_" or "github_pat_" is ok:true with the full required scope set (`public_repo`) and login
+  // "mock-user"; any other token is ok:false, scopes ["read:user"], missingScopes ["public_repo"].
   verifyToken(token) {
     const accepted = token.startsWith("ghp_") || token.startsWith("github_pat_");
     const result: VerifyTokenResult = {
@@ -30,6 +37,7 @@ export const mockOutputService: OutputService = {
   publishPR(_fs, _opts) {
     return published();
   },
+  // Reuses the same success shape as the Option A path (PublishPRResult).
   publishManagedPR(_fs, _opts) {
     return published();
   },

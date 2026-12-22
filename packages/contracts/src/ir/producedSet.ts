@@ -1,5 +1,26 @@
-// The single shared implementation consumed by both the §8 inventory diff (engine) and the
-// §18.6 coverage check (keyboard-lint); keyboard-lint cannot import engine.
+// buildProducedSet — canonical utility for extracting the set of glyphs a keyboard can statically
+// produce, derived from its KeyboardIR. The single shared implementation consumed by both the §8
+// inventory diff (engine) and the §18.6 coverage check (keyboard-lint); both depend on
+// @keyboard-studio/contracts, and keyboard-lint cannot import engine.
+//
+// Run-merge: a keyboard that emits a base letter then a combining mark as two consecutive
+// {kind:"char"} elements (NFD/decomposed style, common in S-06/S-07 deadkey layouts) must produce
+// the NFC-precomposed codepoint — NOT the two raw codepoints independently.
+//   Wrong (per-char NFC):  ["e", U+0301] -> set contains "e" and U+0301
+//   Correct (run-merge):   ["e", U+0301] -> flush -> "é" (U+00E9)
+// Consecutive char elements in one rule output accumulate into a run, flushed (joined then
+// NFC-normalized, each resulting codepoint added individually) at a non-char element or the end.
+//
+// Store resolution: index(storeRef, n) and outs(storeRef) both expand every char item of the
+// referenced store. Store items are treated individually (no cross-item run merging — a store is a
+// lookup table, not a linear output sequence). Missing stores are skipped without throwing.
+//
+// Filtering: always excluded are deadkey, beep and raw elements, C0 controls U+0000–U+001F and DEL
+// U+007F; U+0020 SPACE is excluded by default (`includeSpace: true` keeps it).
+//
+// Opaque fragments: `ir.raw` fragments carrying a codec-extracted `producedOutput` sketch (the
+// output side of an opaque rule, e.g. one guarded by `if(...)`) contribute through the same element
+// walk. Fragments without the field (non-rule fragments, older parses) are skipped.
 //
 // THIS VIEW IS FROZEN (spec 063 FR-008/FR-010)
 // `buildProducedSet` answers "what do this keyboard's rules emit?" — including a rule keyed on
@@ -18,6 +39,8 @@
 // | `producedGlyphs`, char-contributor attribution, character-discovery, mechanism gallery, character-map tinting, convenience-chars gate, carve nodes, desktop-modification derivation | **plain** | None asks a reachability question; several run before any touch layout exists. |
 // | Layer C inventory-coverage check, the orphan-rule check | reachability-aware | See the sibling module. |
 // | Studio inventory diff | neither — it gains a third `producedButUnreachable` array | Switching would silently increase author workload. |
+//
+// Pure, browser-safe, no I/O.
 
 import type { KeyboardIR, IRStore, OutputElement } from "../keyboard-ir.js";
 import { contextHasDirectBackspace } from "./backspaceContext.js";
@@ -25,11 +48,24 @@ import { ruleContextElements } from "../rule-shape.js";
 import { storeHasOuts } from "./outsStores.js";
 
 export interface BuildProducedSetOptions {
-  /** Keep U+0020 SPACE (excluded by default). */
+  /** Keep U+0020 SPACE (excluded by default: it is not a language character). */
   includeSpace?: boolean;
   /**
-   * Skip rules whose context directly holds `[K_BKSP]` (correction rules, which do not
-   * produce their output). Same predicate as the engine's `collectCharContributors`.
+   * OPT-IN, default false (preserves prior behavior for every existing caller — facet-index, Layer
+   * C `keyboard-lint`, and all current tests).
+   *
+   * When true, a rule whose CONTEXT directly contains a `{kind:"vkey", name:"K_BKSP"}` element (the
+   * diacritic-removal / correction shape, e.g. `any(composed) + [K_BKSP] > index(comp-dia,1)`)
+   * contributes NOTHING to the produced set. Such a rule CORRECTS a prior mistake (typed é then
+   * backspace -> e); it does not PRODUCE the char in its output store, so counting it there let a
+   * backspace-only "correction" store item wrongly mark a char (e.g. Â) as directly produced and
+   * suppress its real composition method.
+   *
+   * Uses the SAME direct-context predicate ({@link contextHasDirectBackspace}) that
+   * `collectCharContributors` (`@keyboard-studio/engine`) applies when skipping a whole
+   * backspace-context rule, so the two can't diverge. Only the DIRECT-context shape is checked; the
+   * STORE-RESOLVED variant (an `any()`-consumed store's aligned item resolving to `K_BKSP`) is
+   * per-slot and stays local to `collectCharContributors`.
    */
   excludeBackspaceCorrections?: boolean;
 }
@@ -43,7 +79,15 @@ function addGlyphs(text: string, collector: Set<string>, includeSpace: boolean):
 }
 
 /**
- * Adds the glyphs one output-element sequence produces. Consecutive `char` elements are joined
+ * Adds the glyphs one output-element sequence (a typed rule's output or an opaque fragment's
+ * producedOutput sketch) produces.
+ *
+ * Exported beyond this module's own `buildProducedSet` use so a caller that needs to test a SINGLE
+ * output-element sequence in isolation (e.g. the engine's `collectCharContributors`, checking
+ * whether one opaque fragment's sketch produces a target character) reuses the exact same run-merge
+ * + store-resolution walk rather than re-deriving a second copy.
+ *
+ * Consecutive `char` elements are joined
  * before NFC so base + combining mark yields the precomposed code point; `index`/`outs`
  * contribute each `char` item of the named store on its own (unknown stores are skipped).
  */
@@ -59,6 +103,9 @@ export function collectFromElements(
       run += el.value;
       continue;
     }
+    // Non-char elements flush the run: deadkey/namedDeadkey (#2238) state tokens, beep, nul,
+    // useGroup, `context` references (matched-context content cannot be determined statically)
+    // and `raw` are not glyphs.
     // Layer switch, store statement, call/return (spec 116): control or state, not a glyph.
     // They were `raw` elements before they were typed, and `raw` flushes the run, so they do too.
     addGlyphs(run, collector, includeSpace);
@@ -75,7 +122,14 @@ export function collectFromElements(
   addGlyphs(run, collector, includeSpace);
 }
 
-/** Distinct NFC code points the keyboard's rules (and opaque fragments' `producedOutput`) emit. */
+/**
+ * Distinct NFC code points the keyboard's rules (and opaque fragments' `producedOutput`) emit.
+ * Store refs resolve against the live store map, so a store referenced only by an opaque rule still
+ * expands to its current items.
+ *
+ * @example
+ * const missing = alphabetChars.filter((ch) => !buildProducedSet(ir).has(ch));
+ */
 export function buildProducedSet(
   ir: KeyboardIR,
   options?: BuildProducedSetOptions,

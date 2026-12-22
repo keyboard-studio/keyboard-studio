@@ -3,6 +3,11 @@
 import type { VirtualFS } from "../virtualFS";
 import { createVirtualFS } from "../virtualFS";
 
+/**
+ * Construct a minimal in-memory VirtualFS populated with the given entries, for mock services
+ * that need to return a VirtualFS value. Delegates to {@link createVirtualFS} from contracts so
+ * mock and real share a single Map-backed implementation.
+ */
 export function makeMockVirtualFS(
   entries: Array<{ path: string; content: string }>
 ): VirtualFS {
@@ -11,6 +16,7 @@ export function makeMockVirtualFS(
   );
 }
 
+/** A pre-built scaffolded VirtualFS fixture for "my_keyboard". */
 export const scaffoldedFS: VirtualFS = makeMockVirtualFS([
   { path: "source/my_keyboard.kmn", content: "c My Keyboard\n&name='My Keyboard'\n" },
   { path: "source/my_keyboard.kps", content: "<Package/>\n" },

@@ -1,5 +1,6 @@
 // Compile-time drift-guard helpers shared by every module that binds a zod schema to its
-// hand-written contract interface (schemas.ts, rulePack.ts).
+// hand-written contract interface (schemas.ts, rulePack.ts). Type-only — nothing here exists at
+// runtime.
 // DeepStripUndefined bridges zod's `.optional()` (which infers `T | undefined`) to the contract's
 // exactOptionalPropertyTypes `?:` form, so a guard reacts to real drift rather than to that
 // representational difference.

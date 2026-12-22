@@ -1,6 +1,8 @@
 // specs/062-canonical-context-tolerance/spec.md: canonical-equivalence context tolerance.
-// Contracts-only data: the engine's both-forms simulator comparison produces this shape and
-// packages/keyboard-lint consumes it without importing the engine (lint-not-to-engine).
+// Contracts-only data: the engine-side both-forms simulator comparison
+// (packages/engine/src/validator/context-tolerance.ts) produces this shape and
+// packages/keyboard-lint consumes it as a precomputed input without importing the engine
+// (lint-not-to-engine).
 
 import type { CompilerDiagnostic } from "./compileResult";
 import type { IRRule, IRStore } from "./keyboard-ir";
@@ -8,10 +10,12 @@ import type { SourceLocation } from "./lintFinding";
 import type { SimKeyInput } from "./simulation";
 
 /**
- * - "tolerant": the rule fires identically whichever canonical form the context holds.
+ * Per-rule diagnosis produced by the both-forms simulator comparison.
+ * - "tolerant": the rule fires identically whichever canonical form the context holds. Terminal.
  * - "made-tolerant": a gap was found and a generated context variant is confirmed.
  * - "not-analysed": no verdict (an opaque construct, or a store whose `index()` pairing makes
- *   decomposed-member insertion unsafe).
+ *   decomposed-member insertion unsafe). Terminal until a generated variant transitions it to
+ *   "made-tolerant".
  */
 export type ToleranceStatus = "tolerant" | "made-tolerant" | "not-analysed";
 
@@ -19,58 +23,72 @@ export interface RuleToleranceFinding {
   ruleId: string;
   location: SourceLocation;
   status: ToleranceStatus;
-  /** The failing keystroke sequence, present only when a gap was found: the reproducible case spec 062 Story 2 requires. */
+  /** The concrete failing keystroke sequence, present only when a gap was found (before a fix was generated): the reproducible case spec 062 Story 2 requires. */
   failingKeystrokes?: SimKeyInput[];
-  /** Text before the keystroke in precomposed form, present with `failingKeystrokes`. Optional and additive (spec 078). */
+  /** Text before the keystroke in its joined (precomposed) form, the other half of the reproducible case; present with `failingKeystrokes`. The decomposed case is its canonical decomposition. Optional and additive (spec 078): reports produced before it existed omit it. */
   precedingText?: string;
-  /** The two differing outputs as raw codepoints; naming them (FR-012) is the consumer's rendering concern. */
+  /** The two observed outputs that differed. Raw codepoints only: naming them by codepoint + Unicode name (FR-012) is a rendering concern for the consumer, not stored here. */
   precomposedOutput?: string;
   decomposedOutput?: string;
+  /** Present only when `status === "not-analysed"`, e.g. "rule contains an opaque construct" or "store paired via index() with a different store". */
   notAnalysedReason?: string;
 }
 
 /**
- * Validation rule (SC-006): `findings.length + notAnalysedCount` must equal the keyboard's total
- * rule count; a report failing it is a producer bug, not a clean result.
+ * The full both-forms diagnostic for one keyboard.
+ *
+ * Validation rule (SC-006): `findings.length + notAnalysedCount` MUST equal the keyboard's total
+ * rule count: every rule lands in exactly one bucket, never silently omitted. A report failing it
+ * is a bug in the producer, not a valid "clean" result.
  */
 export interface ToleranceReport {
   /** One per rule the codec could model. */
   findings: RuleToleranceFinding[];
-  /** Opaque (`RawKmnFragment`) rules, counted apart so the SC-006 invariant is checkable. */
+  /** Rules skipped because they are opaque (`RawKmnFragment`), tracked separately so the SC-006 invariant is checkable without re-deriving it from `findings`. */
   notAnalysedCount: number;
-  /** Diagnostics of the simulation-only compile, which forces `&TARGETS 'any'` and so may add web-only errors; carried, not dropped. */
+  /**
+   * Diagnostics from the simulation-only compile, when one ran and reported any. That compile forces
+   * `&TARGETS 'any'` so a `.js` exists to simulate, which can add web-target-only kmcmplib errors
+   * (e.g. virtual keys in a mnemonic layout) that the keyboard's own targets never hit. They do not
+   * block the analysis while the `.js` was produced, but are carried here rather than dropped.
+   */
   compileDiagnostics?: CompilerDiagnostic[];
   /**
-   * The producer skipped the analysis, e.g. over the caller's rule-count budget (#2406). Every
-   * finding is then "not-analysed" and the SC-006 invariant still holds.
+   * The producer skipped the analysis without inspecting any rule, e.g. over the caller's
+   * rule-count budget (#2406). Every finding is then "not-analysed" and the SC-006 invariant still
+   * holds, so consumers render could-not-check rather than a hang or a clean bill.
    */
   skipped?: { ruleCount: number; ruleBudget: number };
 }
 
 /**
- * A proposed IR mutation making one rule tolerant; never applied without confirmation (FR-009).
- * Producer: `packages/engine/src/pattern-apply/context-variants.ts`.
+ * A proposed IR mutation making one rule canonically-equivalence tolerant; never applied without
+ * confirmation (FR-009). Producer: `packages/engine/src/pattern-apply/context-variants.ts`.
  */
 export interface ContextVariant {
   sourceRuleId: string;
-  /** Only "added-rule" is generated today. */
+  /** Which mutation shape was used. Only "added-rule" is generated today (see the producer's module doc). */
   kind: "added-rule" | "added-store-members";
-  /** Idempotency name-prefix checked before insertion: a re-run replaces rather than duplicates (FR-011). */
+  /** Idempotency name-prefix checked before insertion: a re-run recognizes and replaces rather than duplicates (FR-011). */
   generatedMarker: string;
-  /** Set when the source rule has an unaccompanied-key fallback (spec Story 1 Acceptance Scenario 3) the tolerant rule must precede. */
+  /** Set when the source rule has an existing unaccompanied-key fallback (spec Story 1 Acceptance Scenario 3): the placement invariant the generator must honor so the tolerant rule wins over the fallback. */
   precedesFallbackRuleId?: string;
   /**
-   * What the keyboard's own rule produces for the precomposed context: the form FR-007's "own-form"
-   * write-back normalizes to. The generated rule defaults to its NFD form ("echo", FR-007's
-   * default); a write-back policy switch (spec 062 US3) rewrites it without recompiling.
-   * Absent on spec 062 US4's backspace-unwrap variants; `undefined` is not the empty string.
+   * The exact output the keyboard's own (untouched) rule already produces for the precomposed form
+   * of this context: the "keyboard's own form" FR-007's "own-form" write-back setting normalizes
+   * to. The generated rule itself defaults to this value's canonical-equivalence-preserving NFD
+   * form ("echo", FR-007's default); a write-back policy switch (spec 062 US3) rewrites it back to
+   * this value without recompiling. Absent on spec 062 US4's backspace-unwrap variants
+   * (`kind: "added-rule"`, but a store-`index()` or per-unit literal output, never a single
+   * candidate's echo/own-form choice, so no write-back setting of their own). Producers and
+   * consumers must check for `undefined` rather than treat a missing value as an empty string.
    */
   precomposedOutput?: string;
 }
 
 /** What a keyboard can produce, derived from its `KeyboardIR` alone. */
 export interface OutputRepertoire {
-  /** Produced forms after the closure: a superset of what the keyboard really produces. */
+  /** Exact produced forms after the closure; a superset of what the keyboard really produces. */
   clusters: ReadonlySet<string>;
   /** Combining marks of any atom, sorted by code point. */
   marks: readonly string[];
@@ -80,12 +98,13 @@ export interface OutputRepertoire {
   stackDepth: 1 | 2 | 3;
   /** Output-referenced stores that neither the IR nor a `storeSketch` resolves. */
   unresolved: readonly { storeName: string; reason: string }[];
-  /** A size bound cut the closure short; consumers needing completeness must refuse. */
+  /** Set when a size bound cut the closure short, so `clusters` may be missing forms the keyboard produces. Consumers that need completeness must refuse. */
   truncated?: boolean;
-  /** The bounds that fired, in a fixed order; present exactly when `truncated` is. */
+  /** Which bounds fired, in a fixed order; present exactly when `truncated` is. */
   truncatedBy?: readonly string[];
 }
 
+/** One alternate-form to produced-cluster mapping. */
 export interface NormalizationMap {
   /** NFC or NFD form of a cluster, never the cluster itself. */
   from: string;
@@ -95,6 +114,7 @@ export interface NormalizationMap {
   ambiguous?: readonly string[];
 }
 
+/** The generated normalization group, held in IR form. */
 export interface NormalizationStep {
   groupName: "generated_context_normalize";
   /** `entryPoints.main` before insertion. */
@@ -103,7 +123,7 @@ export interface NormalizationStep {
   stores: IRStore[];
   /** Packed rules, then `match > use(originalEntry)` and `nomatch > use(originalEntry)`. */
   rules: IRRule[];
-  /** Packed rules only. */
+  /** Packed rules, excluding the two `use` lines. */
   ruleCount: number;
   /** Up to 5 deterministic examples for the author preview. */
   examples: { pasted: string; result: string }[];
@@ -121,7 +141,7 @@ export type NormalizationStepResult =
   | { kind: "step"; step: NormalizationStep; cacheKey: string; maps: NormalizationMap[] }
   | { kind: "refused"; reason: NormalizationRefusalReason; detail?: string };
 
-/** Authoring-cache entry, used only while `cacheKey` equals the current source's key. */
+/** Authoring-cache entry; used only while `cacheKey` equals the current source's key. */
 export interface StoredNormalizationStep {
   cacheKey: string;
   result: NormalizationStepResult;

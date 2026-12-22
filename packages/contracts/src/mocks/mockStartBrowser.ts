@@ -4,6 +4,8 @@ import type { StartBrowserService } from "../startBrowser";
 import type { StartKeyboard } from "../startKeyboard";
 import { sampleStartKeyboards } from "../fixtures/index";
 
+// In-memory index keyed by StartKeyboard.id for O(1) getById lookups, built once at module load from
+// the fixture list.
 const byId = new Map<string, StartKeyboard>(
   sampleStartKeyboards.map((kb) => [kb.id, kb])
 );
@@ -11,7 +13,11 @@ const byId = new Map<string, StartKeyboard>(
 const sortedById = (keyboards: StartKeyboard[]) =>
   Promise.resolve(keyboards.sort((a, b) => a.id.localeCompare(b.id)));
 
-/** @see spec.md §8 step 1 */
+/**
+ * In-memory mock of {@link StartBrowserService}: returns fixture data without invoking the real
+ * implementation. Lists come back as a stable copy sorted by id.
+ * @see spec.md §8 step 1
+ */
 export const mockStartBrowser: StartBrowserService = {
   listAll: () => sortedById([...sampleStartKeyboards]),
 

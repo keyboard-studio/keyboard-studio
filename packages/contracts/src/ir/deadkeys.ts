@@ -4,7 +4,9 @@
 // primary key. Named `dk(name)` deadkeys are typed IR elements since #2238 (the 076 FR-004
 // codec closure) and are listed with `id: null`; persisted pre-#2238 working copies still carry
 // them as `named-deadkey` RawKmnFragments, recovered by the fragment scrape so both
-// representations inventory identically.
+// representations inventory identically. Phase 2/3 treat null-id entries as delete/retarget-only.
+// Pure, browser-safe, no I/O. The validator checks that guard lifecycle mutations live in
+// `../validator.ts` (`validateDeadkeyLifecycle`); they consume the scanners here.
 //
 // @see specs/083-deadkey-lifecycle/spec.md
 // @see specs/083-deadkey-lifecycle/plan.md (Phase 1)
@@ -12,14 +14,22 @@
 // Name metadata carrier — DECISION (Phase 1, spec 083)
 // The author-chosen name is stored as round-tripping metadata and NEVER written as `dk(name)`
 // before the codec can round-trip it (076 FR-004). Carriers considered:
+// (to be mechanically migrated to a real `dk(name)` id after 076 FR-004).
 // 1. Structured comment token on the trigger rule's `trailingComment` —
 //    `c @deadkey:<hexid> name=<name>`. CHOSEN: it travels on the rule's own source line, is
-//    deleted/moved with the rule and coexists with user comment text.
-// 2. Manifest / IR metadata field. REJECTED: adding one is an IR schema change, which §5a
-//    forbids in Phase 1.
+//    deleted/moved with the rule and coexists with user comment text. It is emitted inline
+//    (`+ [K_QUOTE] > dk(0001) c @deadkey:0001 name=acute`), re-parsed back into
+//    `trailingComment` by the codec's stripTrailingComment, and never disturbs neighbouring rules.
+// 2. Manifest / IR metadata field. REJECTED: there is no metadata slot on KeyboardIR today, and
+//    adding one is an IR schema change, which §5a forbids in Phase 1 ("no IR schema migration;
+//    do not change existing interfaces").
 // 3. A freestanding/anchored IRComment node. REJECTED: a leading comment re-anchors to the
-//    following rule on re-parse, and trailing-anchor IRComments are not emitted by the codec.
-// A token whose hex does not match the rule's dk id is treated as absent, never misattributed.
+//    *following* rule on re-parse, so deleting the trigger rule would silently re-attribute the
+//    name to the next rule; and trailing-anchor IRComments are not emitted by the codec at all
+//    (emit.ts only emits `leading` and `freestanding` anchors), so they do not survive a
+//    parse→emit→parse round trip.
+// A hand-edit that changes the rule's dk id without updating the token invalidates it: a token
+// whose hex does not match the rule's dk id is treated as absent, never misattributed.
 // The bare `@deadkey:<hexid>` marker is the studio's authorship marker; clearing the name keeps it.
 
 import type {
@@ -37,13 +47,20 @@ import { US_BASE_LAYOUT } from "./usBaseLayout.js";
  * "including deadkeys the studio did not create").
  * - `"studio"`: the trigger rule carries the `@deadkey:<hexid>` authorship marker.
  * - `"s02-legacy"`: the id equals the code point of the trigger char (US layout only).
- * - `"imported"`: anything else.
+ * - `"imported"`: anything else — base-keyboard and third-party deadkeys, including non-US-layout
+ *   keyboards whose trigger char the US-layout lookup cannot resolve (documented limitation; see
+ *   {@link US_BASE_LAYOUT}).
+ * A studio-minted deadkey with no name is indistinguishable from an imported one until Phase 2
+ * writes the authorship marker; that ambiguity is inherent to the marker design, not a
+ * detection failure.
  */
 export type DeadkeyOrigin = "studio" | "s02-legacy" | "imported";
 
 /**
  * One deadkey entity reconstructed from the IR's rule/store cluster (spec 083, User Story 2);
- * incomplete clusters list with nulls.
+ * incomplete clusters list with nulls — never silently dropped. A deadkey whose trigger rule
+ * exists but whose fan-out rule is missing (or vice versa) still appears; Phase 2/3 treat such
+ * entries as manageable for delete/retarget but not for pair editing.
  */
 export interface DeadkeyInfo {
   /**
@@ -51,18 +68,33 @@ export interface DeadkeyInfo {
    * (pre-076 FR-004); those carry `name`.
    */
   id: number | null;
-  /** First-seen source spelling of a named deadkey; never an `authorName`. */
+  /**
+   * First-seen source spelling of a named deadkey (e.g. `"acute"` for `dk(acute)`), from the typed
+   * `namedDeadkey` elements or, on pre-#2238 copies, the `named-deadkey` fragments. This is the
+   * SOURCE identity (a base-author decision, preserved verbatim); never an `authorName`.
+   */
   name?: string;
-  /** Trigger vkey name (e.g. `"K_COLON"`) or literal char; `null` without a trigger rule. */
+  /**
+   * Trigger vkey name (e.g. `"K_COLON"`) or the literal char when the trigger rule uses a
+   * string-literal context (corpus-attested, e.g. sil_euro_latin's `"'"` trigger); `null`
+   * without a trigger rule.
+   */
   triggerKey: string | null;
-  /** Modifiers on the trigger's vkey (e.g. `["RALT"]`); absent on the default layer. */
+  /**
+   * Modifiers on the trigger's vkey (e.g. `["RALT"]` for `[RALT K_QUOTE]`); absent on the default
+   * layer. `triggerKey` stays the bare vkey name, so `[K_QUOTE]` and `[RALT K_QUOTE]` differ here.
+   */
   triggerModifiers?: string[];
   /**
    * The `display=` attribute of the trigger rule's token, else the output of an escape rule
    * (`dk(id) + [trigger] > 'c'`) on the trigger key itself.
    */
   displayChar?: string;
-  /** Fan-out `any(...)` store name, taken as-is; `null` without a fan-out rule. */
+  /**
+   * Fan-out `any(...)` store name, taken as-is — never matched against a `dk_<hex>_*` pattern,
+   * because corpus keyboards use other names (e.g. sil_euro_latin's `acuteK`/`acuteO`); `null`
+   * without a fan-out rule.
+   */
   baseStore: string | null;
   /** Fan-out `index(...)` store name; `null` without a fan-out rule. */
   outputStore: string | null;
@@ -111,8 +143,10 @@ export function isNamedDeadkeyElement(
 }
 
 /**
- * True for a `dk(...)` inner identifier that is non-empty and not pure hex (all-hex tokens are
- * numeric deadkeys). Shared with the codec; do not narrow it to a corpus-shaped grammar.
+ * True for a `dk(...)` inner identifier that is non-empty and not pure hex (all-hex tokens such as
+ * `dk(dead)`, `dk(cafe)` are numeric deadkeys — the hex boundary does not move). Shared with the
+ * codec. The legal name grammar is wider than the corpus (kmcmplib admits digit-leading names,
+ * hyphens, non-ASCII letters); do NOT narrow it to a corpus-shaped regex.
  */
 export function isNamedDeadkeyName(inner: string): boolean {
   return !/^[0-9A-Fa-f]*$/.test(inner.trim());
@@ -200,6 +234,9 @@ function scanNamedTypedEntries(ir: KeyboardIR, entries: NamedEntries): void {
 /**
  * Store names claimed by named-deadkey fan-out rules in either representation (typed rules
  * since #2238, `named-deadkey` fragments before), so the lifecycle validator counts them live.
+ * Before #2238 the fan-out rules never reached the typed rule list, so a store shaped
+ * `dk_<allhex>_bases|output` (e.g. `dk_cafe_bases` for an all-hex name slug) would have looked
+ * orphaned to the numeric-only liveness scan in `validateDeadkeyLifecycle`.
  */
 export function namedDeadkeyRawStoreNames(ir: KeyboardIR): Set<string> {
   const names = new Set<string>();
@@ -218,14 +255,16 @@ export function namedDeadkeyRawStoreNames(ir: KeyboardIR): Set<string> {
   return names;
 }
 
-// Best-effort and US-layout-only: true when `id` is the code point of the trigger char.
+// Best-effort and US-layout-only: true when `id` is the code point of the trigger char. A deadkey
+// minted on a non-US base layout will not match and classifies as `"imported"` (display
+// limitation only; grandfathering never depends on origin).
 function isLegacyCodepointId(id: number, triggerKey: string | null): boolean {
   if (triggerKey === null) return false;
   const ch = triggerKey.length === 1 ? triggerKey : US_BASE_LAYOUT.get(triggerKey);
   return ch !== undefined && Array.from(ch).length === 1 && ch.codePointAt(0) === id;
 }
 
-// Name characters allowed pre-FR-004: the token is whitespace-delimited inside a `c` comment and
+// Name characters allowed pre-FR-004 — conservative on purpose: the token is whitespace-delimited inside a `c` comment and
 // the name must one day be a valid `dk(name)` identifier. FR-004's codec closure applies the
 // full KMN identifier rules at migration time.
 const NAME_RE = /^[A-Za-z0-9_]{1,64}$/;
@@ -269,13 +308,17 @@ export function getDeadkeyName(rule: IRRule): string | undefined {
 
 /**
  * Sets the name on the trigger rule's `@deadkey` token; `undefined` removes `name=` but keeps
- * the authorship marker. Throws for a non-trigger rule or a name outside 1-64 `[A-Za-z0-9_]`.
+ * the authorship marker (clearing the name does not de-author the deadkey). Surrounding user
+ * comment text is preserved; an existing token is replaced in place (self-healing when a stale
+ * token's hex no longer matches). Throws for a non-trigger rule (a programmer error, not user
+ * input) or a name outside 1-64 `[A-Za-z0-9_]`.
  */
 export function setDeadkeyName(
   rule: IRRule,
   name: string | undefined,
 ): void {
   const id = triggerRuleDeadkeyId(rule, "setDeadkeyName") as number;
+  // A name that cannot survive the comment token format must fail loudly here, not corrupt the .kmn.
   if (name !== undefined && !NAME_RE.test(name)) {
     throw new Error(
       `setDeadkeyName: invalid name "${name}" — use 1-64 ASCII letters, digits, or underscore`,
@@ -374,6 +417,9 @@ export function scanDeadkeyRefs(ir: KeyboardIR): DeadkeyRef[] {
  * Every deadkey in the IR: numeric ids ascending (duplicates collapse to one entry), then
  * named deadkeys sorted by identity key with `id: null` and origin `"imported"`. For each
  * numeric id the first trigger rule and the first fan-out rule found describe the cluster.
+ * Duplicate numeric ids (the baked-in `"dead0"`-style corruption) collapse here; the validator
+ * flags them as an error. An escape rule `dk(id) + [K] > char` is detected only to supply
+ * `displayChar`; it carries no inventory field of its own.
  */
 export function listDeadkeys(ir: KeyboardIR): DeadkeyInfo[] {
   // Partial IRs built for inspection may omit the top-level collections.
@@ -449,12 +495,18 @@ export function listDeadkeys(ir: KeyboardIR): DeadkeyInfo[] {
   return result;
 }
 
-// Ids at or below this are plausibly codepoint-derived (the legacy S-02 path).
+// Ceiling of the codepoint-derived id range the legacy S-02 path could mint. Trigger characters
+// are printable BMP punctuation/letters, so ids at or below this are plausibly (or actually)
+// codepoint-derived.
 const LEGACY_ID_CEILING = 0x2fff;
 
 /**
  * The next unused numeric deadkey id: one above the largest id anywhere in the IR (rule
  * contexts, outputs and store items) and always above the legacy codepoint range. Pure.
+ * Scanning every existing id is what makes grandfathering load-bearing: a codepoint-derived
+ * legacy id (e.g. `0x003b` = 59, `0x005e` = 94) that exists is never re-minted, and starting
+ * above the ceiling means a studio id can never collide with one, even on a keyboard that gains
+ * legacy deadkeys later.
  */
 export function allocateDeadkeyId(ir: KeyboardIR): number {
   return scanDeadkeyRefs(ir).reduce((max, ref) => Math.max(max, ref.id), LEGACY_ID_CEILING) + 1;

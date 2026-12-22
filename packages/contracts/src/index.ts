@@ -1,7 +1,9 @@
 // The order of these re-exports is observable (module evaluation order, and the key order of the
 // namespace object under bundlers and test runners): add to it, do not re-sort it.
 
-// Data types passed between the survey / scaffolder / validator / compiler / output phases.
+// Data types — the canonical shapes the survey / scaffolder / validator / compiler / output
+// pipeline pass between phases. Each module re-exports its own factory (makeX) and any related Init
+// type.
 export * from "./assignmentMap";
 export * from "./attribution";
 export * from "./axes";
@@ -57,7 +59,8 @@ export * from "./virtualFS";
 // drift guards keep schema and type in sync.
 export * from "./schemas";
 
-// Service interfaces; the mocks subpath holds fixture-driven implementations.
+// Service interfaces — runtime APIs each pipeline step exposes. Engine team implements these
+// against real backends; content team uses the mocks subpath for fixture-driven UI work.
 export * from "./startBrowser";
 export * from "./characterDiscovery";
 export * from "./compiler";
@@ -67,7 +70,8 @@ export * from "./patternLibrary";
 export * from "./scaffolder";
 export * from "./validator";
 
-// IR utilities shared by engine and keyboard-lint, which cannot import engine.
+// IR utilities — shared helpers that operate on KeyboardIR at the contracts layer (both engine and
+// keyboard-lint consume these; lint cannot import engine).
 export * from "./ir/backspaceContext";
 export * from "./ir/composable";
 export * from "./ir/deadkeys";
@@ -84,6 +88,9 @@ export { assertNever } from "./assert-never";
 // option on buildProducedSet - see both module headers.
 export * from "./ir/reachableProducedSet";
 export * from "./keyboardIRRoundTrip";
+// Structurally-typed rule-element predicates. The engine's shared/rule-shape.ts re-exports from here
+// so engine/studio call sites are unchanged; the join below and keyboard-lint (which cannot import
+// engine) consume them directly.
 export * from "./rule-shape";
 export * from "./touch-coverage";
 // The canonical touch key <-> rule join (spec 063). Lives here because keyboard-lint must
@@ -116,7 +123,8 @@ export * from "./ir-path";
 export * from "./utils/charUtils";
 export * from "./utils/bcp47";
 
-// Loaders of checked-in data files.
+// Loader / data — modules that load checked-in data files (criteria.json) and re-export as typed
+// `readonly` arrays / records.
 export * from "./axisPriors";
 export * from "./docForms";
 export * from "./criteriaData";

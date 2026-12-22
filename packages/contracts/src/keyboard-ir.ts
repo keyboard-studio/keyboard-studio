@@ -26,15 +26,18 @@ export type StoreItem =
   | { kind: "deadkey"; id: number }
   /**
    * `dk(name)` with a non-hex identifier (#2238, implementing the #2232 ruling). The name is the
-   * deadkey's identity, stored as spelled; comparisons fold ASCII case only (`deadkeyNameKey`).
-   * All-hex tokens (`dk(dead)`) stay on the numeric `deadkey` variant.
+   * deadkey's identity in Keyman (auto-registered on first use; the compiler folds it to an
+   * internal number), stored as spelled. Comparisons fold ASCII case only (`deadkeyNameKey` in
+   * `ir/deadkeys.ts`); emit reproduces `dk(name)` exactly as stored. All-hex tokens (`dk(dead)`,
+   * `dk(cafe)`) stay on the numeric `deadkey` variant: the hex boundary does not move.
    */
   | { kind: "namedDeadkey"; name: string }
   | { kind: "any" }
   /**
-   * `outs(store)` in a store body: a reference, never the expansion; resolve it with
-   * `resolveStoreItems(ir, storeName)`. Additive member (spec 116): persisted drafts still hold
-   * the older opaque `outs-expansion` fragment.
+   * `outs(store)` in a store body: a reference, never the expansion; `storeRef` keeps the name as
+   * written. Resolve it with `resolveStoreItems(ir, storeName)`, which guards against cycles.
+   * Additive member (spec 116): the codec used to keep such a store as an opaque `outs-expansion`
+   * fragment, and persisted drafts still hold that form.
    */
   | { kind: "outs"; storeRef: string }
   | { kind: "raw"; text: string };
@@ -52,13 +55,17 @@ export type ContextElement =
   | { kind: "baselayout"; value: string }
   /**
    * `if(store = 'value')` guard in context position (spec 103). `store` is verbatim, with the `&`
-   * of a system store; `value` is unquoted. It produces no character but occupies an element
-   * position that `index()` offsets count. Equality only: a `<>` guard stays an opaque fragment.
+   * of a system store (case preserved; Keyman compares store names case-insensitively); `value`
+   * is the compared literal, unquoted (the codec owns quoting on emit). It produces no character
+   * but occupies an element position that `index()` offsets count (the sil_ipa guarded shape
+   * `if(...) any(s) + "k" > index(t,2)` points at the `any()` in position 2). Equality only: a
+   * `<>` guard stays an opaque fragment, never this variant.
    */
   | { kind: "if"; store: string; value: string }
   /**
-   * `platform('touch')` in head position (spec 116), unquoted. Occupies an element position like
-   * `if`. Outside the head cluster, or with a non-literal argument, it stays a `raw` element.
+   * `platform('touch')` in head position (spec 116); `value` is unquoted and the codec owns
+   * quoting on emit. Occupies an element position like `if`. Outside the head cluster, or with a
+   * non-literal argument, it stays a `raw` element.
    */
   | { kind: "platform"; value: string }
   | { kind: "raw"; text: string };
@@ -72,7 +79,8 @@ export type OutputElement =
   | { kind: "nul" }
   /**
    * Typed per 076 FR-004. `context(N)` is the Nth matched character (1-based); the bare `context`
-   * keyword is `offset: 0`, which `context(0)` never yields because the codec rejects it.
+   * keyword re-emits the whole matched context and is `offset: 0`, which `context(0)` never
+   * yields because the codec rejects it as malformed, so the two are unambiguous.
    */
   | { kind: "context"; offset: number }
   | { kind: "index"; storeRef: string; offset: number }
@@ -96,6 +104,7 @@ export type OutputElement =
   | { kind: "return" }
   | { kind: "raw"; text: string };
 
+/** A virtual key + modifier combination (used in the I2 round-trip enumeration corpus). */
 export interface KeyChord {
   vkey: string;
   modifiers: string[];
@@ -118,9 +127,15 @@ export interface TouchKeyIR {
   /** Placement origin (spec-014 FR-008). Optional/additive: absent reads as "hand-set". */
   provenance?: TouchKeyProvenance;
   /**
-   * The author typed this keycap themselves (spec 065 FR-035). Set only by the property panel's
-   * keycap field; its one job is to suppress `TOUCH_KEY_KEYCAP_MISMATCH`. `emitKey` does not write
-   * it, so a reimported key is proposal-managed again.
+   * The author typed this keycap themselves (spec 065 FR-035). Additive and optional on purpose:
+   * an absent flag reads as "proposal-managed", right for every key in every existing corpus
+   * layout (none was authored through the property panel). Set only by the property panel's keycap
+   * field on an author edit, never from a proposal; its one job is to suppress
+   * `TOUCH_KEY_KEYCAP_MISMATCH` (an author who deliberately labelled a key something unrelated to
+   * its output has already answered the question the hint would ask). `emitKey` does not write
+   * it, so it does not survive export and reimport: that is correct, not a gap, since it records
+   * an editing session's intent rather than a property of the keyboard. A reimported key is
+   * proposal-managed again.
    */
   keycapAuthored?: boolean;
   /** Corner label signalling a longpress menu. */
@@ -129,17 +144,24 @@ export interface TouchKeyIR {
   nextlayer?: string;
   /**
    * Per-key modifier override from the wire `layer` (spec 063 FR-030): the modifier state this
-   * one key emits under, superseding the containing layer's id. It also disambiguates a key id
-   * repeated within one layer. This is the view the spec-063 key editor reads and writes; the
-   * emitter writes it when present and falls back to `layerAnnotation`.
+   * one key emits under, superseding the containing layer's id (so a key on the `default` layer
+   * can legitimately send its `shift` output). It also disambiguates a key id repeated within one
+   * layer (the duplicate-id check's third exemption); a "Sends:" display that reads the
+   * containing layer instead of this field is wrong for exactly the keys where it exists. It is
+   * populated from the same wire `layer` property as `layerAnnotation` but serves a different
+   * consumer: this is the authoritative, editable view the spec-063 key editor reads and writes;
+   * the emitter writes it when present and falls back to `layerAnnotation`.
    */
   layer?: string;
-  /** Wire `default` (spec 063 FR-030): on a sub-key, the preselected entry of the parent's longpress menu. */
+  /** Wire `default` (spec 063 FR-030). Meaningful only on a sub-key: marks which entry of the parent's `sk[]` longpress menu is preselected when the menu opens. */
   default?: boolean;
   /**
    * The same wire `layer` value as a read-only, best-effort hint for the engine's `layerClass` and
-   * mining consumers: corpus keyboards sometimes name a layer that does not exist, so it is not
-   * authoritative routing data.
+   * mining consumers, e.g. an `sk[]` longpress sub-key tagged `"layer": "rightalt"` in
+   * `release/g/ghana/source/ghana.keyman-touch-layout`. It is a free-text hint, not a validated
+   * reference to a top-level layer id: corpus keyboards apply it inconsistently and sometimes name
+   * a layer that does not exist, so consumers must not treat it as authoritative routing data
+   * (`enumerateTouchMethodsForChar`'s `layerClass` bucketing reads the OUTER layer id instead).
    */
   layerAnnotation?: string;
   /** Longpress menu. */
@@ -148,22 +170,31 @@ export interface TouchKeyIR {
   multitap?: TouchKeyIR[];
   /**
    * Key class (0 letter, 1 special, 2 active-special, 8 deadkey, 9 blank, 10 spacer), the upstream
-   * `TouchLayoutKeySp` enum; the spacer-class set is `{9,10}`. A JSON string on the wire, a number here.
+   * `TouchLayoutKeySp` enum, whose tail is `deadkey=8, blank=9, spacer=10`; the spacer-class set is
+   * `{9,10}` (an earlier comment said `8 spacer`, which is where a wrong `{8,10}` came from). A
+   * JSON string on the wire (e.g. `"sp": "1"`), normalized to a number here.
    */
   sp?: number;
-  /** Relative width in percent; a JSON string on the wire. */
+  /** Relative width in percent; a JSON string on the wire (e.g. `"width": "100"`), normalized to a number here. */
   width?: number;
-  /** Left padding in Keyman layout units; a JSON string on the wire. Absent: the KMW polyfill applies DEFAULT_PAD (15). */
+  /** Left padding in Keyman layout units; a JSON string on the wire (e.g. `"pad": "50"`), normalized to a number here. Absent: the KMW polyfill applies DEFAULT_PAD (15) at render time. */
   pad?: number;
-  /** Wire `font`, a per-key override the parser used to drop (spec 035 R9). */
+  /** Wire `font`, a per-key override of the platform font that the parser used to drop (spec 035 R9); carried so the codec round-trip no longer loses it. */
   font?: string;
+  /** Wire `fontsize` (e.g. `".6em"`), dropped by the parser before; carried as the raw string because Keyman accepts CSS-ish sizes, so there is no numeric normalization to preserve. */
   fontsize?: string;
+  /** Wire `dk` deadkey identifier, dropped by the parser before; carried opaquely. */
   dk?: string;
   /**
    * Source encoding (string or number) of `sp`, so an unedited key round-trips byte-faithfully
-   * (#2083). A fidelity record only: consumers read the numeric value (#2215). Self-validating
-   * (#2216): honoured only while it still denotes the current numeric value (`resolveWireEncoding`).
-   * Absent on synthesized keys, which emit the canonical string form.
+   * (#2083): the parser normalizes `sp`/`width`/`pad` to numbers for consumers but records the
+   * source encoding here so the emitter does not re-encode. A fidelity record only: no consumer
+   * may treat the two encodings as semantically different (the scaffolder's `nextlayer` defaulting
+   * reads the numeric value, #2215). Self-validating (#2216): honoured only while it still denotes
+   * the current numeric value (`resolveWireEncoding`). A mutator that changes the numeric deletes
+   * the matching hint; one that survives anyway (a writer that forgot, a hand-built IR) is ignored
+   * at emit in favour of the current value, never the other way round. Absent on synthesized
+   * keys, which emit the Keyman-canonical string form.
    */
   spWire?: string | number;
   /** As `spWire`, for `width`. */
@@ -198,12 +229,15 @@ export interface IRHeader {
   targets: string[];
   /** Raw bodies of further file-level &-store directives, in declaration order. */
   storeDirectives: string[];
-  /** From `begin Unicode` / `begin ANSI`; absent on synthesized keyboards. */
+  /** From `begin Unicode` / `begin ANSI`; absent on synthesized keyboards. Used by isMnemonicKeyboard() to detect ANSI keyboards at import time without altering the stores array. */
   encoding?: "Unicode" | "ANSI";
   /**
    * The `begin` entry points, modelled for fidelity (spec 076 FR-004). `main` is the group of
-   * `begin <encoding> > use(<group>)` (first directive wins). `NewContext` and `PostKeystroke`
-   * groups are `readonly` and must not be used as reorder hooks. Absent on synthesized keyboards.
+   * `begin <encoding> > use(<group>)` (first directive wins, mirroring `encoding`), kept so the
+   * emitter reuses it instead of rebuilding a single entry from the first non-readonly group.
+   * `newContext` / `postKeystroke` record the presence of the reserved entry groups. `NewContext`
+   * and `PostKeystroke` groups are `readonly` and MUST NOT be used as reorder hooks: they are
+   * modelled for fidelity only. Absent on synthesized keyboards.
    */
   entryPoints?: {
     main?: string;
@@ -226,12 +260,18 @@ export interface IRStore {
   isSystem: boolean;
   /** `"<packId>/<behaviourId>"` of the rule-pack install that synthesized the store (spec 082 FR-015), so uninstall removes only what install added. */
   ownedByBehaviour?: string;
+  /** Set when the source line carried a `$keyman[web|only]:` prefix; preserved structurally so the codec can round-trip per-target stores. */
   targetSelector?: TargetSelector;
-  /** 1-based .kmn line, set by the parser; orders position-faithful emit. Absent on synthesized stores. */
+  /** 1-based .kmn line, set by the parser; the position-faithful emit path uses it to interleave stores with fragments and rules in source order when `ir.raw.length > 0`. Absent on synthesized stores. */
   sourceLine?: number;
-  /** Further lines this store stands for after a #2633 target-selector merge dropped a twin; the text-splice carve deletes them with it. */
+  /**
+   * Further lines this store stands for after a #2633 target-selector merge dropped a twin (e.g. the
+   * dropped `$keymanweb: store(x)` twin of a surviving desktop-body store, or a dropped header
+   * statement whose value this store declares). The text-splice carve deletes them with the store:
+   * otherwise the dropped line would survive a deletion and re-parse the twin back into existence.
+   */
   consumedSourceLines?: number[];
-  /** Trailing `c <comment>` of the declaration line; non-semantic, kept on emit. */
+  /** Trailing `c <comment>` of the declaration line, captured so it round-trips. Non-semantic (ignored by the semantic round-trip comparison), kept on emit. Mirrors IRRule.trailingComment. */
   trailingComment?: string;
   /**
    * Store minted by the rules survey step (spec 082 pack install), never by the parser; the VFS
@@ -246,9 +286,9 @@ export interface IRGroup {
   name: string;
   usingKeys: boolean;
   rules: IRRule[];
-  /** The emitter must not modify this group. */
+  /** The emitter must not modify this group (e.g. one inside a RawKmnFragment). */
   readonly: boolean;
-  /** 1-based line of the `group(...)` header; a store belongs to the group with the greatest header line <= its own. */
+  /** 1-based line of the `group(...)` header; the position-faithful emit path attributes a store to the group with the greatest header line <= its own. Absent on synthesized groups. */
   sourceLine?: number;
 }
 
@@ -261,25 +301,40 @@ export interface IRRule {
   ownedByPattern?: string;
   /**
    * Owner of a rule compiled from a behaviour (spec 082 FR-015; 076 FR-002), set by the behaviour
-   * compiler: `"<packId>/<behaviourId>"`, or "carve-suppression". Mutually exclusive with
-   * `ownedByPattern`, see IRRuleOwnershipSchema (spec 076 FR-002).
+   * compiler (e.g. rule-pack install, `packages/engine/src/rulePacks/install.ts`), never the codec
+   * parser: `"<packId>/<behaviourId>"`, e.g.
+   * `"cameroon-diacritic-blocking/cameroon_diacritic_blocking"`, or "carve-suppression" for
+   * behaviour-owned suppression rules. Lets a rule be recompiled, removed, and displayed by owner.
+   * A plain string (not a union) so future behaviours reuse the marker without a contract change.
+   * Mutually exclusive with `ownedByPattern`, see IRRuleOwnershipSchema (spec 076 FR-002).
    */
   ownedByBehaviour?: string;
-  /** Leading keyword of `match > use(g)` / `nomatch > use(g)`; without it emit writes a bare `>`, which kmcmplib rejects. */
+  /** Leading keyword of `match > use(g)` / `nomatch > use(g)`, preserved so the codec round-trips it; without it emit writes a bare `>`, which kmcmplib rejects as KM_ERROR_KMCMP_InvalidToken. */
   matchKind?: "match" | "nomatch";
+  /** Set when the source line carried a `$keyman[web|only]:` prefix; preserved structurally so the codec can round-trip per-target rules. See `TargetSelector` for the kmcmplib semantics. */
   targetSelector?: TargetSelector;
-  /** 1-based .kmn line, set by the parser. Absent on synthesized rules. */
+  /** 1-based .kmn line, set by the parser; used by the position-faithful emit path (see `IRStore.sourceLine`). Absent on synthesized rules. */
   sourceLine?: number;
-  /** As `IRStore.consumedSourceLines` (#2633). */
+  /**
+   * As `IRStore.consumedSourceLines` (#2633), e.g. the dropped `$keymanweb: nomatch > nul` twin of
+   * a surviving `nomatch > beep`. Without it the dropped line would survive a deletion and re-parse
+   * as an orphan rule in the preceding group.
+   */
   consumedSourceLines?: number[];
   /**
    * Rule added by the rules survey step (spec 082: pack install, guard synthesis, Narrow
-   * exceptions), never by the parser. The VFS projection splices marked rules absent from the base
-   * IR into the artifact. Other flows do not set it, except the spec-104 key-identity commit
-   * composition (`mergeSeveranceWithSynthesis`), whose only channel to the artifact this is.
+   * exceptions), never by the parser. The VFS projection (`projectWorkingCopyVfs`, via
+   * `deriveRuleAdditions`) splices marked rules absent from the base IR into the artifact in
+   * working-IR order. Rules minted by other flows (context-tolerance replay, touch rule synthesis)
+   * deliberately do NOT carry it: they reach the artifact through their own projection paths. One
+   * exception: the spec-104 key-identity commit composition (`mergeSeveranceWithSynthesis`) stamps
+   * the severance transplant's standing clones and the AssignPanel's synthesized rules with it.
+   * That composition has no overlay replay path of its own, so this additions seam is its only
+   * channel to the artifact, and the projection's rename fix-up skips any rename whose target the
+   * stamped additions already bind (no double projection).
    */
   rulesStepAdded?: true;
-  /** Which editor wrote the rule as a `kmn-edits` entry (spec 117): `applyLayoutOp` or `applyIRChanges`. The emitter ignores it. */
+  /** Which editor wrote the rule as a `kmn-edits` entry (spec 117): the engine's `applyLayoutOp` or `applyIRChanges`, never the codec parser. Layout attribution reads it to label the rule hand-set. The emitter ignores it: a rule carrying it emits byte-identically to one without. */
   authorEdit?: "layout-tab" | "code-tab";
 }
 
@@ -288,51 +343,60 @@ export interface IRComment {
   text: string;
   anchor: "leading" | "trailing" | "freestanding";
   anchorRef?: IRNodeRef;
-  /** 1-based .kmn line (a trailing comment: its anchor rule's line). */
+  /** 1-based .kmn line (a trailing comment: its anchor rule's line); the text-splice carve path uses it to remove a comment that cascades out with its deleted anchor node. Absent on synthesized comments and IRs parsed before this field existed. */
   sourceLine?: number;
 }
 
 /**
  * A KMN fragment the codec could not map to a typed IR node.
  * Preserved verbatim at round-trip (decision D8, spec §14).
+ * Rendered as a deletable card in the carve gallery; not survey-editable in v1.
  */
 export interface RawKmnFragment {
   nodeId: string;
   origin: "imported";
   sourceText: string;
-  /** Named opaque-feature reason, e.g. "call/return", "indexed context(n)", "outs()". */
+  /** Named opaque-feature reason, e.g. "save/set/reset option-store", "call/return", "indexed context(n)", "outs()", "SMP 5-digit literal". */
   reason: string;
-  /** Best-effort item list of an opaque store fragment, for analysis; emit uses `sourceText`. */
+  /** Lenient best-effort item list of an opaque store fragment (outs() flattened, SMP literals as char items, named deadkeys as deadkey items), for analysis; emit uses `sourceText`. Absent when nothing resolves or the fragment is not a store. */
   storeSketch?: StoreItem[];
+  /** 1-based .kmn line, set by the parser; used by the position-faithful emit path. Absent for fragments with no traceable source line. */
   sourceLine?: number;
-  /** As `IRStore.consumedSourceLines`: a dropped header statement whose value this fragment declares. */
+  /** As `IRStore.consumedSourceLines`: currently only a dropped header statement whose value this fragment already declares; the carve deletes it with the fragment so a re-parse cannot re-synthesise the value from the surviving header. */
   consumedSourceLines?: number[];
-  /** Containing IRGroup; undefined for global fragments. */
+  /** nodeId of the containing IRGroup; undefined for global fragments (e.g. pre-begin unknown constructs). Lets the position-faithful emit path place fragments inside the correct group's output block. */
   groupNodeId?: string;
   /**
-   * Best-effort typed sketch of the fragment's output (RHS) side for produced-set analysis (the §8
-   * inventory diff). Never guard/context content; store references stay refs. Emit ignores it.
+   * Best-effort typed sketch of the fragment's output (RHS) side, extracted at parse time for
+   * static produced-set analysis (the §8 inventory diff). Never guard/context content, so an
+   * `if(opt = 'x')` guard's 'x' cannot appear here; store references stay refs, resolved against
+   * `ir.stores` at analysis time. Never consulted by emit (`sourceText` stays the round-trip
+   * source of truth). Absent for non-rule fragments, fragments from older parses, and rules whose
+   * RHS has no statically producible content.
    */
   producedOutput?: OutputElement[];
 }
 
 /**
- * Parsed .keyman-touch-layout. Each platform has its own layer array; a flat `layers` shape would
- * collapse one platform's data on round-trip, hence `platforms` (ratified at #232).
+ * Parsed .keyman-touch-layout. The real file is a JSON object whose top-level keys are platform
+ * names; each platform has its own independent layer array with different key populations and row
+ * counts. A flat `layers` shape would silently collapse one platform's data on round-trip, hence
+ * `platforms` (ratified at #232).
  */
 export interface TouchLayoutIR {
   platforms: Array<{
     id: "phone" | "tablet" | "desktop";
     font?: string;
+    /** Platform-level display font size from wire `fontsize`, dropped by the parser before; carried as the raw string (see `TouchKeyIR.fontsize`). */
     fontsize?: string;
-    /** Keyman `displayUnderlying`, kept for round-trip (#2083). */
+    /** Keyman `displayUnderlying`: whether the underlying desktop layout shows through this platform's touch layers; kept for round-trip (#2083). */
     displayUnderlying?: boolean;
-    /** Wire `defaultHint` (e.g. "dot"), kept only when the source states it (#2083). */
+    /** Wire `defaultHint` (e.g. "dot"), kept verbatim only when the source states it; the emitter no longer materializes "dot" onto platforms that omit it (#2083). */
     defaultHint?: string;
     layers: Array<{
       id: string;
       rows: Array<{
-        /** Source `row.id`, written back as is (#2083); absent on synthesized rows, which emit 1-based ids. */
+        /** Source `row.id` (1-based in Keyman-authored files), written back as is instead of regenerating `rowIdx + 1` (#2083); absent on synthesized rows, which emit 1-based ids. */
         id?: number;
         keys: TouchKeyIR[];
       }>;
@@ -345,12 +409,14 @@ export interface TouchLayoutIR {
 /** File-level .kvks formatting, recorded so the file is written back byte for byte. */
 export interface KvksTrivia {
   bom?: true;
-  /** Absent means LF. */
+  /** Line terminator of the source file. Absent means LF (the emitter's default for a KvksIR built from scratch); the parser records "crlf" for the CRLF files Developer writes. */
   lineEnding?: "crlf" | "lf";
   noFinalNewline?: true;
   /** `<encoding>` attributes other than name / fontname / fontsize, in source order. */
   encodingExtraAttrs?: Array<[string, string]>;
+  /** The source had no `<encoding>` element at all (a keyboard with no keys drawn). */
   noEncoding?: true;
+  /** The source header had no `<flags>` element (Developer writes `<flags/>` when empty). */
   noFlagsElement?: true;
   /** Whitespace before `</header>` when non-canonical. */
   headerCloseWs?: string;
@@ -376,7 +442,8 @@ export interface KvksKeyTrivia {
 
 /**
  * Parsed .kvks. `label` is what the on-screen keyboard shows, `chars` what the key emits; they
- * commonly differ. Ratified shape at #232.
+ * commonly differ (e.g. label="ZWNJ" with no emitted chars: the rule fires the codepoint).
+ * Ratified shape at #232.
  */
 export interface KvksIR {
   kvksVersion?: string;
@@ -396,7 +463,7 @@ export interface KvksIR {
       trivia?: KvksKeyTrivia;
     }>;
   }>;
-  /** Second and later `<encoding>` elements; the fields above describe the first only. */
+  /** Second and later `<encoding>` elements (a few Developer files carry an `ansi` block after the `unicode` one); the fields above describe the first only. */
   extraEncodings?: Array<{
     name: string;
     fontFamily?: string;
@@ -410,8 +477,11 @@ export interface KvksIR {
   fontSize?: string;
   trivia?: KvksTrivia;
   usealtgr: boolean;
+  /** Include the 102nd (ISO extra) key. Maps to `<key102/>` in the .kvks flags. */
   key102?: boolean;
+  /** Show the underlying physical layout's key labels. Maps to `<displayunderlying/>`. */
   displayUnderlying?: boolean;
+  /** Use the underlying physical layout. Maps to `<useunderlying/>` (DTD order: after displayunderlying, before usealtgr). */
   useUnderlying?: boolean;
   /** shift-state+vkey to node reference, as an entry array for JSON round-trip (spec §11). */
   nodeIds: Array<[string, IRNodeRef]>;
@@ -424,7 +494,8 @@ export type FacetProvenance = "derived" | "overridden" | "undetermined";
 
 /**
  * A facet as read through `getEffectiveFacet` (spec 048 FR-005). `value` is absent exactly when
- * `provenance` is "undetermined": the derivation found no evidence (spec 048 Edge Case).
+ * `provenance` is "undetermined": the derivation found no evidence (spec 048 Edge Case), never a
+ * silently-missing entry.
  */
 export interface FacetValue {
   value?: string;
@@ -449,10 +520,11 @@ export interface KeyboardIR {
   recognizedPatterns: Pattern[];
   /**
    * Facets derived at working-copy instantiation (spec 048 FR-001/FR-003), by facet id (e.g.
-   * "casing"). Additive/optional (FR-009). Read the effective value through `getEffectiveFacet`.
+   * "casing"). Additive/optional: an IR with no facets baked in is unaffected (FR-009). Read the
+   * EFFECTIVE (override-aware) value through `getEffectiveFacet`, not this field directly.
    */
   facets?: Record<string, FacetValue>;
-  /** Overrides by facet id (spec 048 FR-004), kept apart from `facets` so clearing one restores the derived value (FR-006). */
+  /** Overrides by facet id (spec 048 FR-004), kept apart from `facets` (not overwriting the derived entry) so clearing one restores the derived value without re-deriving it (FR-006); see `setFacetOverride`/`clearFacetOverride`. */
   facetOverrides?: Record<string, string>;
 }
 
@@ -467,8 +539,11 @@ export enum ImportStatus {
 }
 
 /**
- * A Keyman 19-deprecated .kmn form the codec rewrote while parsing (#2633). Keyman 20 removes these
- * forms, so the working copy carries the modern equivalent; the parser still accepts them.
+ * A Keyman 19-deprecated .kmn form the codec rewrote while parsing (#2633; upstream keymanapp/keyman
+ * commit 45755d3894, shipped in 19.0.320-beta). Keyman 20 removes these forms, so the working copy
+ * carries the modern equivalent. The parser still ACCEPTS every form (a corpus keyboard using one
+ * must remain a valid starting point); the rewrite is what the emitted .kmn carries. Each entry is
+ * one visible rewrite, rendered by the decision record / as-built notes surface.
  */
 export type DeprecatedRewriteKind =
   | "header-statement"
@@ -477,10 +552,11 @@ export type DeprecatedRewriteKind =
   | "version-raise";
 export interface DeprecatedRewrite {
   kind: DeprecatedRewriteKind;
-  /** 1-based line of the deprecated form. */
+  /** 1-based line of the original (deprecated) form. */
   sourceLine: number;
-  /** Trimmed. */
+  /** Original source text of the deprecated form (trimmed). */
   sourceText: string;
+  /** What it became in the modern IR / emitted .kmn. */
   rewrittenText: string;
 }
 
@@ -495,7 +571,7 @@ export interface ImportReport {
   recognizedRatio: number;
   /** Set when status is RoundTripDivergence. */
   roundTripDiff?: RoundTripDiff;
-  /** In source order (#2633); absent when nothing was rewritten. */
+  /** In source order (#2633); absent when nothing was rewritten (or the report predates #2633). */
   deprecatedRewrites?: DeprecatedRewrite[];
   /**
    * From `classifyRemovalCapabilities` at import, as an entry array for JSON round-trip. Keys are

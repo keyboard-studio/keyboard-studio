@@ -3,7 +3,7 @@
 // Contract: specs/053-decision-audit/contracts/decision-record.contract.md §1.
 // Field semantics + validation: specs/053-decision-audit/data-model.md.
 //
-// Three shape rules are load-bearing:
+// Three shape rules are load-bearing and must not be "tidied":
 //   1. `AnswerType` is imported from ./pattern, never redeclared: a second copy would fork a
 //      locked contract type (research D-01).
 //   2. `kind` lives on `payload` only, so an entry cannot disagree with its own payload.
@@ -23,7 +23,10 @@ import type { SurveyAnswer } from "./surveyPhaseResult";
 export type DecisionEventKind = "survey-answer" | "editor-action";
 
 /**
- * Whose value the recorded value is. "tool-proposed" means the stored value is the tool's proposal
+ * Whose value the recorded value is. "base-derived" and "hand-set" are reused from
+ * `TouchKeyProvenance` in ./keyboard-ir; "tool-proposed" replaces its "physical-suggested", which is
+ * specific to physical-to-touch propagation and would be wrong on a survey answer.
+ * "tool-proposed" means the stored value is the tool's proposal
  * unmodified; an author who overrode a proposal records "hand-set".
  */
 export type DecisionAgency = "base-derived" | "tool-proposed" | "hand-set";
@@ -53,7 +56,10 @@ export interface DecisionProvenance {
 export type EditorActionType = "gallery_edit" | "mechanism_edit" | "touch_edit";
 
 /**
- * One editor step's activity as counts. An absent count means "not measured", never 0
+ * One editor step's activity as counts, not a transcript: a carve removing three hundred keys is
+ * three hundred in `keysRemoved` and at most EDITOR_ACTION_SAMPLE_LIMIT identifiers in `sample`.
+ * `sampleTruncated` says so when the bound bites, so it is never silent (spec Edge Cases).
+ * A consumer must handle the absent case explicitly. An absent count means "not measured", never 0
  * (specs/055-legible-decision-trail FR-005/FR-005a, research D-06); 0 means measured and unchanged.
  */
 export interface EditorActionSummary {
@@ -82,7 +88,9 @@ export interface DiffHunk {
  * - "lock-gate-dependency": the decision sits behind a lock gate that has already passed.
  * - "no-rederivable-write-path": no pure `mutate()` to re-run, or the seam is disabled (research D-05).
  * - "no-working-copy-yet": the write path exists, but no keyboard existed yet to diff against
- *   (spec 059 FR-012); choosing a base makes the effect appear.
+ *   (spec 059 FR-012); choosing a base makes the effect appear. Distinct from "none" (changed
+ *   nothing) and from both reasons above; reusing "no-rederivable-write-path" here would state
+ *   something false.
  */
 export type ImpactUnavailableReason =
   | "lock-gate-dependency"
@@ -97,9 +105,12 @@ export interface DecisionFileChange {
 }
 
 /**
- * What a decision did to the source. "none" means it changed no source, not an empty "captured"
- * (spec Edge Cases, FR-011). "captured" holds a set of files (specs/055-legible-decision-trail
- * FR-016/FR-018), never empty. `sharedWith` never names the entry itself (research D-10).
+ * What a decision did to the source: three states, all positive statements. "none" means it changed
+ * no source, not an empty "captured", so the trail can say "changed nothing" instead of rendering a
+ * blank diff as if something had failed (spec Edge Cases, FR-011). "captured" holds a set of files (specs/055-legible-decision-trail
+ * FR-016/FR-018), never empty (a capture with no changed file is `{ state: "none" }`); `magnitude`
+ * is the aggregate over `files`. Absent `sharedWith` means this entry is solely responsible, and it
+ * never names the entry itself (research D-10).
  */
 export type DecisionImpact =
   | {
@@ -137,7 +148,11 @@ export interface StartContribution {
   instantiationMode: "new-from-base" | "adapt-existing";
 }
 
-/** A gallery decision's value is the providing module's own type (spec 090); the record only requires JSON. */
+/**
+ * A gallery decision's value is the providing module's own type (spec 090); the record only requires
+ * JSON. Deliberately not a per-module schema: validating module shapes here would couple the record
+ * format to every module's value type and fork the one place that owns them.
+ */
 export type JsonValue =
   | string
   | number
@@ -215,10 +230,14 @@ export const DECISION_RECORD_VERSION = 3 as const;
 /** `stepId` of a decision recorded before any step is known (FR-004). */
 export const PRE_IDENTITY_STEP_ID = "__pre_identity__" as const;
 
-/** Ceiling on `EditorActionSummary.sample` (contract §6). */
+/** Ceiling on `EditorActionSummary.sample` (contract §6). Exported so the recorder and its tests share one literal. */
 export const EDITOR_ACTION_SAMPLE_LIMIT = 12 as const;
 
-/** Ceiling on a `decision` payload's `summary` (spec 090 US5). */
+/**
+ * Ceiling on a `decision` payload's `summary` (spec 090 US5): one human-readable clause, not a dump
+ * of the value, which rides in the payload. Exported so the recording host truncates to the same
+ * literal the schema enforces.
+ */
 export const DECISION_SUMMARY_LIMIT = 200 as const;
 
 /** Unified-diff context lines per hunk (contract §6). */
@@ -234,13 +253,20 @@ export function makeEmptyDecisionRecord(keyboardId: string | null = null): Decis
   };
 }
 
+/**
+ * The `entryId`s a later entry replaces. "Superseded" is a property of the whole record, never of an
+ * entry alone (an entry only names what it replaces), hence one pass over the record.
+ */
 export function supersededEntryIds(entries: readonly DecisionEntry[]): ReadonlySet<string> {
   return new Set(entries.flatMap((e) => (e.supersedes === null ? [] : [e.supersedes])));
 }
 
 /**
  * Entries nothing later replaced, in order. A revisited decision leaves both entries in the record
- * (FR-015), so every surface reporting the current state reads this view.
+ * (FR-015), so every surface reporting the current state reads this view or a decision revised once
+ * counts twice. The latest effective entry is the last element.
+ * Lives in contracts because engine's prSummary and the studio's trail both need it and the engine
+ * cannot import from the studio (`engine-not-to-studio`, .dependency-cruiser.cjs).
  */
 export function effectiveEntries(entries: readonly DecisionEntry[]): readonly DecisionEntry[] {
   const replaced = supersededEntryIds(entries);
@@ -332,9 +358,11 @@ export interface TransplantRuleClone {
 }
 
 /**
- * A severance transplant (data-model.md §5, FR-008). A refused transplant emits no clones and names
- * the cause in `refusalBinding`. A completed one is the only artefact a re-link (FR-029) may delete,
- * consuming exactly its clone list. `layersAffected` is the layer family where arm 0 failed.
+ * A severance transplant (data-model.md §5, FR-008). A refused transplant emits no clones and
+ * `refusalBinding` names the binding that caused it (a shared store/deadkey/key binding, a group/order
+ * conflict, or a target-id collision). A completed one is the only artefact a re-link (FR-029) may delete,
+ * consuming exactly its clone list. `layersAffected` is the layer family where arm 0 failed; other
+ * families keep the K_ id and their rules untouched.
  */
 export interface TransplantRecord {
   recordId: string;

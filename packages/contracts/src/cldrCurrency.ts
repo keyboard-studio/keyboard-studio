@@ -1,9 +1,24 @@
 // CLDR currency-by-territory data (spec 084 Batch 3, criterion 18.7).
-// Territories whose current currency has no CLDR symbol are omitted — criterion 18.7 degrades to
-// Not yet checkable there rather than guessing.
+//
+// Provenance: Unicode CLDR 48 (the version this repo pins — scripts/cldr-version.json), via
+// unicode-org/cldr-json, retrieved 2026-10-14:
+//   - territory -> currencies: cldr-core/supplemental/currencyData.json
+//     (`supplemental.currencyData.region`)
+//   - currency -> symbol: cldr-numbers-full/main/en/currencies.json
+//     (`main.en.numbers.currencies`)
+//
+// Generation rule (deterministic; regenerate, don't hand-edit): for each ISO 3166 alpha-2
+// territory, take the FIRST currency in CLDR's list that is current tender (no `_to` date and
+// `_tender` is not "false"); its symbol is `symbol-alt-narrow` when CLDR gives one, else
+// `symbol`. Territories whose current currency has no CLDR symbol are omitted — criterion 18.7
+// degrades to Not yet checkable there rather than guessing. Copyright (c) 1991-2025 Unicode,
+// Inc.; CLDR data is distributed under the Unicode License v3.
 
+/** One territory's current currency and its CLDR symbol. */
 export interface TerritoryCurrency {
+  /** ISO 4217 currency code (e.g. "XAF"). */
   currency: string;
+  /** CLDR symbol for the currency (e.g. "FCFA", "€", "GH₵"). */
   symbol: string;
 }
 

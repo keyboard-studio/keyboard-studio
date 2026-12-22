@@ -8,19 +8,32 @@
  * independently.
  */
 export interface Attribution {
-  /** Pre-filled from the authenticated GitHub profile's `name` (D7). */
+  /**
+   * Pre-filled from the authenticated GitHub profile's `name` (D7). NEVER the bare `login` handle:
+   * a handle is not a copyright holder. When the profile has no name set, ask rather than
+   * substitute one.
+   */
   authorName: string;
 
   /**
-   * Lands in `.kps <Author URL="mailto:…">`, and pre-fills the Phase F contact question via
+   * Optional contact. Absent when the GitHub profile email is private, which must never block
+   * emission. Lands in `.kps <Author URL="mailto:…">`, and pre-fills the Phase F contact question via
    * SurveyContext (FR-016).
    */
   authorEmail?: string;
 
-  /** Free-text copyright holder (D1), defaulting to `authorName` when blank. */
+  /**
+   * Free-text copyright holder (D1), defaulting to `authorName` when blank.
+   *
+   * One field rather than a structured joint-ownership model, because the corpus expresses joint
+   * holders as prose inside a single line, e.g. "Galaxie Software and SIL Global", "FirstVoices,
+   * SIL International, First Peoples' Cultural Foundation". No shipped keyboard uses two copyright
+   * lines.
+   */
   copyrightHolder: string;
 }
 
+/** The holder string to attribute a keyboard to: the explicit holder when given, otherwise the author. Pure. */
 export function effectiveHolder(a: Attribution): string {
   return a.copyrightHolder.trim() || a.authorName.trim();
 }

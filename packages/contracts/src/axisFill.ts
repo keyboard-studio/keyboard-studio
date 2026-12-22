@@ -11,11 +11,18 @@ import type { DiscoveryAxisVector } from "./axes";
 export type AxisFillSource = "script-class-prior" | "import-derived" | "ir-derived";
 
 /**
- * The prior that produces these must never emit a rule-triggering axis value.
+ * Provenance record for one axis value filled by a default-fill prior rather than elicited from
+ * the survey or derived from an imported `KeyboardIR`. Lets consumers (e.g. a future "why did we
+ * pick this strategy" UI) tell "the user told us" from "we assumed the unmarked default".
+ *
+ * The prior that produces these MUST NEVER emit a rule-triggering / marked axis value — see
+ * `packages/contracts/data/axis-priors.json` and
+ * `packages/engine/src/strategy-selector/default-fill.ts`.
  * @see spec.md §7.2
  */
 export interface AxisFill {
   axis: keyof DiscoveryAxisVector;
+  /** The filled value (the "off/unmarked" state for that axis). */
   value: DiscoveryAxisVector[keyof DiscoveryAxisVector];
   source: AxisFillSource;
 }

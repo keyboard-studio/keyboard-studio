@@ -5,22 +5,35 @@
 // resolver) and §2 (the decision table), and data-model.md §1. Where this module and those
 // documents differ in substance, the documents win and this module is the defect.
 //
-// Every consumer named in FR-003 (coverage, enumeration, carve, placement replay, propagation,
-// scaffolder, the proposer inherit gate, diagnostics) takes production from here. It is built
-// ON the spec 063 rule-join (`buildTouchKeyRuleIndex`). Readings of §1 pinned here:
+// `resolveTouchProduction` answers, for ONE key occurrence in ONE layer-state: what does this key
+// produce, from which source? Every consumer named in FR-003 (coverage, enumeration, carve,
+// placement replay, propagation, scaffolder, the proposer inherit gate, diagnostics) takes
+// production from here; a consumer that classifies by prefix, keycap text, or U_-decode alone is
+// non-conformant. It is built ON the spec 063 rule-join (`buildTouchKeyRuleIndex`), not beside
+// it: bindings, roles, and produced sets come from the index. Readings of §1 pinned here:
 //   - Producing binding. §1's "producing" is the join's `produces` role PLUS a `transitions`
-//     binding whose rule emits a deadkey (§1's record has a `deadkey(name)` output kind for
-//     them). useGroup-only and beep-only transitions remain non-producing.
-//   - Ruled U_ fall-through. For a decodable `U_` id the keystrokes no rule matches fall
-//     through to the U_ decode (§1: "its U_ decode is the production only for keystrokes no
-//     rule matches"), appended as an entry marked `viaFallback: true`.
-//   - State matching is RAW: binding modifier words are the join's upper-cased words (the
-//     canonical vocabulary lives in engine). CAPS/CAPITAL/NCAPS are Lstate words matched
-//     against `TouchKeyState.caps`; a binding naming none is not Lstate-gated.
+//     binding whose rule emits a deadkey — the join classifies deadkey-only outputs as
+//     transitions because they emit no CHARACTERS, but §1's record has a `deadkey(name)` output
+//     kind for them. useGroup-only and beep-only transitions remain non-producing.
+//   - Ruled U_ fall-through. A rule governs only the keystrokes it matches; for a decodable `U_`
+//     id the keystrokes no rule matches fall through to the U_ decode (§1: "its U_ decode is the
+//     production only for keystrokes no rule matches"). The rule arm APPENDS the decode as an
+//     entry marked `viaFallback: true` with condition `"no rule matches"`, so consumers tell it
+//     from rule productions by the typed marker, never by matching the label. Its presence makes
+//     the record context-conditional.
+//   - State matching is RAW: binding modifier words are the join's upper-cased words; the
+//     canonical combo vocabulary (chirality unification, the NCAPS fold) lives in engine, which
+//     contracts cannot import (the same forcing that put the join here). Callers pass state words
+//     in the same raw vocabulary; engine callers canonicalize first. CAPS/CAPITAL/NCAPS are
+//     Lstate words, not modifiers: they are matched against `TouchKeyState.caps`, and a binding
+//     naming none is not gated by the Lstate (Keyman treats CAPITAL as an Lstate orthogonal to the
+//     modifier set).
 //
 // `decideKeyIdForm` is contracts §2 as a pure function: first matching arm wins, tested
-// against the key's full role set (FR-006).
-
+// against the key's full role set (FR-006). It computes no id strings itself beyond reporting the
+// desired output — encoding a U_ id from an output stays with the engine minter
+// (`charToUnicodeKeyId`), the same split `decodeUnicodeKeyId` documents in reverse.
+// Pure, browser-safe, no I/O.
 import type { KeyboardIR, OutputElement, TouchKeyIR } from "./keyboard-ir.js";
 import { listDeadkeys } from "./ir/deadkeys.js";
 import { US_BASE_LAYOUT } from "./ir/usBaseLayout.js";
@@ -54,20 +67,28 @@ export interface TouchProductionEntry {
    * excepts from; `"no rule matches"` marks the ruled-U_ decode fall-through.
    */
   readonly condition?: string;
-  /** Set only on a ruled `U_` key's decode fall-through entry. */
+  /**
+   * Set only on a ruled `U_` key's decode fall-through entry (produced by the U_ decode for
+   * keystrokes no rule matches, NOT by a rule). Consumers (coverage above all) distinguish it by
+   * this marker rather than by its condition label or by re-decoding the id themselves.
+   */
   readonly viaFallback?: true;
 }
 
 export interface TouchKeyProduction {
   readonly productions: readonly TouchProductionEntry[];
   readonly source: TouchProductionSource;
-  /** True when production depends on context: consumers must handle the whole set. */
+  /**
+   * True when production is a function of context, not of state alone — consumers MUST handle the
+   * production set, never collapse it to one output.
+   */
   readonly contextConditional: boolean;
   /** Node ids of all bindings of this id in this state, any role. */
   readonly ruleRefs: readonly string[];
   // False in exactly one case (data-model.md §1): presumptive u-decode (a `nomatch` rule exists,
-  // or any rule binds the id). Caps-state K_ fallback is certain since the T022 probe
-  // (contracts §5).
+  // or any rule binds the id). Caps-state K_ fallback was the second case until the T022 probe
+  // settled it: the fallback fires in caps state (contracts §5), so caps records are certain like
+  // any other k-fallback record.
   readonly fallbackCertain: boolean;
 }
 
@@ -87,8 +108,13 @@ export interface ResolveTouchProductionInputs {
 }
 
 // FR-001: the layer name IS the modifier state on touch. Mirrors the substring grammar of
-// KeymanWeb's `Codes.getModifierState` + `Codes.getStateFromLayer`: chiral words win over the
-// generic `ctrl`/`alt`.
+// KeymanWeb's `Codes.getModifierState` + `Codes.getStateFromLayer` (vendored at
+// packages/engine/src/simulator/vendor/keyman/engine/keyboard/codes.ts): a lower-case substring
+// scan of the layer id; chiral `leftctrl`/`rightctrl`/`leftalt`/`rightalt` win over the generic
+// `ctrl`/`alt`, and `caps` selects the CAPITAL Lstate (every other layer is NCAPS, `caps: false`).
+// Words come back in the rule-join's raw .kmn vocabulary (SHIFT / LCTRL / RCTRL / CTRL / LALT /
+// RALT / ALT). Contracts has no other layer->state mechanism; consumers (diagnostics, coverage)
+// derive state through this function rather than re-scanning layer ids.
 export function touchKeyStateFromLayerId(layerId: string): TouchKeyState {
   const id = layerId.toLowerCase();
   const modifiers = id.includes("shift") ? ["SHIFT"] : [];
@@ -109,6 +135,8 @@ function sortedWords(words: readonly string[]): string[] {
   return [...new Set(words.map((word) => word.trim().toUpperCase()).filter(Boolean))].sort();
 }
 
+// True when a binding's modifier words match the state: the non-caps words must be set-equal, and
+// any caps-family word the binding names must agree with the state's Lstate.
 function appliesInState(binding: TouchKeyRuleBinding, state: TouchKeyState): boolean {
   const words = sortedWords(binding.modifiers);
   const wantsCaps = words.includes("CAPS") || words.includes("CAPITAL");
@@ -131,7 +159,9 @@ function guardCondition(binding: TouchKeyRuleBinding): string {
 
 type Outputs = readonly OutputElement[];
 
-// Deadkey outputs of a `transitions` binding's rule; the join's binding keeps no output elements.
+// Deadkey outputs of a `transitions` binding's rule (a `transitions` binding bears production
+// under §1 only when its rule emits a deadkey). The rule is looked up by node id, which is why the
+// resolver takes the IR alongside the index: the join's binding keeps no output elements.
 function deadkeyOutputs(binding: TouchKeyRuleBinding, maps: IrMaps): TouchProductionOutput[] {
   const outputs: TouchProductionOutput[] = [];
   if (binding.role !== "transitions") return outputs;
@@ -153,7 +183,9 @@ function bindingOutputs(binding: TouchKeyRuleBinding, maps: IrMaps): TouchProduc
 }
 
 // Engine-defined special-function K_ ids produce through KMW's emulation / command / numpad
-// handling, not through rules or the base table (contracts §1). Deliberately conservative.
+// handling, not through rules or the base table (contracts §1). Deliberately conservative: an id
+// NOT listed here falls through to the rule/fallback logic rather than being presumed emulation.
+// Numpad ids (`K_NP0`..`K_NP9`, `K_NPSTAR`, ...) match by prefix in `isEmulationKeyId`.
 const EMULATION_KEY_IDS = ["K_BKSP", "K_ENTER", "K_TAB", "K_LOPT", "K_ROPT"];
 
 export function isEmulationKeyId(id: string): boolean {
@@ -167,14 +199,19 @@ interface IrMaps {
 }
 
 // Memoised per IR object (plan.md Performance Goals: the resolver must stay linear in
-// rules-per-key). Sound because a KeyboardIR is immutable once built: every edit makes a new IR.
+// rules-per-key — rebuilding these maps per call made every call O(all rules), which corpus-scale
+// consumers (coverage, enumeration, the T021 gate) multiply by keys x chars). WeakMap-held and
+// sound because a KeyboardIR is immutable once built: every edit makes a new IR object (and a new
+// rule index), so a stale entry is unreachable through an edited keyboard. A caller that builds a
+// partial IR inline gets its own entry.
 const irMapsCache = new WeakMap<KeyboardIR, IrMaps>();
 
 function irMapsFor(ir: KeyboardIR): IrMaps {
   let maps = irMapsCache.get(ir);
   if (maps === undefined) {
     const outputByNodeId = new Map<string, Outputs>();
-    // A partial IR built for inspection may lack `groups`.
+    // A partial IR built for inspection (e.g. studio-constructed) may omit `groups`: treat a
+    // missing array as no rules, never crash.
     for (const group of ir.groups ?? []) {
       for (const rule of group.rules) outputByNodeId.set(rule.nodeId, rule.output);
     }
@@ -233,8 +270,9 @@ export function resolveTouchProduction(
     }
   }
   if (producing > 0) {
-    // A context-guarded guard/suppresses binding in the same state means the production does
-    // not hold in its context (the Cameroon idiom: the mark is swallowed).
+    // Guard/suppresses carve-outs: a context-guarded non-producing binding applicable in the same
+    // state means the production does NOT hold in its context (the Cameroon idiom: the mark is
+    // swallowed) — the record becomes conditional, with a `none` entry naming the guard.
     const carveOuts = applicable.filter(
       (binding) => (binding.role === "guard" || binding.role === "suppresses") && binding.contextGuarded,
     );
@@ -247,7 +285,9 @@ export function resolveTouchProduction(
     for (const binding of carveOuts) {
       productions.push({ output: { kind: "none" }, condition: guardCondition(binding) });
     }
-    // Ruled U_ fall-through (§1): keystrokes no rule matches reach the U_ decode.
+    // Ruled U_ fall-through (§1): keystrokes no rule matches reach the U_ decode. Appended after the
+    // carve-out marking so that pass never rewrites its condition; an id that does not decode has
+    // no fall-through.
     if (decoded !== undefined) {
       productions.push({
         output: { kind: "text", text: decoded },
@@ -268,7 +308,11 @@ export function resolveTouchProduction(
   }
 
   // 2. U_ decode — a presumption, not a certainty, when a nomatch rule exists or any rule binds
-  // the id in any role or state (§1). The layer switch rides alongside the decode.
+  // the id in any role or state (§1). The layer switch rides ALONGSIDE the decode, as it does a
+  // rule's output in step 1: a U_ key with `nextlayer` types its decoded character and then
+  // switches. This arm must run before the layer-switch-only arm below — when the switch
+  // preempted the decode, every rule-free U_ key carrying a layer return resolved `none`, and the
+  // dead-key scan read working keys as dead.
   if (decoded !== undefined) {
     const presumptive =
       allBindings.length > 0 ||
@@ -277,7 +321,11 @@ export function resolveTouchProduction(
   }
 
   // 3. K_ fallback: the US base table, state 0 / SHIFT only. CAPITAL is an Lstate, not a
-  // modifier, and the fallback does not inspect it (T022 probe, contracts §5).
+  // modifier, and the fallback does not inspect it (T022 probe, contracts §5): KMW's forBaseKeys
+  // gates on Lmodifiers alone, so a caps-state key falls back exactly as the same modifier state
+  // does without caps — state 0 gives the unshifted char, SHIFT the shifted char, any other
+  // modifier state gives none. `state.caps` therefore plays no part here. Emulation ids are NOT
+  // settled here; they keep their own arm below.
   const emulation = family === "K_" && isEmulationKeyId(key.id);
   if (family === "K_" && !emulation) {
     const words = sortedWords(state.modifiers).join(" ");
@@ -288,17 +336,23 @@ export function resolveTouchProduction(
     }
   }
 
-  // 4. The key's own layer switch, when nothing produces.
+  // 4. The key's own layer switch, when nothing produces. This is the T_ dead-key shape (a switch
+  // entry and source `none`), the T_CAM shape, and the spacer/emulation-with-nextlayer shapes.
   if (layerSwitch.length > 0) return record("none", layerSwitch);
   // 5-7. Spacer class is inert; emulation ids produce through the engine; otherwise no fallback
-  // applies. For a producing-class T_ key this record IS the FR-009/FR-023 dead-key finding.
+  // applies: a U_ id that does not decode, a K_ id in a state with no base-table entry, and every
+  // T_ id (T_ has no fallback at all). For a producing-class T_ key this record IS the
+  // FR-009/FR-023 dead-key finding — there is no second definition of dead.
   if (emulation && !isSpacerKeyClass(key.sp)) return record("emulation", []);
   return record("none", [{ output: { kind: "none" } }]);
 }
 
 // The destination decision (contracts §2 / FR-005)
 
-/** The roles a key fills (FR-006). Only `"producer"` produces. */
+/**
+ * The roles a key fills (FR-006). Only `"producer"` produces; layer-switch and subkey-host are
+ * properties carried under whichever arm wins.
+ */
 export type TouchKeyRole =
   | "producer"
   | "layer-switch"
@@ -325,6 +379,7 @@ export interface KeyIdDecision {
   readonly reason: string;
 }
 
+/** An identity the key already carries, when one does. */
 export interface ExistingKeyIdentity {
   readonly id: string;
   readonly form: "K_" | "T_" | "U_";
@@ -350,14 +405,20 @@ export interface KeyIdFormInput {
   /** The mark is the output of a deadkey composition (arm d″). */
   readonly deadkeyComposedMark?: boolean;
   // Per-mark "start of line" box (#2374, replacing spec 104 FR-013's keyboard-wide guard
-  // specification): `true` when ticked (the bare mark may appear at buffer start). Unticked or
-  // absent mints guarded `T_`.
+  // specification): `true` when ticked (the bare mark may appear at buffer start — old `"emit"`).
+  // Unticked or absent (a late-added mark with no survey row) mints guarded `T_` (old `"swallow"`).
   readonly bareMarkAllowed?: boolean;
   /** The keyboard's `&VERSION`, e.g. `"15.0"`. Absent reads as below every floor. */
   readonly keyboardVersion?: string;
 }
 
-/** Decide a key's destination id form — contracts §2, first matching arm wins. */
+/**
+ * Decide a key's destination id form — contracts §2, first matching arm wins.
+ *
+ * Arm 0 is judged only for a K_-linked key: a severed/converted key whose behaviour again equals
+ * the physical key's is FR-029 re-linking's question, offered through its own recorded action,
+ * never decided here.
+ */
 export function decideKeyIdForm(input: KeyIdFormInput): KeyIdDecision {
   const existing = input.existingIdentity;
   const behaviour =
@@ -380,7 +441,8 @@ export function decideKeyIdForm(input: KeyIdFormInput): KeyIdDecision {
   });
 
   // Arm 0 — keep K_ (FR-002), judged only for a K_-linked key (re-linking a severed key is
-  // FR-029's question). Undecidable equality keeps the link: non-interference (FR-004).
+  // FR-029's question). Undecidable equality keeps the link: non-interference (FR-004) — studio
+  // does not sever what it cannot prove differs.
   if (
     (behaviour === "equal" || behaviour === "undecidable") &&
     (existing === undefined || existing.form === "K_")
@@ -394,6 +456,7 @@ export function decideKeyIdForm(input: KeyIdFormInput): KeyIdDecision {
     );
   }
 
+  // Arms a/b — rule logic required.
   if (input.ruleLogicRequired === true) {
     if (existing?.form === "U_") {
       return decision(
@@ -412,7 +475,8 @@ export function decideKeyIdForm(input: KeyIdFormInput): KeyIdDecision {
   const output = input.plainOutput;
   if (output !== undefined) {
     const mint: KeyIdDestination = { form: "U_", action: "mint", output };
-    // Combining marks divert before the plain-output arm.
+    // Arms d″/d′/d — combining marks divert before the plain-output arm: a mark is a plain
+    // character only when no guard and no deadkey route applies to it.
     if (input.isCombiningMark === true) {
       if (input.deadkeyComposedMark === true) {
         return decision(
@@ -432,6 +496,7 @@ export function decideKeyIdForm(input: KeyIdFormInput): KeyIdDecision {
           );
     }
 
+    // Arms c/c′ — plain character or fixed string, no rule logic.
     const codePoints = Array.from(output, (ch) => ch.codePointAt(0) as number);
     // The runtime decoder silently skips C0 (U+0000–U+001F) and C1 (U+0080–U+009F) segments.
     const decodable = codePoints.every((cp) => cp > 0x1f && (cp < 0x80 || cp > 0x9f));
@@ -454,6 +519,7 @@ export function decideKeyIdForm(input: KeyIdFormInput): KeyIdDecision {
     );
   }
 
+  // Arm e — every role non-producing: frame class.
   if (!input.roles.includes("producer")) {
     return decision(
       "e",
@@ -461,6 +527,8 @@ export function decideKeyIdForm(input: KeyIdFormInput): KeyIdDecision {
       { form: "T_", action: "frame" },
     );
   }
+  // A producer with no output specified and no rule-logic flag: the only producer arm left is rule
+  // definition.
   return decision(
     "a",
     "The key has a producing role but no fixed output was specified; its production must be defined by rules (arm a).",

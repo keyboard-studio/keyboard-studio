@@ -175,10 +175,13 @@ export const AxisFillSchema = z.object({
 });
 
 /**
- * Every field is optional because A3a/A7a are alphabetic-only (§7.1); non-alphabetic cells omit
- * them.
- * `markInputOrder` must be `"prefix"` when present — the prior must never emit `"postfix"` (spec
- * §7.2 rule 3a intercept invariant).
+ * One scriptClass x scale cell of `axis-priors.json`: the phase-gated axes the script-class
+ * default-fill prior can supply. Every field is optional because A3a/A7a are alphabetic-only
+ * (§7.1); non-alphabetic cells omit them.
+ *
+ * LOAD-BEARING: `markInputOrder` must be `"prefix"` when present — the prior must never emit
+ * `"postfix"` (spec §7.2 rule 3a intercept invariant). This is enforced structurally by the literal
+ * below, not just by convention.
  */
 export const AxisPriorCellSchema = z.object({
   markInputOrder: z.literal("prefix").optional(),
@@ -188,6 +191,7 @@ export const AxisPriorCellSchema = z.object({
   remapPosture: z.literal("addition").optional(),
 });
 
+/** The full on-disk prior: scriptClass -> scale -> {@link AxisPriorCellSchema}. */
 export const AxisPriorTableSchema = z.record(
   ScriptClassSchema,
   z.record(ScaleSchema, AxisPriorCellSchema),
@@ -195,7 +199,11 @@ export const AxisPriorTableSchema = z.record(
 
 /**
  * Mirror of `TouchKeyIR.provenance` (keyboard-ir.ts) — the per-touch-key placement origin
- * (spec-014 FR-008).
+ * (spec-014 FR-008). Optional on the key (use `TouchKeyProvenanceSchema.optional()` where a
+ * TouchKeyIR is validated); an absent value deserializes to the conservative `"hand-set"` default.
+ *
+ * NOTE: distinct from the import-attribution `ProvenanceEntrySchema` in provenance.ts — this is
+ * per-touch-key placement provenance, not source attribution.
  */
 export const TouchKeyProvenanceSchema = z.enum([
   "base-derived",
@@ -208,7 +216,9 @@ export const IRNodeRefSchema = z.object({
   nodeId: z.string(),
 });
 
-// Touch layout (spec-014 US3 — durable per-key provenance round-trip).
+// Touch layout (spec-014 US3 — durable per-key provenance round-trip). These mirror `TouchKeyIR` /
+// `TouchLayoutIR` (keyboard-ir.ts). `TouchKeyIRSchema` is self-recursive (`sk`/`flick`/`multitap`),
+// so it is declared with an explicit z.ZodType annotation + a `z.lazy()` getter.
 // The provenance field is `.optional()` and, when absent, deserializes to the conservative
 // `"hand-set"` default (FR-009/SC-007) via the `defaultProvenance()` convention — encoded here as
 // a `.transform()` so a parsed key always carries a tag.
@@ -234,12 +244,18 @@ type LooseOptional<T> = T extends (infer U)[]
   ? LooseOptional<U>[]
   : T extends object
     ? {
+        // Required keys stay exact; optional keys (detected by comparing the single-key Pick
+        // against its Required form — a key is optional iff making it required changes the type)
+        // gain `| undefined` to match zod `.optional()` output under exactOptionalPropertyTypes.
         [K in keyof T]: Pick<T, K> extends Required<Pick<T, K>>
           ? LooseOptional<T[K]>
           : LooseOptional<T[K]> | undefined;
       }
     : T;
 
+// `TouchKeyIR` is self-recursive (`sk`/`flick`/`multitap`); `z.lazy()` carries the self-reference
+// and the `LooseOptional` annotation breaks the inference cycle while staying pinned to the
+// contract shape (see helper doc above).
 export const TouchKeyIRSchema: z.ZodType<LooseOptional<TouchKeyIR>> = z.lazy(() =>
   z.object({
     nodeId: z.string(),
@@ -254,9 +270,13 @@ export const TouchKeyIRSchema: z.ZodType<LooseOptional<TouchKeyIR>> = z.lazy(() 
     hint: optionalString,
     output: optionalString,
     nextlayer: optionalString,
-    // Per-key modifier override and longpress preselect (spec 063 FR-030).
+    // Per-key modifier override and longpress preselect (spec 063 FR-030). Both are plain wire
+    // fields the parser previously dropped; `layer` is additionally what disambiguates a duplicate
+    // key id within one layer.
     layer: optionalString,
     default: z.boolean().optional(),
+    // Free-text best-effort surface carrying the same wire `layer` value as `layer` above; read by
+    // the engine's layerClass/mining consumers.
     layerAnnotation: optionalString,
     sk: z.array(TouchKeyIRSchema).optional(),
     // Explicit per-direction shape (not Object.fromEntries) so the inferred
@@ -283,7 +303,7 @@ export const TouchKeyIRSchema: z.ZodType<LooseOptional<TouchKeyIR>> = z.lazy(() 
     fontsize: optionalString,
     dk: optionalString,
     // Wire-format encoding preservation for sp/width/pad (#2083): the source form (string vs
-    // number) so the emitter writes it back without re-encoding.
+    // number) so the emitter writes it back without re-encoding. Absent on synthesized keys.
     spWire: z.union([z.string(), z.number()]).optional(),
     widthWire: z.union([z.string(), z.number()]).optional(),
     padWire: z.union([z.string(), z.number()]).optional(),
@@ -304,7 +324,7 @@ export const TouchLayoutIRSchema = z.object({
         z.object({
           id: z.string(),
           // Source row id, preserved so the emitter writes it back instead of regenerating `rowIdx
-          // + 1` (#2083).
+          // + 1` (#2083). Absent on synthesized rows.
           rows: z.array(z.object({ id: z.number().optional(), keys: z.array(TouchKeyIRSchema) })),
         }),
       ),
@@ -343,7 +363,8 @@ const ProvenanceEntrySchema = z.object({
   notes: optionalString,
 });
 
-// Pattern — the Day-1 contract (spec §5).
+// Pattern — the Day-1 contract (spec §5). Strict: unknown keys are stripped, `category` is the
+// closed PatternCategory enum.
 
 export const PatternSchema = z.object({
   id: z.string(),
@@ -373,9 +394,13 @@ export const PatternSchema = z.object({
 });
 
 // KeyboardIR — top-level runtime schema (spec-014 US3).
+// The full IR carries many node types (header/stores/groups/comments/raw/recognizedPatterns) that
+// do not yet have hand-written zod mirrors; minting a strict schema for all of them is out of scope
+// for this cycle (and would risk rejecting valid in-memory IRs the rest of the pipeline produces).
 // This schema therefore validates the touch surface PRECISELY — the spec-014 durability target —
 // via `TouchLayoutIRSchema`, and is permissive (`.passthrough()`) on the remaining top-level
-// fields so existing IRs round-trip unchanged.
+// fields so existing IRs round-trip unchanged. As those other node types gain schemas they can be
+// tightened here without a breaking change to the touch contract.
 // `touchLayout` is `.optional()` (additive — an IR with no touch layout is valid); when present,
 // every touch key's provenance is materialised to its `hand-set` default if absent (FR-009).
 
@@ -398,7 +423,8 @@ export const KeyboardIRSchema = z
   })
   .passthrough();
 
-// Criterion — the §11 four-band catalog (spec §14 Decision 4).
+// Criterion — the §11 four-band catalog (spec §14 Decision 4). Discriminated on `band`; each
+// variant carries only its own automation hook.
 
 const baseCriterionShape = {
   id: z.string(),
@@ -414,8 +440,15 @@ export const CriterionSchema = z.discriminatedUnion("band", [
   z.object({ ...baseCriterionShape, band: z.literal("red-checklist"), preSubmitChecklistText: z.string() }),
 ]);
 
-// Permissive mirror of PatternSchema for authored YAML (numeric ids and dates,
-// raw category names, nulls, extra keys); toPattern() normalises it.
+// Raw (YAML-tolerant) pattern input schema. Relocated here from
+// engine/src/pattern-library/patternSchema.ts so the contract root owns the single definition; the
+// engine re-exports this as `PatternSchema` for its `@keyboard-studio/engine/pattern-schema`
+// subpath (consumed by the loader and the studio's browser pattern library).
+//
+// Permissive on purpose: authored YAML uses numeric ids/dates, raw category directory names,
+// explicit `null` for absent fragments, and carries extra content-only keys. The loader's
+// toPattern() normalises a parsed RawPattern into a strict Pattern (validate the result with
+// PatternSchema above).
 const RawPatternQuestionSchema = z.object({
   id: z.string(),
   prompt: z.string(),
@@ -438,7 +471,9 @@ export const RawPatternSchema = z
     combinesWith: stringList.optional(),
     questions: z.array(RawPatternQuestionSchema),
     kmnFragment: z.string(),
-    // Authored YAML writes an explicit `null` for "no fragment".
+    // Authored YAML uses explicit `null` to mark "no touch/reorder fragment"; accept null (not just
+    // undefined) so those patterns load. toPattern() coerces null -> omitted, since Pattern types
+    // these as `?: string`.
     touchLayoutFragment: z.string().nullish(),
     reorderRules: z.string().nullish(),
     tests: z.array(TestVectorSchema),
@@ -462,11 +497,21 @@ type ProvenanceItem = { keyboard: string; rule?: string; notes?: string };
 const stringOrUndefined = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 /**
- * The one RawPattern -> Pattern normalisation, shared by the node and browser
- * loaders: ids and dates become strings, and absent or `null` optional fields
- * are left out (a `null` demo is kept).
+ * Map a validated RawPattern to the contracts Pattern shape by delegating to `makePattern`, which
+ * handles all optional-field spreading internally (satisfying `exactOptionalPropertyTypes`). Each
+ * optional field is hoisted into a typed local before being passed so that
+ * `exactOptionalPropertyTypes` sees a narrowed non-undefined value rather than `T | undefined`.
+ *
+ * Single source of truth for RawPattern -> Pattern normalisation, imported by both the engine's
+ * node loader (`engine/src/pattern-library/loader.ts`) and the studio's browser loader
+ * (`studio/src/lib/browserPatternLibrary.ts`) so the two environments cannot silently diverge on
+ * how a YAML pattern becomes a `Pattern`. It has no `node:fs`/Vite dependency, so importing it into
+ * the browser bundle is safe. Ids and dates become strings; absent or `null` optional fields are
+ * left out (a `null` demo is kept).
  */
 export function toPattern(data: RawPattern): Pattern {
+  // Optional fields: null (authored "no fragment") and undefined both coerce to omitted — Pattern
+  // types these as `?: string`, so only a real string is forwarded.
   const optional = stripUndefined({
     strategyId: data.strategyId as StrategyId | undefined,
     combinesWith: data.combinesWith as StrategyId[] | undefined,
@@ -495,12 +540,15 @@ export function toPattern(data: RawPattern): Pattern {
   } as PatternInit);
 }
 
-// ConfirmedAlphabet + PlacementWorklist (spec 071 marks question series).
+// ConfirmedAlphabet + PlacementWorklist (spec 071 marks question series). Mirrors of the additive
+// contract types in confirmedAlphabet.ts — the three-store alphabet model and the mechanism-gallery
+// handoff. Validated at the session/phase-result boundaries where the stores are persisted.
 
 export const DeclaredRoleSchema = z.enum(["letter", "mark"]);
 
 export const AttestedStackSchema = z.object({
   base: nonEmptyString,
+  // Order-preserving: closest-to-base first; at least one mark per stack.
   marks: z.array(nonEmptyString).min(1),
   // Pair-level provenance (#1784): only text-sample evidence is recorded explicitly; absent =
   // attested by non-text means.
@@ -536,14 +584,16 @@ export const PlacementWorklistSchema = z.object({
   bareMarkAllowed: z.record(z.string(), z.boolean()).optional(),
 });
 
-// The S4 whole-keyboard output-form decision (spec 071).
+// The S4 whole-keyboard output-form decision (spec 071). Carried on
+// SurveyPhaseResult/SurveySession as `marksOutputForm`.
 export const OutputFormSchema = z.enum(["ready-made", "base-plus-mark"]);
 
 // The S4 backspace decision (issue #2302; spec 071 amendment 2026-10-19): its own axis alongside
-// the output form.
+// the output form. Carried on SurveyPhaseResult/SurveySession as `marksBackspace`.
 export const BackspaceBehaviourSchema = z.enum(["peel", "whole-stack"]);
 
-// The context-tolerance station's decision (spec 078).
+// The context-tolerance station's decision (spec 078). Carried on SurveyPhaseResult/SurveySession
+// as `marksContextTolerance`.
 export const MarksContextToleranceDecisionSchema = z.object({
   decision: z.enum(["accept", "partial", "decline"]),
   acceptedSiteIds: stringList,
@@ -554,7 +604,9 @@ export const MarksContextToleranceDecisionSchema = z.object({
   origin: z.enum(["default", "asked"]).optional(),
 });
 
-// The single authoritative key-budget determination (spec 052, keyBudget.ts).
+// The single authoritative key-budget determination (spec 052, keyBudget.ts). The band ids are the
+// PROGRAMMATIC form — axis A7's display strings are a projection of these, never the other way
+// round.
 export const KeyBudgetBandSchema = z.enum(["many", "ralt-only", "fully-booked"]);
 
 export const KeyBudgetSchema = z.object({
@@ -601,7 +653,8 @@ export const EditorActionTypeSchema = z.enum(["gallery_edit", "mechanism_edit", 
 
 // `.optional()`, never `.default(0)` — a default would re-introduce, at the record boundary,
 // exactly the "unmeasured reads as zero" coercion FR-005a forbids
-// (specs/055-legible-decision-trail research D-06).
+// (specs/055-legible-decision-trail research D-06). Absent = not measured; present `0` = measured,
+// unchanged.
 export const EditorActionSummarySchema = z.object({
   keysRemoved: count.optional(),
   keysAdded: count.optional(),
@@ -639,8 +692,9 @@ export const DecisionImpactSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("none") }),
   z.object({
     state: z.literal("unavailable"),
-    // `no-working-copy-yet` is spec 059 FR-012: a decision recorded before instantiation, whose
-    // effect is not yet resolvable rather than permanently unavailable.
+    // Mirrors ImpactUnavailableReason. `no-working-copy-yet` is spec 059 FR-012: a decision
+    // recorded before instantiation, whose effect is not yet resolvable rather than permanently
+    // unavailable.
     reason: z.enum([
       "lock-gate-dependency",
       "no-rederivable-write-path",
@@ -649,7 +703,9 @@ export const DecisionImpactSchema = z.discriminatedUnion("state", [
   }),
 ]);
 
-// Enumerated per `answerType`, so a value of the wrong type fails validation.
+// The survey-answer payload is enumerated per `answerType` rather than typed as one loose `value`,
+// so the value discipline the contract derives from SurveyAnswer is enforced at runtime too: a
+// `boolean` question carrying a string is a validation failure here, not a surprise downstream.
 const SURVEY_ANSWER_BASE = { kind: z.literal("survey-answer"), questionId: nonEmptyString };
 
 export const StartContributionSchema = z.object({
@@ -666,7 +722,8 @@ export const StartContributionSchema = z.object({
 
 // Any JSON value (spec 090 US5, D-090-48): a `decision` payload's `value` is the providing
 // module's own value type, and the record validates only that it is JSON — never a per-module
-// shape (see JsonValue in decisionRecord.ts).
+// shape (see JsonValue in decisionRecord.ts). Recursive via z.lazy; the explicit ZodType annotation
+// is what keeps the inferred type the contract's JsonValue rather than `unknown`.
 export const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.string(),
@@ -696,6 +753,8 @@ export const DecisionPayloadSchema = z.union([
     kind: z.literal("decision"),
     decisionId: nonEmptyString,
     value: JsonValueSchema,
+    // Bounded at the same literal the recording host truncates to (DECISION_SUMMARY_LIMIT in
+    // decisionRecord.ts): one clause, never a rendering of the value.
     summary: nonEmptyString.max(DECISION_SUMMARY_LIMIT),
     disposition: z.literal("seed-derivation-failed").optional(),
     dispositionErrorClass: nonEmptyString.max(100).optional(),
@@ -709,7 +768,8 @@ export const DecisionEntrySchema = z.object({
   provenance: DecisionProvenanceSchema,
   recordedAt: count,
   supersedes: nonEmptyString.nullable(),
-  // Absent = never captured; null = captured then shed.
+  // Absent = never captured; null = captured then shed. Both are legal reads, and the trail says
+  // different things about them, so the schema must admit both rather than collapsing them.
   impact: DecisionImpactSchema.nullable().optional(),
 });
 
@@ -841,7 +901,9 @@ export const IRRuleOwnershipSchema = z
     path: ["ownedByBehaviour"],
   });
 
-// Layout-tab edits (spec 117, contracts/layout-ops.md) — layoutOps.ts and kmnEdits.ts mirrors.
+// Layout-tab edits (spec 117, contracts/layout-ops.md) — layoutOps.ts and kmnEdits.ts mirrors. The
+// `kmn-edits` decision persists with the decision set, so a value this build writes must be one it
+// can read back.
 
 export const ModifierTokenSchema = z.enum([
   "SHIFT",
@@ -896,7 +958,9 @@ export const LayoutOperationSchema = z.discriminatedUnion("op", [
   z.object({ ...layoutOpBase, op: z.literal("decline-case-partner"), partner: nonEmptyString }),
 ]);
 
-// Code-tab edits (spec 117 US8, contracts/code-edits.md).
+// Code-tab edits (spec 117 US8, contracts/code-edits.md). IR nodes and stores are persisted whole;
+// their shapes are owned by the codec and written only by this build, so they are checked
+// structurally (an object with the fields every consumer reads) rather than field by field.
 
 const IRNodeSchema = z.custom<IRNode>(
   (v) =>
