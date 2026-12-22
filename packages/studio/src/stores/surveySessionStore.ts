@@ -80,7 +80,7 @@ export type CharactersSubStage = "prefill" | "B";
 // TouchSeedSource — the author's choice at the touch_seed_source fork
 // (spec 035 FR-006 / contracts/seed-source-fork.md): Import & adapt the
 // base's shipped touch layout, vs reseed a fresh phone projection from the
-// desktop work. Null means no choice has been recorded yet (fork memory, R12).
+// hardware-layout work. Null means no choice has been recorded yet (fork memory, R12).
 // ---------------------------------------------------------------------------
 
 export type TouchSeedSource = "import-adapt" | "reseed-from-desktop";

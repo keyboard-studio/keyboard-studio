@@ -10,7 +10,9 @@
 //   - IRGroup nodes: the entire group (header + all rules + its group-owned
 //     RawKmnFragment nodes) is dropped.
 //   - IRRule nodes: the specific rule is dropped from its parent group.
-//   - IRStore nodes: the store is dropped.
+//   - IRStore nodes: the store is dropped, subject to the outs() ruling in
+//     carveCascade (strip + notice, block with visible conflict, or remove
+//     the referencing rule — never a dangling outs() reference).
 //   - RawKmnFragment nodes: the raw fragment is dropped.
 //   - IRComment nodes: not individually deleteable via carve, but a comment
 //     anchored to a deleted node follows it out (see carveCascade's header).
@@ -31,6 +33,7 @@
 
 import type { IRGroup, IRHeader, IRStore, KeyboardIR } from "@keyboard-studio/contracts";
 import { resolveCarveCascade } from "./carveCascade.js";
+import { canonicalStoreName, stripStoreBodyOutsRefs } from "./storeOutsRefs.js";
 import { findSystemStoreByUppercaseName } from "../ir-query/index.js";
 
 /**
@@ -59,6 +62,28 @@ export function carveFilterIr(
   startIr: KeyboardIR,
   deletedNodeIds: ReadonlySet<string>,
 ): KeyboardIR {
+  return carveFilterIrDetailed(startIr, deletedNodeIds).ir;
+}
+
+/** {@link carveFilterIr} plus the outs()-cascade report (see carveCascade). */
+export interface CarveFilterIrResult {
+  ir: KeyboardIR;
+  /** Visible conflicts: store deletions blocked by a surviving outs() reference. */
+  warnings: string[];
+  /** Informational cascade steps: strips, emptied composites, removed rules. */
+  notices: string[];
+}
+
+/**
+ * {@link carveFilterIr} with the cascade's warnings/notices surfaced. The
+ * pipeline and VFS paths use this so a blocked store deletion or a stripped
+ * outs() reference is never silent; the bare-IR wrapper above is for
+ * callers with no report channel (a blocked store simply survives there).
+ */
+export function carveFilterIrDetailed(
+  startIr: KeyboardIR,
+  deletedNodeIds: ReadonlySet<string>,
+): CarveFilterIrResult {
   const cascade = resolveCarveCascade(startIr, deletedNodeIds);
 
   // FR-021 (T015): suppression-owned rules are never carve targets. A block
@@ -98,10 +123,19 @@ export function carveFilterIr(
       return { ...g, rules: filteredRules };
     });
 
-  // Filter deleted stores.
-  const stores = startIr.stores.filter((s) => !cascade.deletedStoreIds.has(s.nodeId));
+  // Filter deleted stores; strip outs(deleted) items from surviving
+  // composites (the cascade resolved which strips are safe — see its
+  // header ruling). A composite the cascade itself deleted is already
+  // filtered out above, so its strip record is inert here.
+  const canon = canonicalStoreName(startIr);
+  const stores = startIr.stores
+    .filter((s) => !cascade.deletedStoreIds.has(s.nodeId))
+    .map((s) => {
+      const doomed = cascade.strippedOutsRefs.get(s.nodeId);
+      return doomed === undefined ? s : stripStoreBodyOutsRefs(s, doomed, canon).store;
+    });
 
-  return {
+  const ir: KeyboardIR = {
     ...startIr,
     header: reconcileHeaderSystemStores(
       reconcileEntryPoints(startIr.header, groups),
@@ -120,6 +154,7 @@ export function carveFilterIr(
     // path in lockstep with carveViaSplice's comment handling.
     comments: startIr.comments.filter((c) => !deletedCommentIds.has(c.nodeId)),
   };
+  return { ir, warnings: cascade.warnings, notices: cascade.notices };
 }
 
 /**

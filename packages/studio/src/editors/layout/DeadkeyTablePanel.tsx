@@ -133,7 +133,7 @@ export function DeadkeyTablePanel({ deadkeyId, layers, onViewInCode, onShowAfter
       case "no-key":
         return t({ id: "editor.layout.deadkey.table.noKey", message: "Enter the key this combination is typed on." });
       case "locked":
-        return t({ id: "editor.layout.deadkey.table.refusedLocked", message: "This desktop layout is complete, so combinations cannot be changed here." });
+        return t({ id: "editor.layout.deadkey.table.refusedLocked", message: "This hardware layout is complete, so combinations cannot be changed here." });
       case "not-compiled":
         return t({ id: "editor.layout.deadkey.table.refusedNotCompiled", message: "The keyboard has not compiled, so the change was not made. Fix the compile errors first." });
       case "read-only":

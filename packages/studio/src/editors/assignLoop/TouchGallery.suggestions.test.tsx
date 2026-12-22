@@ -346,7 +346,7 @@ describe("TouchGallery — suggestion card variants", () => {
 // Suggestion gate — already-reachable-on-touch suppresses the redundant
 // suggestion card.
 //
-// Bug: a "re-seed from desktop" reseed can place a character directly onto a
+// Bug: a "re-seed from hardware layout" reseed can place a character directly onto a
 // longpress sub-key (engine/src/pattern-apply/applyDesktopModifications.ts's
 // placement pass — a Phase C letter whose host key is already occupied lands
 // as an `sk[]` alternate). The `suggestion` memo's desktop-assignment (`da`)

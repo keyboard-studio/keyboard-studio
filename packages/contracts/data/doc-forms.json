@@ -171,7 +171,7 @@
     "methodTouch": "touch long-press or flick",
     "noteMarksPrefix": "Marks are typed before the letter they belong to.",
     "noteMarksPostfix": "Marks are typed after the letter they belong to.",
-    "noteTouchFromDesktop": "The touch layout was generated from the desktop layout.",
+    "noteTouchFromDesktop": "The touch layout was generated from the hardware layout.",
     "noteTouchAdapted": "The touch layout was adapted from {name}.",
     "noteRemovedSwallow": "{count} characters of {name} were removed; those keys now do nothing.",
     "noteRemovedPassThrough": "{count} characters of {name} were removed; those keys now type what the computer's own layout gives.",

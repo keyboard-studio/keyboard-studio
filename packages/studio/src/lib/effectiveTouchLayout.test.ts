@@ -54,7 +54,7 @@ describe("deriveTouchEmission (R11 gate)", () => {
     expect(Object.keys(JSON.parse(json!) as object)).toEqual(["tablet"]);
   });
 
-  it("emits for import-adapt when the desktop work has mods", () => {
+  it("emits for import-adapt when the hardware-layout work has mods", () => {
     const mods = { removals: ["a"], placements: [] };
     expect(deriveTouchEmission(source({ mods }), []).json).not.toBeNull();
   });

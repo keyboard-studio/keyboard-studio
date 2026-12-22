@@ -89,7 +89,7 @@ export const TOUCH_JOIN_IDS = {
   blank: "T_BLANK",
   /** Frame key with a `*`-prefixed label — ruleless by design. */
   frame: "T_FRAME",
-  /** The one genuinely dead key: no rule, no nextlayer, producing sp class. */
+  /** The one genuinely misleading key: no rule, no nextlayer, producing sp class. */
   dead: "T_NORULE",
   /** Longpress host with `U_` sub-keys and a flick. */
   longpressBase: "T_0021",
@@ -283,7 +283,7 @@ function makeMainGroupRules(): IRRule[] {
       TOUCH_JOIN_PRODUCED.caseTest,
     ),
 
-    // --- the duplicate pairs are given rules so they are not ALSO dead keys ---
+    // --- the duplicate pairs are given rules so they are not ALSO misleading keys ---
     producingRule("rule#dup", TOUCH_JOIN_IDS.duplicate, TOUCH_JOIN_PRODUCED.duplicate),
     producingRule(
       "rule#layerdup",
@@ -361,7 +361,7 @@ function makePhoneLayers(): TouchLayoutIR["platforms"][number]["layers"] {
             // `◌̀` keycap: the U+25CC strip must additively credit U+0300 here.
             key(TOUCH_JOIN_IDS.mark, { text: "◌̀" }),
             key(TOUCH_JOIN_IDS.multiChar, { text: "FCFA" }),
-            // `> nul` + nextlayer: exempt from the dead-key check twice over.
+            // `> nul` + nextlayer: exempt from the misleading-key check twice over.
             key(TOUCH_JOIN_IDS.suppressed, { text: "CAM", nextlayer: TOUCH_JOIN_LAYERS.symbol }),
             // Same under-credit shape as the mark key, on a physical key id.
             key(TOUCH_JOIN_IDS.physicalMark, { text: "◌̀" }),
@@ -385,7 +385,7 @@ function makePhoneLayers(): TouchLayoutIR["platforms"][number]["layers"] {
               sp: 1,
               nextlayer: TOUCH_JOIN_LAYERS.shift,
             }),
-            // THE one genuinely dead key: producing sp class, no nextlayer, no rule.
+            // THE one genuinely misleading key: producing sp class, no nextlayer, no rule.
             key(TOUCH_JOIN_IDS.dead, { text: "ŋ" }),
           ],
         },
@@ -413,7 +413,7 @@ function makePhoneLayers(): TouchLayoutIR["platforms"][number]["layers"] {
             key(TOUCH_JOIN_IDS.caseTest, { text: "x" }),
             // A bare dotted circle: load-bearing negative case for the U+25CC
             // strip, which must not strip this to empty. sp:1 keeps it out of
-            // the dead-key check without making it non-interactive.
+            // the misleading-key check without making it non-interactive.
             key("T_DOTTED", { text: "◌", sp: 1 }),
           ],
         },
@@ -506,7 +506,7 @@ export interface TouchKeyRuleJoinFixtureOptions {
    * Drop the opaque `RawKmnFragment`, so `opaqueFragmentCount === 0`.
    *
    * Needed by every test of a behaviour that DEGRADES when an opaque fragment is
-   * present (the dead-key hint downgrade, the synthesis warn-and-confirm gate):
+   * present (the misleading-key hint downgrade, the synthesis warn-and-confirm gate):
    * such a test must be able to assert the un-degraded path too, or it only ever
    * proves the degraded one.
    */

@@ -13,7 +13,7 @@ afterEach(cleanup);
 
 function renderSplash(overrides: Partial<Parameters<typeof GalleryIntroSplash>[0]> = {}) {
   const props = {
-    eyebrow: "Getting started · Desktop",
+    eyebrow: "Getting started · Hardware",
     title: "Welcome to the Test Gallery",
     body: <>Body copy goes here.</>,
     bullets: [<>First bullet.</>, <>Second bullet.</>],
@@ -28,7 +28,7 @@ function renderSplash(overrides: Partial<Parameters<typeof GalleryIntroSplash>[0
 describe("GalleryIntroSplash", () => {
   it("renders eyebrow, title, body, and every bullet", () => {
     renderSplash();
-    expect(screen.getByText(/Getting started · Desktop/)).toBeTruthy();
+    expect(screen.getByText(/Getting started · Hardware/)).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1, name: /Welcome to the Test Gallery/ })).toBeTruthy();
     expect(screen.getByText(/Body copy goes here/)).toBeTruthy();
     expect(screen.getByText(/First bullet/)).toBeTruthy();

@@ -313,7 +313,7 @@ describe("TouchSeedSourcePanel — default selection", () => {
     expect(screen.getByTestId("seed-source-reseed").getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("defaults to Reseed from desktop when the base has no touch layout", () => {
+  it("defaults to Reseed from hardware layout when the base has no touch layout", () => {
     seedStart(); // no touch-layout file
     render(<TouchSeedSourceHost onComplete={() => undefined} onBack={() => undefined} />, { withStepNav: true });
 
@@ -846,7 +846,7 @@ describe("TouchSeedSourcePanel — derivation failure disposition", () => {
 
     const note = screen.getByTestId("seed-source-preview-error");
     expect(note.textContent).toContain("kept as-is");
-    expect(note.textContent).toContain("Reseed from desktop");
+    expect(note.textContent).toContain("Reseed from hardware layout");
 
     fireEvent.click(screen.getByTestId("seed-source-confirm"));
     expect(recordedSeed()).toBe("import-adapt");

@@ -57,7 +57,7 @@ export interface ResolveImpactDeps {
    * no working copy.
    */
   getWorkingIR: () => KeyboardIR | null;
-  /** Whether the desktop layout lock has already passed. */
+  /** Whether the hardware layout lock has already passed. */
   isDesktopLocked: () => boolean;
   /** Whether a touch layout has been built (the touch lock's observable). */
   isTouchLocked: () => boolean;

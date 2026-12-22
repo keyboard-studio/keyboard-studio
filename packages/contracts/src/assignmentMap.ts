@@ -22,7 +22,7 @@ export type AssignmentScope =
 /**
  * The map is computed once per modality (§7.7, §8 "Gallery instantiation").
  * `physical` assignments emit `.kmn` rules + `.kvks`; `touch` assignments
- * emit `.keyman-touch-layout` and are derived from the locked desktop layout.
+ * emit `.keyman-touch-layout` and are derived from the locked hardware layout.
  */
 export type Modality = "physical" | "touch";
 

@@ -164,7 +164,7 @@ describe("A2 tradeoff copy", () => {
     expect(ALLOW_RISK_COPY).toContain("always does something");
     expect(ALLOW_RISK_COPY).toContain("varies by computer");
     expect(BLOCK_RISK_COPY).toContain("does nothing");
-    expect(BLOCK_RISK_COPY).toContain("dead key");
+    expect(BLOCK_RISK_COPY).toContain("expected a character");
   });
 
   it("never uses the retired one-sided slogan", () => {

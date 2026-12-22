@@ -540,7 +540,7 @@ export function KeyGrid({
       ? t({
           id: "editor.assignLoop.keyGrid.provenanceDerivedFromDesktop",
           message:
-            "This layout was generated automatically from your keyboard's desktop layout.",
+            "This layout was generated automatically from your keyboard's hardware layout.",
         })
       : provenance === "imported-existing"
         ? t({

@@ -30,7 +30,7 @@
 //
 // Fixture: bambara (Mande, Mali — see docs/keyboard-index.md), the same base
 // touch-derivation-us1/us2 and touch-key-assign already use. Unlike
-// touch-key-assign.spec.ts, this spec does NOT choose "Reseed from desktop":
+// touch-key-assign.spec.ts, this spec does NOT choose "Reseed from hardware layout":
 // SC-006 is a claim about fidelity to a SHIPPED layout, so the walk must take
 // bambara's own default "Import & adapt" branch (Case B, the raw-JSON path) —
 // a reseeded layout has no shipped source to be faithful to.

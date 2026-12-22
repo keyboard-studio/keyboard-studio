@@ -252,13 +252,13 @@ describe("MechanismGallery — heading", () => {
     expect(screen.getByRole("heading", { level: 1, name: /Mechanism Gallery/i })).toBeTruthy();
   });
 
-  it("renders 'Desktop' as a subheading label in the header area", async () => {
+  it("renders 'Hardware' as a subheading label in the header area", async () => {
     seedInventory(["á"]);
     await act(async () => {
       render(<MechanismGallery selectedStartKeyboard={basicKbdus} />, { withStepNav: true });
     });
-    // "Desktop" is rendered as a <span> sibling to the <h1> (not inside it).
-    expect(screen.getByText(/^Desktop$/i)).toBeTruthy();
+    // "Hardware" is rendered as a <span> sibling to the <h1> (not inside it).
+    expect(screen.getByText(/^Hardware$/i)).toBeTruthy();
   });
 });
 

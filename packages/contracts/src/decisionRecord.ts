@@ -329,14 +329,14 @@ export interface GuardSpecification {
   supersedes: string | null;
 }
 
-/** The repair actions FR-009 offers for a dead (rule-free producing) T_ key. */
+/** The repair actions FR-009 offers for a misleading (rule-free producing) T_ key. */
 export type RepairAction = "convert-to-u" | "mint-and-rule" | "blank";
 
 /** "unvisited" is a real, recorded outcome (FR-015). */
 export type RepairOutcome = "applied" | "changed" | "declined" | "unvisited";
 
 /**
- * A dead-key repair proposal (data-model.md §4, FR-009). A repair is applied only after an
+ * A misleading-key repair proposal (data-model.md §4, FR-009). A repair is applied only after an
  * "applied" or "changed" outcome is recorded; "unvisited" at download passes the key through with
  * its warning listed at Output (the FR-015 ruling: preselection is never consent).
  */

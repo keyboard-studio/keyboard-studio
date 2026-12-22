@@ -130,7 +130,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 /**
  * The structural minimum this module reads from a cell: identity plus the
  * raw `padPct`/`widthPct` geometry. `KeyGridCellViewModel` satisfies it, and
- * so does any other grid (e.g. the desktop layout grid) that carries the
+ * so does any other grid (e.g. the hardware layout grid) that carries the
  * same fields, so this hook is not tied to the touch view model.
  */
 export interface GridNavCell {

@@ -1444,7 +1444,7 @@
     "id": "18.15-touch-desktop-output-parity",
     "section": "18. Design heuristics (DISCUS)",
     "band": "yellow-survey",
-    "description": "Every character produced by the touch layout is produced identically by the desktop rules and vice versa (judgment call; compare compiled behavior)",
+    "description": "Every character produced by the touch layout is produced identically by the hardware rules and vice versa (judgment call; compare compiled behavior)",
     "surveyQuestionId": "touch-desktop-output-parity"
   },
   {

@@ -17,6 +17,8 @@ import { parse } from "../codec/parse.js";
 import { emit } from "../codec/emit.js";
 import { deriveCarvedIr } from "./carvePipeline.js";
 import { classifyStoreSlotEdit } from "./applyStoreSlotRemovals.js";
+import { carveViaSplice } from "./carveViaSplice.js";
+import { collectCharContributors } from "./collectCharContributors.js";
 import { validateWithOracle } from "../validator/oracle.js";
 import type { KeyboardIR } from "@keyboard-studio/contracts";
 
@@ -351,5 +353,315 @@ any(keep) any(doomed) + [K_A] > 'a'
     expect(carved.stores.find((s) => s.name === "keep")?.items).toHaveLength(2);
     expect(emit(carved)).toContain("store(comp) outs(keep)");
     expect(await compileProblems(emit(carved))).toEqual([]);
+  }, 60_000);
+});
+
+describe("carve: whole-node store deletion vs outs() references", () => {
+  function nodeIdOf(ir: KeyboardIR, storeName: string): string {
+    const store = ir.stores.find((s) => s.name === storeName);
+    if (store === undefined) throw new Error(`no store ${storeName}`);
+    return store.nodeId;
+  }
+
+  it("deleting a constituent of an unused composite strips outs() with a notice, compiles", async () => {
+    const { ir } = parse(UNUSED_COMPOSITE, "outs_whole_unused");
+    const { ir: carved, warnings, notices } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "vowelAK")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    expect(warnings).toEqual([]);
+    expect(carved.stores.some((s) => s.name === "vowelAK")).toBe(false);
+    expect(notices.some((n) => n.includes("outs(vowelAK)"))).toBe(true);
+    const kmn = emit(carved);
+    expect(kmn).toContain("store(allvowelK) outs(vowelK)");
+    expect(kmn).not.toContain("outs(vowelAK)");
+    expect(await compileProblems(kmn)).toEqual([]);
+  }, 60_000);
+
+  it("deleting a constituent of a positionally consumed composite is blocked with a visible conflict", async () => {
+    const { ir } = parse(POSITIONAL, "outs_whole_positional");
+    const { ir: carved, warnings } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "digitlower")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    // The store survives; the conflict names both stores.
+    expect(carved.stores.some((s) => s.name === "digitlower")).toBe(true);
+    expect(
+      warnings.some((w) => w.includes('"digitlower"') && w.includes('"charlower"')),
+    ).toBe(true);
+    const kmn = emit(carved);
+    expect(kmn).toContain("store(charlower) outs(alphalower) outs(digitlower)");
+    expect(await compileProblems(kmn)).toEqual([]);
+  }, 60_000);
+
+  it("deleting the positional composite in the same carve unblocks the constituent", async () => {
+    const { ir } = parse(POSITIONAL, "outs_whole_both");
+    const { ir: carved, warnings } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "digitlower"), nodeIdOf(ir, "charlower")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    expect(warnings).toEqual([]);
+    expect(carved.stores.some((s) => s.name === "digitlower")).toBe(false);
+    expect(carved.stores.some((s) => s.name === "charlower")).toBe(false);
+    expect(emit(carved)).not.toContain("outs(digitlower)");
+  }, 60_000);
+
+  it("deleting a store a rule emits via outs() removes the rule with a notice", async () => {
+    const source = `${HEADER}
+store(only) 'äÄ'
+store(other) 'xy'
+
+group(main) using keys
++ [K_A] > outs(only)
++ [K_B] > 'b'
+`;
+    const { ir } = parse(source, "outs_whole_rule");
+    const { ir: carved, warnings, notices } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "only")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    expect(warnings).toEqual([]);
+    expect(carved.stores.some((s) => s.name === "only")).toBe(false);
+    expect(notices.some((n) => n.includes("removed rule"))).toBe(true);
+    const kmn = emit(carved);
+    expect(kmn).not.toContain("outs(only)");
+    expect(await compileProblems(kmn)).toEqual([]);
+  }, 60_000);
+
+  it("deleting the sole constituent empties and removes the composite and its rules", async () => {
+    const source = `${HEADER}
+store(only) 'äÄ'
+store(comp) outs(only)
+
+group(main) using keys
+any(comp) + [K_X] > 'x'
++ [K_A] > 'a'
+`;
+    const { ir } = parse(source, "outs_whole_empties");
+    const { ir: carved, notices } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "only")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    expect(carved.stores.some((s) => s.name === "only")).toBe(false);
+    expect(carved.stores.some((s) => s.name === "comp")).toBe(false);
+    expect(notices.some((n) => n.includes('"comp"'))).toBe(true);
+    const kmn = emit(carved);
+    expect(kmn).not.toContain("outs(only)");
+    expect(await compileProblems(kmn)).toEqual([]);
+  }, 60_000);
+
+  it("a constituent named directly inside an opaque fragment blocks slot edits and whole-node deletion", async () => {
+    const { ir: parsed } = parse(UNUSED_COMPOSITE, "outs_fragment_constituent");
+    const ir: KeyboardIR = {
+      ...parsed,
+      raw: [
+        {
+          nodeId: "raw#frag",
+          origin: "imported",
+          sourceText: "c VOWELAK is consumed by an opaque mechanism",
+          reason: "call/return",
+        },
+      ],
+    };
+    const vowelAK = ir.stores.find((s) => s.name === "vowelAK")!;
+    expect(classifyStoreSlotEdit(vowelAK, ir)).toEqual({
+      mode: "blocked",
+      reason: "outs-reference-unanalyzed",
+    });
+    const { ir: carved, warnings } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([vowelAK.nodeId]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    expect(carved.stores.some((s) => s.name === "vowelAK")).toBe(true);
+    expect(warnings.some((w) => w.includes('"vowelAK"'))).toBe(true);
+  }, 60_000);
+
+  it("the splice path strips the composite line instead of leaving it dangling", async () => {
+    const { ir } = parse(UNUSED_COMPOSITE, "outs_whole_splice");
+    const spliced = carveViaSplice(UNUSED_COMPOSITE, ir, new Set([nodeIdOf(ir, "vowelAK")]));
+    expect(spliced.ok).toBe(true);
+    if (!spliced.ok) return;
+    expect(spliced.text).toContain("store(allvowelK) outs(vowelK)");
+    expect(spliced.text).not.toContain("outs(vowelAK)");
+    expect(spliced.notices.some((n) => n.includes("outs(vowelAK)"))).toBe(true);
+    expect(await compileProblems(spliced.text)).toEqual([]);
+  }, 60_000);
+
+  it("the splice path keeps a blocked store and reports the conflict", () => {
+    const { ir } = parse(POSITIONAL, "outs_whole_splice_blocked");
+    const spliced = carveViaSplice(POSITIONAL, ir, new Set([nodeIdOf(ir, "digitlower")]));
+    expect(spliced.ok).toBe(true);
+    if (!spliced.ok) return;
+    expect(spliced.text).toContain("store(digitlower)");
+    expect(spliced.text).toContain("outs(digitlower)");
+    expect(spliced.warnings.some((w) => w.includes('"digitlower"'))).toBe(true);
+  });
+
+  it("collectCharContributors does not nominate blocked constituent slots as chips", () => {
+    const { ir } = parse(POSITIONAL, "outs_collect_blocked");
+    // ẹ lives only in digitlower, a constituent of the positional composite:
+    // apply would refuse its slot, so it must not be offered.
+    const contributors = collectCharContributors(ir, "ẹ");
+    const digitlower = ir.stores.find((s) => s.name === "digitlower")!;
+    expect(
+      contributors.storeSlotIds.some((id) => id.startsWith(`${digitlower.nodeId}#`)),
+    ).toBe(false);
+  });
+
+  it("collectCharContributors still nominates a droppable constituent's slots", () => {
+    const { ir } = parse(UNUSED_COMPOSITE, "outs_collect_droppable");
+    const contributors = collectCharContributors(ir, "ä");
+    const vowelAK = ir.stores.find((s) => s.name === "vowelAK")!;
+    expect(
+      contributors.storeSlotIds.some((id) => id.startsWith(`${vowelAK.nodeId}#`)),
+    ).toBe(true);
+  });
+
+  it("case-variant positional consumer still blocks whole-node deletion", async () => {
+    const source = POSITIONAL.replace("index(charlower, 1)", "index(CharLower, 1)");
+    const { ir } = parse(source, "outs_whole_case_positional");
+    const { ir: carved, warnings } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "digitlower")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    expect(carved.stores.some((s) => s.name === "digitlower")).toBe(true);
+    expect(warnings.some((w) => w.includes('"digitlower"'))).toBe(true);
+    expect(await compileProblems(emit(carved))).toEqual([]);
+  }, 60_000);
+
+  it("deleting a constituent of an any()-only composite strips with a notice", async () => {
+    const { ir } = parse(ANY_ONLY_COMPOSITE, "outs_whole_any_only");
+    const { ir: carved, warnings, notices } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "letters_upper")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    expect(warnings).toEqual([]);
+    expect(notices.some((n) => n.includes("outs(letters_upper)"))).toBe(true);
+    const kmn = emit(carved);
+    expect(kmn).toContain("store(letters) outs(letters_lower)");
+    expect(await compileProblems(kmn)).toEqual([]);
+  }, 60_000);
+
+  it("deleting a constituent of a notany() composite is blocked", async () => {
+    const source = `${HEADER}
+store(part) 'xy'
+store(other) 'zw'
+store(comp) outs(part) outs(other)
+
+group(main) using keys
+notany(comp) + [K_A] > 'a'
++ [K_B] > 'b'
+`;
+    const { ir } = parse(source, "outs_whole_notany");
+    const { ir: carved, warnings } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "part")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    expect(carved.stores.some((s) => s.name === "part")).toBe(true);
+    expect(warnings.some((w) => w.includes('"part"'))).toBe(true);
+    expect(await compileProblems(emit(carved))).toEqual([]);
+  }, 60_000);
+
+  it("a suppression-owned rule emitting outs(deleted) blocks, even when named in the deletion set", () => {
+    const source = `${HEADER}
+store(only) 'äÄ'
+
+group(main) using keys
++ [K_B] > 'b'
+`;
+    const { ir: parsed } = parse(source, "outs_whole_owned");
+    const group = parsed.groups[0]!;
+    const ir: KeyboardIR = {
+      ...parsed,
+      groups: [
+        {
+          ...group,
+          rules: [
+            ...group.rules,
+            {
+              nodeId: "rule#owned",
+              context: [{ kind: "vkey", name: "K_A", modifiers: [] }],
+              output: [{ kind: "outs", storeRef: "only" }],
+              ownedByBehaviour: "test-behaviour",
+            },
+          ],
+        },
+      ],
+    };
+    for (const deleted of [
+      new Set([nodeIdOf(ir, "only")]),
+      new Set([nodeIdOf(ir, "only"), "rule#owned"]),
+    ]) {
+      const { ir: carved, warnings } = deriveCarvedIr(ir, {
+        deletedNodeIds: deleted,
+        deletedItemIds: new Set(),
+        fallbackPolicy: "pass-through",
+      });
+      expect(carved.stores.some((s) => s.name === "only")).toBe(true);
+      expect(warnings.some((w) => w.includes('"only"'))).toBe(true);
+    }
+  });
+
+  it("a blocked deletion undoes strips recorded for it in the same pass", async () => {
+    // digitlower is blocked (positional charlower); vowelAK strips cleanly.
+    // Both in one carve: the strip must land, the block must hold, and no
+    // notice may claim digitlower's reference was stripped.
+    const source = `${HEADER}
+store(letterncaps) [NCAPS K_A] [NCAPS K_B] [NCAPS K_1] [NCAPS K_2]
+store(alphalower) 'ab'
+store(digitlower) 'ẹị'
+store(charlower) outs(alphalower) outs(digitlower)
+store(vowelK) 'aeiou'
+store(vowelAK) 'äÄ'
+store(allvowelK) outs(vowelK) outs(vowelAK)
+
+group(main) using keys
++ any(letterncaps) > index(charlower, 1)
+`;
+    const { ir } = parse(source, "outs_whole_recompute");
+    const { ir: carved, warnings, notices } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "digitlower"), nodeIdOf(ir, "vowelAK")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    expect(carved.stores.some((s) => s.name === "digitlower")).toBe(true);
+    expect(carved.stores.some((s) => s.name === "vowelAK")).toBe(false);
+    expect(warnings.some((w) => w.includes('"digitlower"'))).toBe(true);
+    expect(notices.some((n) => n.includes("outs(vowelAK)"))).toBe(true);
+    expect(notices.some((n) => n.includes("outs(digitlower)"))).toBe(false);
+    expect(await compileProblems(emit(carved))).toEqual([]);
+  }, 60_000);
+
+  it("nested composites emptied by stripping cascade to a fixpoint", async () => {
+    const source = `${HEADER}
+store(only) 'äÄ'
+store(inner) outs(only)
+store(outer) outs(inner)
+
+group(main) using keys
+any(outer) + [K_X] > 'x'
++ [K_A] > 'a'
+`;
+    const { ir } = parse(source, "outs_whole_nested_emptied");
+    const { ir: carved } = deriveCarvedIr(ir, {
+      deletedNodeIds: new Set([nodeIdOf(ir, "only")]),
+      deletedItemIds: new Set(),
+      fallbackPolicy: "pass-through",
+    });
+    for (const name of ["only", "inner", "outer"]) {
+      expect(carved.stores.some((s) => s.name === name)).toBe(false);
+    }
+    const kmn = emit(carved);
+    expect(kmn).not.toContain("outs(");
+    expect(await compileProblems(kmn)).toEqual([]);
   }, 60_000);
 });

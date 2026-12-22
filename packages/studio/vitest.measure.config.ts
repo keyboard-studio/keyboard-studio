@@ -14,4 +14,16 @@ const merged = mergeConfig(baseConfig, defineConfig({ test: { testTimeout: 900_0
 
 // mergeConfig concatenates arrays, so an `include` passed through it would ADD the measure files
 // to the base suite's and run all of them, timing the harness under the suite's load. Assign it.
-export default { ...merged, test: { ...merged.test, include: ["src/**/*.measure.{ts,tsx}"] } };
+// The base config's projects (issue #2943) carry their own include/setup, so
+// they are dropped here too — otherwise a measure run would also run both
+// test projects. Discovery/setup therefore have to be restated for the
+// measure files themselves.
+export default {
+  ...merged,
+  test: {
+    ...merged.test,
+    projects: undefined,
+    include: ["src/**/*.measure.{ts,tsx}"],
+    setupFiles: ["./src/test-setup.ts"],
+  },
+};

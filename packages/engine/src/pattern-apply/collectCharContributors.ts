@@ -101,8 +101,9 @@
 
 import type { ContextElement, IRRule, KeyboardIR, StoreItem } from "@keyboard-studio/contracts";
 import { collectFromElements, contextHasDirectBackspace, isBackspaceVkeyName } from "@keyboard-studio/contracts";
-import { withoutOutsStores } from "@keyboard-studio/contracts";
+import { storeHasOuts, withoutOutsStores } from "@keyboard-studio/contracts";
 import { elementAtOffset, isDeadkeyOnlyOutput, ruleContextElements } from "../shared/rule-shape.js";
+import { analyzeStores, classifyStoreSlotEdit } from "./applyStoreSlotRemovals.js";
 import { makeSlotId } from "./slotId.js";
 import { buildProducerIndex } from "../ir-query/producerIndex.js";
 import type { ProducerIndex } from "../ir-query/producerIndex.js";
@@ -1041,6 +1042,32 @@ function isStringLevelFullyTainted(wholeOutput: string, targets: ReadonlySet<str
 // ---------------------------------------------------------------------------
 
 /**
+ * Store nodeIds whose slots the apply path would refuse to drop, judged on
+ * the SOURCE IR (before withoutOutsStores hides the composites). The
+ * unreferenced-store sweep below reads the outs-stripped view, where a
+ * constituent of a positionally consumed composite looks unreferenced and
+ * its slots get nominated — then refused at apply with a warning: chip
+ * noise, a removal the author is offered that can never happen. The sweep
+ * skips these stores instead. `notany-widens` is exempt: the carve apply
+ * path hygiene-prunes notany() stores, so those nominations do land.
+ * Skipped entirely when no store body holds outs() (the only way a
+ * zero-rule-reference store can be blocked), so the common case pays no
+ * extra analysis.
+ */
+function blockedSweepStoreNodeIds(source: KeyboardIR): ReadonlySet<string> {
+  if (!source.stores.some(storeHasOuts)) return new Set();
+  const analysis = analyzeStores(source);
+  const blocked = new Set<string>();
+  for (const store of source.stores) {
+    const mode = classifyStoreSlotEdit(store, source, analysis);
+    if (mode.mode === "blocked" && mode.reason !== "notany-widens") {
+      blocked.add(store.nodeId);
+    }
+  }
+  return blocked;
+}
+
+/**
  * Collect every contributor to a carved set R in the IR — one aggregated
  * nomination pass over all rules/stores (ruling §1, §8: no iterated fixpoint).
  *
@@ -1056,7 +1083,11 @@ function isStringLevelFullyTainted(wholeOutput: string, targets: ReadonlySet<str
  * the scope carries; per-bucket work (descriptor building, per-rule
  * filtering) is identical to what the single-target callers always did.
  */
-function collectIntoBuckets(ir: KeyboardIR, scope: TaintScope): Map<string, ContributorBucket> {
+function collectIntoBuckets(
+  ir: KeyboardIR,
+  scope: TaintScope,
+  blockedSweepNodeIds: ReadonlySet<string> = new Set(),
+): Map<string, ContributorBucket> {
   const buckets = new Map<string, ContributorBucket>();
   const accFor = (key: string): ContributorBucket => {
     let acc = buckets.get(key);
@@ -1809,6 +1840,10 @@ function collectIntoBuckets(ir: KeyboardIR, scope: TaintScope): Map<string, Cont
     // here would be dead code.
     if (store.isSystem) continue;
     if (referencedStoreNames.has(store.name)) continue;
+    // A constituent of a positionally consumed composite reads as
+    // unreferenced in this outs-stripped view, but apply would refuse its
+    // slots — nominating them is chip noise (see blockedSweepStoreNodeIds).
+    if (blockedSweepNodeIds.has(store.nodeId)) continue;
     const matchedBuckets = new Set<string>();
     // Tainted items via the precomputed store index (#2406).
     for (const [i, { value, buckets }] of storeTaintIndex.get(store.name) ?? []) {
@@ -1885,7 +1920,7 @@ export function collectTaintedContributors(
   // Human-readable label for blocked reasons (the carved set, joined).
   const targetLabel = [...R].join(', ');
   const { scope } = setTaintScope(R, targetLabel, carvedDiagnostics);
-  const buckets = collectIntoBuckets(ir, scope);
+  const buckets = collectIntoBuckets(ir, scope, blockedSweepStoreNodeIds(source));
   const acc = buckets.get('__set__') ?? newContributorBucket();
   return bucketToRecord(acc, targetLabel, carvedDiagnostics);
 }
@@ -1948,7 +1983,7 @@ export function collectCharContributorsBatched(
     stringTargetsFor,
     labelFor: (key) => key,
   };
-  const buckets = collectIntoBuckets(ir, scope);
+  const buckets = collectIntoBuckets(ir, scope, blockedSweepStoreNodeIds(source));
   const out = new Map<string, CharContributors>();
   for (const key of keys) {
     const acc = buckets.get(key) ?? newContributorBucket();

@@ -268,7 +268,7 @@ export function KeyEditPanel({ cell, onViewInCode, onCommitted, onDeadkeyDefined
   function refusalText(reason: KmnEditRefusal): string {
     switch (reason) {
       case "locked":
-        return t({ id: "editor.layout.edit.refusedLocked", message: "This desktop layout is complete, so keys cannot be changed here." });
+        return t({ id: "editor.layout.edit.refusedLocked", message: "This hardware layout is complete, so keys cannot be changed here." });
       case "not-compiled":
         return t({ id: "editor.layout.edit.refusedNotCompiled", message: "The keyboard has not compiled, so the change was not made. Fix the compile errors first." });
       case "read-only":

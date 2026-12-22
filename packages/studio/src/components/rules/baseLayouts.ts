@@ -30,8 +30,8 @@
 // and each option states its own risk:
 //   Allow — "key always does something, but what it does varies by computer"
 //           (unpredictable).
-//   Block — "key does nothing everywhere" (predictable) but "a dead key if
-//           the typist expected a character there" (inaccessible).
+//   Block — "key does nothing everywhere" (predictable), even if the
+//           typist expected a character there (inaccessible).
 // The prompt asks the ONE question only the author can answer: "do your
 // typists expect a character on this key?"
 
@@ -421,6 +421,6 @@ export const ALLOW_BLOCK_QUESTION = "Do your typists expect a character on this 
 export const ALLOW_RISK_COPY =
   "Allow — the key always does something, but what it does varies by computer.";
 
-/** Block, in its own risk terms (A2): nothing everywhere; a dead key if a character was expected. */
+/** Block, in its own risk terms (A2): nothing everywhere, even if a character was expected. */
 export const BLOCK_RISK_COPY =
-  "Block — the key does nothing on every computer, but it is a dead key if your typists expected a character there.";
+  "Block — the key does nothing on every computer, even if your typists expected a character there.";

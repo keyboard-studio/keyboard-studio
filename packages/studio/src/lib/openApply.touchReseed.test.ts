@@ -1,4 +1,4 @@
-// "Reseed touch from desktop" and touch generation on Open (spec 111 phase 16,
+// "Reseed touch from hardware layout" and touch generation on Open (spec 111 phase 16,
 // T087b; owner rulings 2026-11-14). One `files` change, asked first (FR-009),
 // undoable (FR-045), the layout Copy builds; the same change creates the file when
 // the keyboard has none (FR-017). No timers.

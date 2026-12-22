@@ -1,4 +1,4 @@
-// Reseed touch from desktop, and creating the touch file, on a keyboard opened for update (spec 111 phase 16, T087b; owner rulings 2026-11-14).
+// Reseed touch from hardware layout, and creating the touch file, on a keyboard opened for update (spec 111 phase 16, T087b; owner rulings 2026-11-14).
 //
 // Shared module mocks: ../../test/touchGallery/mocks.tsx. Seeders and the
 // lifecycle hooks every suite installs: ../../test/touchGallery/harness.ts.
@@ -114,7 +114,7 @@ describe("reseed on a keyboard opened with a touch file", () => {
     expect(summary.getAttribute("tabindex")).toBeNull();
     const button = screen.getByTestId("touch-open-reseed");
     expect(button.tagName).toBe("BUTTON");
-    expect(button.textContent).toMatch(/Reseed touch from desktop/);
+    expect(button.textContent).toMatch(/Reseed touch from hardware layout/);
     expect(button.getAttribute("tabindex")).toBeNull();
     expect(screen.queryByTestId("touch-open-create")).toBeNull();
   });

@@ -49,7 +49,7 @@ export interface TouchLayoutSource {
   startIr: KeyboardIR | null;
   /** The starting point's files, for the shipped touch layout. */
   startVfs: VirtualFS | null;
-  /** Desktop work the seed replays (carve removals + Phase C placements). */
+  /** Hardware-layout work the seed replays (carve removals + Phase C placements). */
   mods: DesktopModifications;
   /** The author's stored fork choice; null falls back to the Entity-5 default. */
   seedSource: TouchSeedSourceChoice | null;

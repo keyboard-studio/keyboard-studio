@@ -64,9 +64,9 @@ kmnFragment: |
   {{kmnRules}}
 
 touchLayoutFragment: |
-  c Touch layout for S-01 is auto-populated from the desktop rules.
-  c For each character you add, the touch layout should mirror the desktop key position.
-  c Example: if you added ɛ to K_Q on desktop, the touch layout shows ɛ on the Q key.
+  c Touch layout for S-01 is auto-populated from the hardware rules.
+  c For each character you add, the touch layout should mirror the hardware key position.
+  c Example: if you added ɛ to K_Q on hardware, the touch layout shows ɛ on the Q key.
   c
   c No special touch groups (longpress, layer-switch) are needed for S-01;
   c the character simply appears on the key's default layer.

@@ -25,7 +25,7 @@
 // enters, one Tab leaves") is the one an author actually experiences.
 //
 // Fixture and prelude: shared with touch-mode-toggle.spec.ts via
-// helpers/touchKeyWalk.ts. "Reseed from desktop" (Case A) gives a
+// helpers/touchKeyWalk.ts. "Reseed from hardware layout" (Case A) gives a
 // deterministic, freshly-scaffolded grid rather than depending on the exact
 // shape of bambara's shipped `.keyman-touch-layout`.
 //

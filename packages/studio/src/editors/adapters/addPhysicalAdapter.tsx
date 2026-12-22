@@ -17,7 +17,7 @@
 //
 // Assign / Code / Layout tabs: the Code tab hosts KmnCodePane (Monaco over the
 // .kmn source), lazy-loaded so Monaco never lands in the main chunk; the
-// Layout tab hosts the desktop layout pane. The tabs live here — not in
+// Layout tab hosts the hardware layout pane. The tabs live here — not in
 // MechanismGallery — so the 4k-line gallery is untouched ("view swap, not a
 // fork").
 //

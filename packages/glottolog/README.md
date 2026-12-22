@@ -12,10 +12,10 @@ Spec: [`specs/036-glottolog-catalog/`](../../specs/036-glottolog-catalog/).
 - **`@keyboard-studio/glottolog`** — the catalog + relatedness surface:
   `getLanguoid`, `byIso639p3`, `ancestors`, `relatedLanguages`,
   `relatedIsoCodes`, and the shared types.
-- **`@keyboard-studio/glottolog/bridge`** — `findKeyboardBaseCandidates`, the
+- **`@keyboard-studio/glottolog/bridge`** — `findKeyboardStartCandidates`, the
   keyboard-base bridge (US2). It is a **pure function with injected
   dependencies** (`resolveLanguage`, `languagesById`, optional `scriptFallback`
-  / `getBase`) so this package never imports engine or studio.
+  / `getStart`) so this package never imports engine or studio.
 
 Everything is synchronous, pure, and offline over the checked-in generated index
 ([`src/generated/index.ts`](src/generated/index.ts)). Every function is total —

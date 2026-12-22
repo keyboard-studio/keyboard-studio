@@ -129,6 +129,14 @@ import type { KeyboardIR, IRRule, IRStore, ContextElement, OutputElement } from 
 import { isNamedDeadkeyElement } from "@keyboard-studio/contracts";
 import { parseSlotId } from "./slotId.js";
 import { elementAtOffset, ruleContextElements, ruleKeystroke } from "../shared/rule-shape.js";
+import {
+  canonicalStoreName,
+  compositeConstituents,
+  fragmentNamedIdentifiers,
+  storeBodyIsEmpty,
+  storeBodyOutsRefs,
+  stripStoreBodyOutsRefs,
+} from "./storeOutsRefs.js";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -445,6 +453,31 @@ function ruleAddsNoNewContent(
 }
 
 /**
+ * Positional-consumption names per analysis, registered by
+ * {@link analyzeStores}. Kept off the public {@link StoreAnalysis} shape:
+ * the seed list is fail-closed safety logic owned by analyzeStores, and a
+ * second copy of it in a consumer would silently drift when a seed is
+ * added here. Internal consumers read it via
+ * {@link positionalStoreConsumerNames}.
+ */
+const positionalNamesByAnalysis = new WeakMap<StoreAnalysis, ReadonlySet<string>>();
+
+/**
+ * Canonical names of stores consumed positionally (or untraceably) in the
+ * analyzed IR: index() pair-set members, unresolved index() targets,
+ * rule-output outs() targets, context-index and notany() stores,
+ * fragment-named composites/constituents, and every constituent of a
+ * positional composite. Stripping or shrinking such a store's expansion
+ * misaligns it against its paired store. Names are canonical (declared
+ * spelling) even when the referencing rule wrote a case variant.
+ */
+export function positionalStoreConsumerNames(
+  analysis: StoreAnalysis,
+): ReadonlySet<string> {
+  return positionalNamesByAnalysis.get(analysis) ?? new Set();
+}
+
+/**
  * Scan every rule once and build the shared usage + pairing analysis for the
  * whole IR. Reimplemented inline rather than importing a studio helper — the
  * engine must not import from the studio package (team-boundary invariant, spec §12).
@@ -568,44 +601,30 @@ export function analyzeStores(ir: KeyboardIR): StoreAnalysis {
   // consumption backwards through them (a constituent may itself be a
   // composite). A composite named inside an opaque fragment is treated as
   // positionally consumed: the fragment's use of it cannot be traced here.
-  // Store names compare case-insensitively (contracts resolveStoreItems);
-  // a storeRef keeps its as-written spelling, so every name crossing a
-  // composite edge is canonicalized to the declared store's spelling via
-  // this lowercase-keyed map — outs(DigitLower) must still reach the
-  // declared `digitlower`.
-  const canonicalByLower = new Map<string, string>();
-  for (const store of ir.stores) {
-    const lower = store.name.toLowerCase();
-    if (!canonicalByLower.has(lower)) canonicalByLower.set(lower, store.name);
-  }
-  const canon = (name: string): string =>
-    canonicalByLower.get(name.toLowerCase()) ?? name;
-  const constituentsOf = new Map<string, string[]>();
-  for (const store of ir.stores) {
-    const refs = store.items
-      .filter((item) => item.kind === "outs")
-      .map((item) => canon(item.storeRef));
-    if (refs.length > 0) constituentsOf.set(store.name, refs);
+  // A constituent named DIRECTLY inside a fragment is likewise positional —
+  // the fragment may expand or match it by position, and seeding only the
+  // composite's name left that constituent looking unreferenced.
+  const canon = canonicalStoreName(ir);
+  const constituentsOf = compositeConstituents(ir, canon);
+  // Positional-consumption seeds, canonicalized: analysis maps key refs
+  // as-written, so index(CharLower) must still reach declared `charlower`.
+  const positional = new Set<string>(
+    [...pairSets.keys(), ...unresolvedIndexOutputNames, ...outsReferencedNames].map(canon),
+  );
+  for (const [name, usage] of usageByName) {
+    if (usage.asContextIndex) positional.add(canon(name));
   }
   if (constituentsOf.size > 0) {
-    const positional = new Set<string>(
-      [...pairSets.keys(), ...unresolvedIndexOutputNames, ...outsReferencedNames].map(canon),
-    );
-    for (const [name, usage] of usageByName) {
-      if (usage.asContextIndex) positional.add(canon(name));
-    }
     if (ir.raw.length > 0) {
-      // Deliberately over-blocks: this identifier scan also matches names
-      // inside fragment comments/strings, unlike emit's token-bounded
-      // storeNameInText — acceptable, it fails closed.
-      const fragmentNames = new Set<string>();
-      for (const frag of ir.raw) {
-        for (const m of frag.sourceText.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
-          fragmentNames.add(m[0].toLowerCase());
+      const fragmentNames = fragmentNamedIdentifiers(ir);
+      for (const [composite, constituents] of constituentsOf) {
+        if (fragmentNames.has(composite.toLowerCase())) positional.add(composite);
+        for (const name of constituents) {
+          if (fragmentNames.has(name.toLowerCase())) {
+            positional.add(name);
+            outsReferencedNames.add(name);
+          }
         }
-      }
-      for (const name of constituentsOf.keys()) {
-        if (fragmentNames.has(name.toLowerCase())) positional.add(name);
       }
     }
     // Backwards fixpoint: a positional composite's constituents are
@@ -674,7 +693,23 @@ export function analyzeStores(ir: KeyboardIR): StoreAnalysis {
     }
   }
 
-  return { storeByName, usageByName, pairSets, unresolvedIndexOutputNames, outsReferencedNames };
+  // notany() joins the registered set only AFTER composite propagation:
+  // slot edits to a notany composite's constituent classify as
+  // notany-widens (hygiene-prunable on the carve path), not as
+  // outs-reference-unanalyzed, but whole-node stripping from a notany
+  // composite widens the exclusion set and must block.
+  for (const [name, usage] of usageByName) {
+    if (usage.asNotAny) positional.add(canon(name));
+  }
+  const analysis: StoreAnalysis = {
+    storeByName,
+    usageByName,
+    pairSets,
+    unresolvedIndexOutputNames,
+    outsReferencedNames,
+  };
+  positionalNamesByAnalysis.set(analysis, positional);
+  return analysis;
 }
 
 /**
@@ -1064,7 +1099,7 @@ export function applyStoreSlotRemovals(
       // "Empty" includes a partner left holding only nul padding (an index()
       // target can be longer than its any() source, e.g. trailing dkt* nuls).
       const remaining = s.items.filter((_, i) => !validPositions.has(i));
-      if (remaining.every((it) => it.kind === "raw" && it.text.trim().toLowerCase() === "nul")) {
+      if (storeBodyIsEmpty({ items: remaining })) {
         emptiedStoreNames.add(s.name);
         cleanupCandidates.add(s.name);
         for (const m of memberStores) cleanupCandidates.add(m.name);
@@ -1133,13 +1168,7 @@ export function applyStoreSlotRemovals(
     const doomed = new Set(emptiedStoreNames);
     // Case-insensitive store names: refs keep as-written spelling, doomed
     // holds declared spellings — canonicalize every ref before comparing.
-    const canonicalByLower = new Map<string, string>();
-    for (const store of startIr.stores) {
-      const lower = store.name.toLowerCase();
-      if (!canonicalByLower.has(lower)) canonicalByLower.set(lower, store.name);
-    }
-    const canon = (name: string): string =>
-      canonicalByLower.get(name.toLowerCase()) ?? name;
+    const canon = canonicalStoreName(startIr);
     const refsOf = (rule: IRRule): string[] => {
       const names: string[] = [];
       for (const el of [...ruleContextElements(rule), ...rule.output]) {
@@ -1178,9 +1207,7 @@ export function applyStoreSlotRemovals(
       const expandedBySurvivor = new Set<string>();
       for (const store of stores) {
         if (doomed.has(store.name)) continue;
-        for (const item of store.items) {
-          if (item.kind === "outs") expandedBySurvivor.add(canon(item.storeRef));
-        }
+        for (const ref of storeBodyOutsRefs(store)) expandedBySurvivor.add(canon(ref));
       }
       for (const name of cleanupCandidates) {
         if (doomed.has(name)) continue;
@@ -1199,20 +1226,16 @@ export function applyStoreSlotRemovals(
       // emptied by the stripping is doomed in turn.
       stores = stores.map((store) => {
         if (doomed.has(store.name)) return store;
-        const kept = store.items.filter(
-          (item) => item.kind !== "outs" || !doomed.has(canon(item.storeRef)),
-        );
-        if (kept.length === store.items.length) return store;
+        const { store: stripped, strippedRefs } = stripStoreBodyOutsRefs(store, doomed, canon);
+        if (strippedRefs.length === 0) return store;
         changed = true;
-        for (const item of store.items) {
-          if (item.kind === "outs" && doomed.has(canon(item.storeRef))) {
-            strippedOuts.push(`outs(${item.storeRef}) from "${store.name}"`);
-          }
+        for (const ref of strippedRefs) {
+          strippedOuts.push(`outs(${ref}) from "${store.name}"`);
         }
-        if (kept.every((it) => it.kind === "raw" && it.text.trim().toLowerCase() === "nul")) {
+        if (storeBodyIsEmpty(stripped)) {
           doomed.add(store.name);
         }
-        return { ...store, items: kept };
+        return stripped;
       });
     }
     newIr = { ...newIr, groups, stores: stores.filter((s) => !doomed.has(s.name)) };

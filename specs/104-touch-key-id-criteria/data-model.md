@@ -20,11 +20,11 @@ One record per (key occurrence × layer-state) from `resolveTouchProduction()`.
 
 Invariants:
 - `source: "unclassified"` (imported id outside K_/T_/U_) — no criterion,
-  choice, or repair may consume the record; FR-009 must not read it as dead.
+  choice, or repair may consume the record; FR-009 must not read it as misleading.
 - `source: "emulation"` (K_BKSP, K_ENTER, K_TAB, K_LOPT/K_ROPT, numpad) —
   frame-class by role; excluded from FR-002 equality and severance.
 - A producing-class T_ key whose production is `none` in every state IS
-  the dead-key finding (FR-009/FR-023) — there is no second definition.
+  the misleading-key finding (FR-009/FR-023) — there is no second definition.
 
 ## 2. Key identity decision (spine record)
 
@@ -60,7 +60,7 @@ it lands, and the re-evaluation is reported, never silent (US1 scenario 6).
 
 | Field | Notes |
 |---|---|
-| `keyRef` | the dead key's occurrence address |
+| `keyRef` | the misleading key's occurrence address |
 | `defaultAction` | `convert-to-u` (suffix parses AND no guard specification in force for a mark) \| `mint-and-rule` \| `blank` — per FR-009 |
 | `options` | the full FR-009 option set for this key |
 | `outcome` | `applied` \| `changed` \| `declined` \| `unvisited` |

@@ -7,7 +7,7 @@
 //   Test 1 (Scenario B, SC-002/SC-004): author from a base that SHIPS NO
 //   `.keyman-touch-layout` -> carve N (>=1) desktop characters -> place M (>=1)
 //   new letters in Mechanisms (desktop locks) -> the touch_seed_source fork step
-//   DEFAULTS to "Reseed from desktop" (TouchSeedSourcePanel.tsx:
+//   DEFAULTS to "Reseed from hardware layout" (TouchSeedSourcePanel.tsx:
 //   `hasUsableBaseLayout` is false when the base ships no layout at all, so
 //   `selected` initializes to "reseed-from-desktop" — see the component's
 //   `useState` default) -> walk the Touch gallery to completion (accepting the
@@ -35,7 +35,7 @@
 //
 //   Test 2 (US2-AS4 variant): on the Scenario-A base (bambara — the SAME
 //   fixture touch-derivation-us1.spec.ts uses, which ships a real "phone"
-//   platform touch layout), explicitly CHOOSE "Reseed from desktop" instead of
+//   platform touch layout), explicitly CHOOSE "Reseed from hardware layout" instead of
 //   accepting the "Import & adapt" default. Asserts the emitted layout is the
 //   DESKTOP PROJECTION, NOT the shipped bambara layout:
 //     - the emitted platform key set is exactly ["tablet"], while bambara
@@ -330,7 +330,7 @@ async function confirmReseedDefault(page: Page): Promise<void> {
 /**
  * touch_seed_source fork step — US2-AS4 path: explicitly OVERRIDE the
  * "Import & adapt" default (bambara ships a usable base layout, so that is
- * what the panel initializes to) by clicking "Reseed from desktop" instead.
+ * what the panel initializes to) by clicking "Reseed from hardware layout" instead.
  *
  * Also asserts the platform-drop advisory's absence: bambara's shipped
  * `.keyman-touch-layout` ships ONLY a `"phone"` platform (confirmed via a

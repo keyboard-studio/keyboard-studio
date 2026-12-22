@@ -74,6 +74,15 @@ describe("selectStrategy — primary rules", () => {
     { rule: 10, desc: "spareKeyAvailability=fully booked (secondary)", axes: { spareKeyAvailability: "fully booked" }, expectPrimary: undefined, expectRule: undefined, expectSecondaries: ["S-08"] },
     { rule: 11, desc: "scale=tiny+phoneticIntuition=strong", axes: { scale: "tiny", phoneticIntuition: "strong" }, expectPrimary: "S-01", expectRule: 11, expectSecondaries: [] },
     { rule: 12, desc: "all defaults (fallback)", axes: {}, expectPrimary: "S-03", expectRule: 12, expectSecondaries: [] },
+    // Recorded A4 outranks A3: rule 5 is conditioned on A4=none, so a
+    // strong+deadkey vector reaches the A4-conditioned cards (rules 6/7).
+    { rule: "7-strong-medium", desc: "strong+medium+stacking-combining (S-02 card vector)", axes: { phoneticIntuition: "strong", scale: "medium", diacriticBehavior: "stacking-combining" }, expectPrimary: "S-02", expectRule: 7, expectSecondaries: ["S-04"] },
+    { rule: "7-large", desc: "large+stacking-combining", axes: { scale: "large", diacriticBehavior: "stacking-combining" }, expectPrimary: "S-02", expectRule: 7, expectSecondaries: ["S-04"] },
+    { rule: "6-strong-large", desc: "strong+large+multi-family (rule 6, not 5)", axes: { phoneticIntuition: "strong", scale: "large", diacriticBehavior: "multi-family" }, expectPrimary: "S-06", expectRule: 6, expectSecondaries: ["S-04"] },
+    { rule: "6-medium", desc: "medium+multi-family", axes: { scale: "medium", diacriticBehavior: "multi-family" }, expectPrimary: "S-06", expectRule: 6, expectSecondaries: ["S-04"] },
+    { rule: "6-strong-medium", desc: "strong+medium+multi-family (rule 6, not 5)", axes: { phoneticIntuition: "strong", scale: "medium", diacriticBehavior: "multi-family" }, expectPrimary: "S-06", expectRule: 6, expectSecondaries: ["S-04"] },
+    { rule: "6-medium-full-remap", desc: "medium+multi-family+full-remap (rule 6 precedes rule 8, no S-08)", axes: { scale: "medium", diacriticBehavior: "multi-family", remapPosture: "full-remap" }, expectPrimary: "S-06", expectRule: 6, expectSecondaries: ["S-04"] },
+    { rule: "12-small-multi", desc: "small+multi-family (named residue, fallback)", axes: { scale: "small", diacriticBehavior: "multi-family" }, expectPrimary: "S-03", expectRule: 12, expectSecondaries: [] },
   ])(
     "Rule $rule: $desc",
     ({ expectPrimary, expectRule, expectSecondaries, axes: axesOverrides }) => {
@@ -118,7 +127,7 @@ describe("selectStrategy — S-11 wrapper", () => {
 describe("§7.5 seed fixtures", () => {
   it.each([
     { name: "akan", axes: { scale: "tiny", scriptClass: "alphabetic", phoneticIntuition: "strong", diacriticBehavior: "none", multiMode: "single", constraintEnforcement: "none", spareKeyAvailability: "many", remapPosture: "addition" }, expectPrimary: "S-01", expectRule: 11, expectSecondaries: [] },
-    { name: "sil_euro_latin", axes: { scale: "large", scriptClass: "alphabetic", phoneticIntuition: "strong", diacriticBehavior: "multi-family", multiMode: "single", constraintEnforcement: "none", spareKeyAvailability: "RAlt only", remapPosture: "addition" }, expectPrimary: "S-05", expectRule: 5, expectSecondaries: ["S-04"] },
+    { name: "sil_euro_latin", axes: { scale: "large", scriptClass: "alphabetic", phoneticIntuition: "strong", diacriticBehavior: "multi-family", multiMode: "single", constraintEnforcement: "none", spareKeyAvailability: "RAlt only", remapPosture: "addition" }, expectPrimary: "S-06", expectRule: 6, expectSecondaries: ["S-04"] },
     { name: "sil_ipa", axes: { scale: "medium", scriptClass: "alphabetic", phoneticIntuition: "strong", diacriticBehavior: "none", multiMode: "single", constraintEnforcement: "none", spareKeyAvailability: "many", remapPosture: "addition", markInputOrder: "postfix" }, expectPrimary: "S-03", expectRule: "3a", expectSecondaries: ["S-04"] },
     { name: "sil_devanagari_phonetic", axes: { scale: "medium", scriptClass: "abugida", clusterSensitivity: true, phoneticIntuition: "strong", diacriticBehavior: "none", multiMode: "single", constraintEnforcement: "none", spareKeyAvailability: "many" }, expectPrimary: "S-09", expectRule: 2, expectSecondaries: ["S-05"] },
     { name: "vietnamese_telex", axes: { scale: "medium", scriptClass: "alphabetic", phoneticIntuition: "strong", diacriticBehavior: "replacing-cycling", multiMode: "single", constraintEnforcement: "none", spareKeyAvailability: "many", remapPosture: "addition" }, expectPrimary: "S-07", expectRule: 3, expectSecondaries: ["S-04"] },

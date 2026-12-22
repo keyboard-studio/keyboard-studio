@@ -266,7 +266,7 @@ function findingDetailDescriptor(finding: TouchKeyFinding): MessageDescriptor | 
         finding.fields.nearMissSelfOutputs === true
         ? msg({
             id: "editor.assignLoop.keyGrid.finding.ruleOrphan.detail.nearMiss",
-            message: `The layout has "${{ nearMissId: String(finding.fields.nearMissId) }}" instead, which types its character directly — so your rule never gets a chance to run.`,
+            message: `The touch layout has "${{ nearMissId: String(finding.fields.nearMissId) }}" instead, which types its character directly — so your rule never gets a chance to run.`,
           })
         : msg({
             id: "editor.assignLoop.keyGrid.finding.ruleOrphan.detail",
