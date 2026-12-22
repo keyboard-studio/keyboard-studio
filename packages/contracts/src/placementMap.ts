@@ -68,7 +68,12 @@ export interface PlacementCandidate {
 }
 
 /**
- * Candidates for one character, best-first; consumers must assume no other order.
+ * Candidates for one character, ranked best-first.
+ *
+ * Ordering invariant: `candidates[0]` is the highest-confidence proposal; candidates are sorted
+ * descending by `confidence`, with ties broken by `priorCount` (higher wins), then by
+ * `priorSource` priority ("corpus" > "manual" > "unicode-decomp" > "phonetic" > "confusable").
+ * Consumers must assume no order beyond best-first (see `topCandidate`: no re-sort).
  * @see spec.md §7.6 ("ranked candidate list, not a single answer")
  */
 export interface PlacementEntry {
