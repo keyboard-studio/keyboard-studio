@@ -1,6 +1,8 @@
 // An oversized draft syncs with less diff detail instead of not at all (specs/053-decision-audit
 // research D-09). A captured impact is shed whole, never trimmed to fewer `files`
 // (specs/055-legible-decision-trail FR-016, record-shape contract §6).
+// The unit shed did not change though the per-entry payload grew, by design (055 spec.md FR-016 resolution).
+// @see specs/055-legible-decision-trail/contracts/record-shape.contract.md §3, §6
 
 import type { DecisionEntry, DecisionRecord } from "@keyboard-studio/contracts";
 import { serializeDecisionRecord, serializedRecordBytes } from "./record.js";

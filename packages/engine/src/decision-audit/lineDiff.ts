@@ -1,5 +1,6 @@
 // Engine-local LCS line diff (specs/053-decision-audit research D-06). The same pair of texts
 // must always give byte-identical hunks: the record is compared across builds (SC-005).
+// @see specs/053-decision-audit/contracts/decision-record.contract.md §2, §6
 
 import { DECISION_DIFF_CONTEXT_LINES, type DiffHunk } from "@keyboard-studio/contracts";
 

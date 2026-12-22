@@ -37,7 +37,7 @@ function renameContributionId(entry: PreMigrationEntry): PreMigrationEntry {
   return { ...entry, payload: { ...payload, startId: baseId } as unknown as DecisionEntry["payload"] };
 }
 
-/** v1 stored editor-action counts it never measured, so they are dropped (FR-005: absent means "not measured"). */
+/** v1 stored editor-action counts it never measured, so all four are omitted (research D-01; FR-005: absent means "not measured"). */
 function fromV1(entry: PreMigrationEntry): DecisionEntry {
   const { payload, impact } = entry;
   const next = { ...entry } as DecisionEntry;
@@ -63,7 +63,8 @@ function fromV1(entry: PreMigrationEntry): DecisionEntry {
 
 /**
  * A record without a version counts as v1. v2 entries are already current-shaped (v3 only adds a
- * payload kind); the v1 transforms would strip counts v2 measured (FR-005a). An older record
+ * payload kind, spec 090 US5, which a v2 record cannot contain); the v1 transforms would strip
+ * counts v2 measured, the FR-005 / FR-005a failure one stage up. An older record
  * comes back tagged DECISION_RECORD_VERSION, a current one with nothing to rename as itself.
  */
 export function normalizeDecisionRecord(record: PreMigrationDecisionRecord): DecisionRecord {
