@@ -14,7 +14,7 @@ Tracks [NVlabs/nanolize](https://github.com/NVlabs/nanolize) runs over this repo
 | `@keyboard-studio/glottolog` (re-run) | 2026-12-21 | 6,633 → 3,260 tokens (49%); 6 files, +189 / −488 lines | 4/4 vitest checks + API output comparison + 3/3 install steps; studio `tsc` clean | [#3139](https://github.com/keyboard-studio/keyboard-studio/pull/3139) (merged) | Merged as experiment |
 | `@keyboard-studio/contracts` (re-run) | 2026-12-21 | src (excl. tests/generated) 23,721 → 17,743 lines (−25%); code 13,069 → 11,109 (−15%) after rationale restored | 21/22 frozen checks (vitest 1,211 cases, 81 drift guards, downstream `tsc` of 5 packages, install); `api-surface` failed on type-print order only (v2 check: 0 diffs) | [#3141](https://github.com/keyboard-studio/keyboard-studio/pull/3141) | In review |
 | `@keyboard-studio/engine` (first pass: inventory, icon, stub-mutator, touch-upgrades, decision-audit) | 2026-12-21 | 22 files, +621 / −2,083 lines (vs base `aa38a0204`) | 10/10 baseline checks passed; on the branch engine build, 351 engine test files (5,710 tests), 921 studio test files (13,530 tests) and `pnpm lint` all pass; gaps `original_coverage_incomplete`, `behavior_obligations_incomplete` | `claude/nanolize-7c65674e77194dda9dc50046f2134897` (local, not pushed) | **Held** — comment-protection gate fails; see Notes |
-| `utilities/facet-index` | 2026-12-21 | 50 files, +1,230 / −4,329 lines; 52.1% of 63.5k tokens kept (target 50%, unmet) | 0 failed checks on the candidate; delivered with 4 gaps (see Notes); 2/2 install steps | `claude/nanolize-be29064569ea4980a8a93175a6ac4c89` (local, not pushed) | Awaiting review |
+| `utilities/facet-index` | 2026-12-21 | 50 files, +1,230 / −4,329 lines; 52.1% of 63.5k tokens kept (target 50%, unmet) | 0 failed checks on the candidate; delivered with 4 gaps (see Notes); 2/2 install steps | [#3153](https://github.com/keyboard-studio/keyboard-studio/pull/3153) (draft) | In review |
 
 States: `Awaiting review` → `In review` → `Merged` / `Rejected` (say why in Notes).
 
@@ -100,6 +100,8 @@ not December's:
 - Run by hand in one environment: original and candidate give 0 differences across 222 exports (hash and full). This is not the job's own comparison; the job still records the gap until the baseline is re-captured with the hash check.
 - `original_coverage_incomplete` / `behavior_obligations_incomplete`: the `monorepo-rest` carry has no valid test, as expected. The keyboards corpus was absent from the job tree, so one real-corpus case skips and the CLI check uses fixtures only.
 - Comment audit (crude count of `//`, `*` and `/*` lines in 100 non-fixture source files): comment lines 2,910 → 1,109 (−62%); lines that cite spec / FR / ruling / D-id / criteria 235 → 234. The 25% gate passes, but 62% of all comment lines went; review the rationale loss before merging.
+- Branch checks (Node 22.24, run checkout detached at the candidate): facet-index vitest 45 files / 288 tests pass; `pnpm lint` 0 errors (65 warnings). `pnpm lint` needs `contracts`, `engine`, `glottolog` and `keyboard-lint` built first, or studio-importing steps fail with `ERR_MODULE_NOT_FOUND`. The pre-push hook also fails on the system Node 18: `nvm use 22.24.0` before pushing.
+- Pushed as draft [#3153](https://github.com/keyboard-studio/keyboard-studio/pull/3153) on 2026-12-21. CI `build` and `fast` pass; `muse-triage/review` had not posted at last check. Open before ready: review the 62% comment loss and confirm `docs/keyboard-facet-index.json` is byte-identical after a rebuild (not yet run).
 
 ## Adding a run
 
