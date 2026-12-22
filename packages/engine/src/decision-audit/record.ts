@@ -1,4 +1,5 @@
 // specs/053-decision-audit decision-record contract §2, §5; SC-009.
+// @see specs/053-decision-audit/contracts/decision-record.contract.md §2, §5
 
 import {
   DECISION_RECORD_FORMAT,
@@ -67,6 +68,7 @@ function payloadJson(payload: DecisionPayload): unknown {
       return {
         kind: payload.kind,
         actionType: payload.actionType,
+        // Optional per specs/055 FR-005a: written only when the producer measured the count.
         summary: {
           keysRemoved: summary.keysRemoved,
           keysAdded: summary.keysAdded,

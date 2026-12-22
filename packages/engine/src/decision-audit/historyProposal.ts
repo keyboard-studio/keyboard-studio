@@ -5,6 +5,7 @@ import { DOTTED_CIRCLE } from "@keyboard-studio/contracts";
 import { isCombiningMarkChar } from "../character-discovery/characterMap.js";
 import { HISTORY_INITIAL_RELEASE_BULLET, adaptedFromBullet } from "../shared/renderHistoryMd.js";
 
+/** The facts the proposed HISTORY entry states (no new journal, R6). */
 export interface HistoryProposalSeed {
   /** `null` on a net-new (Track 1) build. */
   base: { id: string; version: string } | null;
@@ -30,7 +31,7 @@ function inlineList(items: readonly string[]): string {
 
 const characters = (count: number): string => `${count} ${count === 1 ? "character" : "characters"}`;
 
-/** Criterion 3.5 with `historyEntryHeading`; an adaptation always gets its "Adapted from" bullet (FR-012 / criterion 19.2). */
+/** The proposed first HISTORY entry (FR-010). Criterion 3.5 with `historyEntryHeading`; an adaptation always gets its "Adapted from" bullet (FR-012 / criterion 19.2). */
 export function buildHistoryProposal(
   seed: HistoryProposalSeed,
   version: string,

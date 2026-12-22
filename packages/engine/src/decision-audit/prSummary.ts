@@ -1,6 +1,7 @@
 // Markdown decision block for the pull-request body (specs/053-decision-audit FR-018, FR-022;
 // contract §6). English on purpose: the reader is a reviewer on github.com (SC-004); the
 // author-facing rendering is the studio's (FR-016).
+// @see specs/053-decision-audit/contracts/decision-record.contract.md §2, §6
 
 import {
   effectiveEntries,
@@ -44,7 +45,11 @@ const UNAVAILABLE_EFFECT: Record<ImpactUnavailableReason, string> = {
   "no-working-copy-yet": "not tracked separately (recorded before a keyboard existed to change)",
 };
 
-/** FR-005a: with no non-zero count, "all measured as zero" and "some count not measured" read differently. */
+/**
+ * FR-005a: with no non-zero count, "all measured as zero" and "some count not measured" read
+ * differently. Lumping them together is what FR-005a forbids, and letting `undefined` fall to falsy
+ * alongside `0` is exactly that mistake, so both are checked explicitly.
+ */
 function editorSummaryClause(summary: EditorActionSummary): string {
   const clauses = EDITOR_COUNTS.flatMap(([field, one, many]) => {
     const count = summary[field];
@@ -66,6 +71,7 @@ function decisionClause({ payload, provenance }: DecisionEntry): string {
       return `${EDITOR_LABEL[payload.actionType]} (${editorSummaryClause(payload.summary)})`;
     case "base-contribution":
       // specs/055-legible-decision-trail D-11.
+      // Written by recordStartContribution.ts (specs/055-legible-decision-trail).
       return `Started from base \`${payload.startId}\` ("${payload.baseDisplayName}")`;
     case "decision":
       // spec 090 US5 (D-090-48): the recorded summary is the clause.
