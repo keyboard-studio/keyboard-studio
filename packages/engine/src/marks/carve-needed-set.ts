@@ -27,9 +27,9 @@
 //      a block-candidate as an actual removable target — this function only
 //      names the candidates, it does not clear them for removal.
 //   4. Attested stacks (alphabet.attestedStacks, ANY length, including
-//      single-mark): the composed form is always REQUIRED-PRIMARY, stacking
-//      order preserved (closest-to-base first, per AttestedStack's own doc)
-//      — the placement worklist does not model this composition, so these
+//      single-mark): the composed form is always REQUIRED-PRIMARY, composed
+//      through the shared emission seam (see composeCombo) — the placement
+//      worklist does not model this composition, so these
 //      are derived directly from the alphabet, not from the worklist. An
 //      attested stack is by definition author-typed and needed, so it is
 //      unioned in unconditionally — even a single-mark stack whose base+mark
@@ -85,17 +85,18 @@ function hasWorklistContent(worklist: PlacementWorklist | undefined): worklist i
 
 /**
  * Compose a base+marks literal into the grapheme string carve's needed-set
- * tracks. Stacking order is always preserved as given (closest-to-base
- * first) — never re-derived via generic Unicode canonical ordering, which
- * would not respect that contract.
+ * tracks, through the shared emission seam (`outputStringForStack`, #2297)
+ * so the needed literal is the grapheme the keyboard actually produces.
  *
  * `outputForm` selects which concrete grapheme is "the precomposed combo":
  * "ready-made" (or unset — the policy default) NFC-composes the literal
  * concatenation, matching every other combo representation in this codebase
  * (`deriveConfirmedInventory`, the worklist's own `pushUnit`). Under
- * "base-plus-mark" the literal concatenation is left as authored (no NFC
- * compose attempt) — that is the grapheme the whole keyboard has committed
- * to producing when this form is chosen.
+ * "base-plus-mark" the seam fully decomposes and canonically reorders
+ * (#2335): a stack attested out of canonical order (circumflex ccc 230
+ * before dot-below ccc 220) is tracked in canonical NFD order, exactly as
+ * emitted — the carve comparison seam normalizes both sides to NFD before
+ * matching, so no false "surplus" removal follows.
  *
  * Module-local by design: every tier of {@link CarveNeededSet} — including
  * `blockCandidateChars` (#526 AC #3) — is composed here, so no consumer needs
@@ -200,7 +201,7 @@ export function deriveCarveNeededSet(args: DeriveCarveNeededSetArgs): CarveNeede
   }
 
   // Tier 4 — attested stacks (any length, including single-mark): always
-  // required, stacking order preserved. Unconditional — an attested stack is
+  // required, composed via the emission seam. Unconditional — an attested stack is
   // author-typed and must never be treated as removal material, even when
   // its base+mark pair is also named in blockedCombinations.
   for (const stack of resolvedAlphabet.attestedStacks) {
