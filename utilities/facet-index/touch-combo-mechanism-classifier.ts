@@ -18,47 +18,34 @@
  * desktop `.kmn` failed to parse (IR unavailable → the shell skips `classify`)
  * still gets its touch facet from the layout artifact.
  */
-
 import type { KeyboardIR } from "@keyboard-studio/contracts";
-
 import { notApplicableMeasurement, CONFIDENT_CONSISTENCY } from "./measurement.js";
 import { readTouchLayout, comboMechanismCounts, touchCategorization } from "./touch-layout.js";
-import type { TouchComboMechanism } from "./touch-layout.js";
-import type { Categorization, ConfidenceClass, FacetDefinition } from "./types.js";
+import type { Categorization, FacetDefinition } from "./types.js";
 import type { ScannedKeyboard } from "./scan.js";
-
-const NO_TOUCH = "no .keyman-touch-layout; touch-combo-mechanism not applicable";
 
 function deriveTouchComboMechanism(kb: ScannedKeyboard): Categorization {
   const model = readTouchLayout(kb);
-  if (model === null) return notApplicableMeasurement(NO_TOUCH);
-
-  const counts = comboMechanismCounts(model);
-  const entries = (Object.entries(counts) as Array<[TouchComboMechanism, number]>)
-    .filter(([, n]) => n > 0)
-    .sort((a, b) => a[0].localeCompare(b[0])); // lexicographic order for determinism (FR-006)
-  const total = entries.reduce((sum, [, n]) => sum + n, 0);
+  if (model === null) return notApplicableMeasurement("no .keyman-touch-layout; touch-combo-mechanism not applicable");
+  // Sorted lexicographically for determinism (FR-006).
+  const entries = (Object.entries(comboMechanismCounts(model)) as [string, number][]).sort((a, b) => a[0].localeCompare(b[0]));
+  let total = 0;
+  for (const [, count] of entries) total += count;
   if (total === 0) return notApplicableMeasurement("touch layout has no classifiable keys");
 
   const distribution: Record<string, number> = {};
-  let dominant = "";
-  let dominantShare = 0;
-  for (const [mech, n] of entries) {
-    const share = n / total;
-    distribution[mech] = share;
-    if (share > dominantShare) {
-      dominant = mech;
-      dominantShare = share;
-    }
+  let value = "";
+  let consistency = 0;
+  for (const [mechanism, count] of entries) {
+    distribution[mechanism] = count / total;
+    if (count / total > consistency) [value, consistency] = [mechanism, count / total];
   }
-
-  const confidenceClass: ConfidenceClass = dominantShare >= CONFIDENT_CONSISTENCY ? "confident" : "mixed";
   return touchCategorization({
-    value: dominant,
+    value,
     distribution,
     evidenceSize: total,
-    consistency: dominantShare,
-    confidenceClass,
+    consistency,
+    confidenceClass: consistency >= CONFIDENT_CONSISTENCY ? "confident" : "mixed",
   });
 }
 

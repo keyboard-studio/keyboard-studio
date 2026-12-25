@@ -1,17 +1,13 @@
-/**
- * Casing classifier (spec 041 US1, T010) — script-identity driven.
- *
- * Value ∈ {cased, caseless, mixed}, derived from the keyboard's script identity
- * (the `script` facet / langtags family, reused via `deriveScriptContext`), not
- * from rule structure. This is the GATE input for `caps-handling`: a caseless
- * keyboard's caps-handling facet is not-applicable (FR-013).
- */
+// Casing classifier (spec 041 US1, T010) — script-identity driven.
+//
+// Value ∈ {cased, caseless, mixed}, derived from the keyboard's script identity
+// (the `script` facet / langtags family, reused via `deriveScriptContext`), not
+// from rule structure. This is the GATE input for `caps-handling`: a caseless
+// keyboard's caps-handling facet is not-applicable (FR-013).
 
-import type { KeyboardIR } from "@keyboard-studio/contracts";
-
+import { buildProducedSet, type KeyboardIR } from "@keyboard-studio/contracts";
 import { deriveScriptContext, undeterminedFallback } from "./measurement.js";
 import { computeAnalyzedCoverage } from "./outcome.js";
-import { buildProducedSet } from "@keyboard-studio/contracts";
 import type { Categorization, FacetDefinition } from "./types.js";
 import type { ScannedKeyboard } from "./scan.js";
 
@@ -21,14 +17,8 @@ import type { ScannedKeyboard } from "./scan.js";
  */
 export function classifyCasing(ir: KeyboardIR, def: FacetDefinition): Categorization | null {
   // No produced characters ⇒ no script identity to read ⇒ fall through.
-  let hasOutput = false;
-  for (const _ of buildProducedSet(ir)) {
-    void _;
-    hasOutput = true;
-    break;
-  }
-  if (!hasOutput) return null;
-
+  const [firstProduced] = buildProducedSet(ir);
+  if (firstProduced === undefined) return null;
   const ctx = deriveScriptContext(ir, def);
   return {
     value: ctx.casing,

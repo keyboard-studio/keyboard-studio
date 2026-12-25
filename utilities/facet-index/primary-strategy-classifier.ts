@@ -18,15 +18,11 @@
  */
 
 import type { KeyboardIR } from "@keyboard-studio/contracts";
-
 import { undeterminedFallback } from "./measurement.js";
 import { computeAnalyzedCoverage } from "./outcome.js";
 import { CONFIDENT_DOMINANT_SHARE, strategyRuleTally } from "./strategy-tally.js";
-import type { Categorization, ConfidenceClass, FacetDefinition } from "./types.js";
+import type { Categorization, FacetDefinition } from "./types.js";
 import type { ScannedKeyboard } from "./scan.js";
-
-/** The honest tie value when two or more strategies share the top owned-rule count. */
-const MIXED = "mixed";
 
 /**
  * Content-derived primary strategy, or `null` when no rule is recognized as any
@@ -34,39 +30,26 @@ const MIXED = "mixed";
  */
 export function classifyPrimaryStrategy(ir: KeyboardIR, def: FacetDefinition): Categorization | null {
   void def; // every emitted value is a StrategyId (recognizer output) or `mixed`, within limits by construction.
-
-  const counts = strategyRuleTally(ir);
-  if (counts.size === 0) return null; // nothing recognized — fall through.
-
-  const recognizedTotal = [...counts.values()].reduce((sum, c) => sum + c, 0);
-  const maxCount = Math.max(...counts.values());
+  const tally = strategyRuleTally(ir);
+  if (tally.size === 0) return null; // nothing recognized — fall through.
+  let total = 0;
+  for (const count of tally.values()) total += count;
+  const top = Math.max(...tally.values());
   // Tied set at the top count, lexicographically sorted for determinism.
-  const topStrategies = [...counts.keys()].filter((id) => counts.get(id) === maxCount).sort();
-
-  const dominantShare = maxCount / recognizedTotal;
-  const tie = topStrategies.length > 1;
-  const value = tie ? MIXED : topStrategies[0]!;
-
-  const confidenceClass: ConfidenceClass = tie
-    ? "mixed"
-    : dominantShare >= CONFIDENT_DOMINANT_SHARE
-      ? "confident"
-      : "mixed";
-
-  const notes = tie
-    ? `tie across ${topStrategies.join(", ")} at ${maxCount} owned rule(s) each; recorded as mixed (recognizer covers S-01/S-02 as of v1)`
-    : `dominant of ${counts.size} recognized strateg${counts.size === 1 ? "y" : "ies"}; recognizer covers S-01/S-02 as of v1`;
-
+  const leaders = [...tally.keys()].filter((id) => tally.get(id) === top).sort();
+  const tie = leaders.length > 1;
   return {
-    value,
+    value: tie ? "mixed" : leaders[0],
     confidence: null, // consistency carries the likelihood for the single dominant value
-    confidenceClass,
+    confidenceClass: !tie && top / total >= CONFIDENT_DOMINANT_SHARE ? "confident" : "mixed",
     provenanceTier: "content-derived",
-    evidenceSize: recognizedTotal,
+    evidenceSize: total,
     analyzedCoverage: computeAnalyzedCoverage(ir),
     analysisOutcome: ir.raw.length > 0 ? "partially" : "fully",
-    consistency: dominantShare,
-    notes,
+    consistency: top / total,
+    notes: tie
+      ? `tie across ${leaders.join(", ")} at ${top} owned rule(s) each; recorded as mixed (recognizer covers S-01/S-02 as of v1)`
+      : `dominant of ${tally.size} recognized strateg${tally.size === 1 ? "y" : "ies"}; recognizer covers S-01/S-02 as of v1`,
   };
 }
 

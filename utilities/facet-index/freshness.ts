@@ -14,7 +14,6 @@
  */
 
 import { createHash } from "node:crypto";
-
 import { unicodeVersion } from "./ucd/generated/scriptLookup.ts";
 import type { FacetIndex, IndexManifest } from "./types.ts";
 import type { ScannedKeyboard } from "./scan.ts";
@@ -35,10 +34,8 @@ export const INDEX_SCHEMA_VERSION = 1;
  * relevant token when a classifier's output could change for identical input.
  */
 export const CLASSIFIER_VERSION = "script@3;strategy-fingerprint@1;target-mix@1";
-
 /** Combined stamp recorded in the manifest; a change forces full recompute. */
 export const scannerVersion = `facet-index@${TOOL_VERSION};schema@${INDEX_SCHEMA_VERSION};${CLASSIFIER_VERSION}`;
-
 /** The pinned Unicode release, surfaced here so the build reads one source. */
 export { unicodeVersion };
 
@@ -58,11 +55,8 @@ export function hashBytes(bytes: Buffer): string {
  * `keyboards[id].freshness.sourceHashes`.
  */
 export function computeSourceHashes(kb: Pick<ScannedKeyboard, "sources">): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const src of [...kb.sources].sort((a, b) => a.path.localeCompare(b.path))) {
-    out[src.path] = hashBytes(src.bytes);
-  }
-  return out;
+  const sorted = [...kb.sources].sort((a, b) => a.path.localeCompare(b.path));
+  return Object.fromEntries(sorted.map((src) => [src.path, hashBytes(src.bytes)]));
 }
 
 // ---------------------------------------------------------------------------
@@ -75,13 +69,8 @@ export function sourceHashesEqual(
   b: Record<string, string> | undefined,
 ): boolean {
   if (!a || !b) return false;
-  const ak = Object.keys(a);
-  const bk = Object.keys(b);
-  if (ak.length !== bk.length) return false;
-  for (const k of ak) {
-    if (a[k] !== b[k]) return false;
-  }
-  return true;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
 }
 
 /**
@@ -93,8 +82,8 @@ export function versionBumpForcesFullRescan(
   priorManifest: IndexManifest | undefined,
   current: { scannerVersion: string; unicodeVersion: string },
 ): boolean {
-  if (!priorManifest) return true;
   return (
+    !priorManifest ||
     priorManifest.scannerVersion !== current.scannerVersion ||
     priorManifest.unicodeVersion !== current.unicodeVersion
   );
@@ -113,7 +102,7 @@ export interface RescanPlan {
 /**
  * Decide which scanned keyboards need re-analysis vs carry-forward.
  *
- * - No prior index, or a `scannerVersion`/`unicodeVersion` bump ⇒ everything is
+ * - No prior index, or a `scannerVersion`/`unicodeVersion` bump => everything is
  *   dirty (full rescan).
  * - Otherwise a keyboard is dirty when it is new or its source hashes changed;
  *   an id present in the prior index but absent from the scan is simply dropped
@@ -124,19 +113,12 @@ export function planRescan(
   scanned: ReadonlyArray<{ id: string; sourceHashes: Record<string, string> }>,
   current: { scannerVersion: string; unicodeVersion: string },
 ): RescanPlan {
-  const fullRescan = !prior || versionBumpForcesFullRescan(prior?.manifest, current);
-  if (fullRescan) {
-    return { dirtyIds: scanned.map((k) => k.id), carryForwardIds: [], fullRescan: true };
-  }
-  const dirtyIds: string[] = [];
-  const carryForwardIds: string[] = [];
-  for (const kb of scanned) {
-    const priorHashes = prior!.keyboards[kb.id]?.freshness.sourceHashes;
-    if (sourceHashesEqual(priorHashes, kb.sourceHashes)) {
-      carryForwardIds.push(kb.id);
-    } else {
-      dirtyIds.push(kb.id);
-    }
-  }
-  return { dirtyIds, carryForwardIds, fullRescan: false };
+  const fullRescan = !prior || versionBumpForcesFullRescan(prior.manifest, current);
+  const unchanged = (kb: (typeof scanned)[number]) =>
+    !fullRescan && sourceHashesEqual(prior!.keyboards[kb.id]?.freshness.sourceHashes, kb.sourceHashes);
+  return {
+    dirtyIds: scanned.filter((kb) => !unchanged(kb)).map((kb) => kb.id),
+    carryForwardIds: scanned.filter(unchanged).map((kb) => kb.id),
+    fullRescan,
+  };
 }

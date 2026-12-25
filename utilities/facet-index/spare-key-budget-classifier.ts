@@ -30,10 +30,7 @@
  * confidence, provenance tier, analysed coverage, and the honest `undetermined`
  * fallback, so the shipped `docs/keyboard-facet-index.json` values do not move.
  */
-
-import type { KeyboardIR, KeyBudgetBand } from "@keyboard-studio/contracts";
-import { measureKeyBudget } from "@keyboard-studio/contracts";
-
+import { measureKeyBudget, type KeyboardIR, type KeyBudgetBand } from "@keyboard-studio/contracts";
 import { undeterminedFallback } from "./measurement.js";
 import { computeAnalyzedCoverage } from "./outcome.js";
 import type { Categorization, FacetDefinition } from "./types.js";
@@ -55,10 +52,8 @@ export type SpareKeyBudget = KeyBudgetBand;
  */
 export function classifySpareKeyBudget(ir: KeyboardIR, def: FacetDefinition): Categorization | null {
   void def; // every emitted value is one of the three members, within limits by construction.
-
   const budget = measureKeyBudget(ir);
   if (budget === null) return null; // no pinned key set, or no physical-key rules.
-
   return {
     value: budget.band,
     confidence: null,

@@ -1,43 +1,31 @@
-/**
- * Shared measurement assembly for the construction classifiers (spec 041 US1,
- * T006; contract measurement-model.md; FR-001/005/006).
- *
- * Every desktop construction classifier reduces its keyboard to a list of
- * ANALYZED SITES (each carrying the facet value it exhibits), then hands them
- * here. This module computes the one shape they all share — dominant value +
- * consistency + per-cause-tag summary — identically, so consistency arithmetic,
- * the opaque-exclusion rule, the lexicographic tie-break, and cause tagging live
- * in one place, not forked nine ways.
- *
- * It also owns the two other first-class states a construction facet can hold:
- *   - `notApplicableMeasurement` — the facet does not apply (caseless →
- *     caps-handling, abugida/abjad → normalization, no touch layout → touch).
- *     A determinate finding, `content-derived`, never a forced value (R3).
- *   - `deriveScriptContext` — the shared `ClassifierContext` (script family +
- *     casing), computed once from the `script` classifier's output so the
- *     cause-predicate guards and the not-applicable gates read the same identity
- *     the `script` facet ships (reused, not re-derived — spec Assumption).
- */
-
-import type { KeyboardIR } from "@keyboard-studio/contracts";
-import { ImportStatus } from "@keyboard-studio/contracts";
-
+// Shared measurement assembly for the construction classifiers (spec 041 US1,
+// T006; contract measurement-model.md; FR-001/005/006).
+//
+// Every desktop construction classifier reduces its keyboard to a list of
+// ANALYZED SITES (each carrying the facet value it exhibits), then hands them
+// here. This module computes the one shape they all share — dominant value +
+// consistency + per-cause-tag summary — identically, so consistency arithmetic,
+// the opaque-exclusion rule, the lexicographic tie-break, and cause tagging live
+// in one place, not forked nine ways.
+//
+// It also owns the two other first-class states a construction facet can hold:
+//   - `notApplicableMeasurement` — the facet does not apply (caseless ->
+//     caps-handling, abugida/abjad -> normalization, no touch layout -> touch).
+//     A determinate finding, `content-derived`, never a forced value (R3).
+//   - `deriveScriptContext` — the shared `ClassifierContext` (script family +
+//     casing), computed once from the `script` classifier's output so the
+//     cause-predicate guards and the not-applicable gates read the same identity
+//     the `script` facet ships (reused, not re-derived — spec Assumption).
+import { ImportStatus, type KeyboardIR } from "@keyboard-studio/contracts";
 import { deriveCasingFacet } from "../../packages/engine/src/facets/casing.js";
 import { classifyScript } from "./script-classifier.js";
 import { mapImportStatus, computeAnalyzedCoverage } from "./outcome.js";
 import { tagExceptionSet, type CausePredicate } from "./cause-predicates.js";
-import type {
-  Categorization,
-  CauseTag,
-  ClassifierContext,
-  ConfidenceClass,
-  ExceptionSite,
-  FacetDefinition,
-} from "./types.js";
+import type { Categorization, ClassifierContext, ExceptionSite, FacetDefinition } from "./types.js";
 
 /** A single analyzed site a construction classifier reduces its keyboard to. */
 export interface AnalyzedSite {
-  /** Deterministic, human-auditable locator (rule/store index, layer key, …). */
+  /** Deterministic, human-auditable locator (rule/store index, layer key, ...). */
   location: string;
   /** The facet value this site exhibits — drives dominant + consistency. */
   value: string;
@@ -76,34 +64,21 @@ export interface MeasurementInput {
 /** Consistency at/above which a single-value measurement reads `confident`. */
 export const CONFIDENT_CONSISTENCY = 0.8;
 
-/**
- * Plurality value over the analyzed sites; lexicographic tie-break for
- * determinism (FR-006). Undefined when there are no sites.
- */
+// Plurality value over the analyzed sites; lexicographic tie-break for
+// determinism (FR-006). Undefined when there are no sites.
 function pluralityValue(sites: AnalyzedSite[]): string | undefined {
   const counts = new Map<string, number>();
   for (const s of sites) counts.set(s.value, (counts.get(s.value) ?? 0) + 1);
   let best: string | undefined;
-  let bestCount = -1;
-  for (const key of [...counts.keys()].sort()) {
-    const count = counts.get(key)!;
-    if (count > bestCount) {
-      best = key;
-      bestCount = count;
-    }
+  for (const value of [...counts.keys()].sort()) {
+    if (best === undefined || counts.get(value)! > counts.get(best)!) best = value;
   }
   return best;
 }
 
-function classifyConfidence(consistency: number, siteCount: number): ConfidenceClass {
-  if (siteCount === 0) return "undetermined";
-  if (consistency >= CONFIDENT_CONSISTENCY) return "confident";
-  return "mixed";
-}
-
 /**
  * Assemble the standard construction-facet `Categorization` from analyzed sites.
- * `consistency = matchingSites / analyzedSites`; `consistency === 1` ⟹ no
+ * `consistency = matchingSites / analyzedSites`; `consistency === 1` implies no
  * exception sites and no cause predicates run (Edge Case); otherwise the ordered
  * cause-predicate library tags the whole exception set and `causeTagCounts`
  * summarizes it (FR-002/005). Returns a value within the facet's limits by
@@ -111,46 +86,29 @@ function classifyConfidence(consistency: number, siteCount: number): ConfidenceC
  */
 export function assembleMeasurement(input: MeasurementInput): Categorization {
   const { sites, ctx, ir } = input;
-  const analyzedSites = sites.length;
   const dominant = input.dominant ?? pluralityValue(sites);
-
-  const matchingSites = dominant === undefined ? 0 : sites.filter((s) => s.value === dominant).length;
-  const consistency = analyzedSites === 0 ? 1 : matchingSites / analyzedSites;
-
   const exceptions: ExceptionSite[] =
     dominant === undefined
       ? []
       : sites
           .filter((s) => s.value !== dominant)
-          .map((s) => ({
-            location: s.location,
-            observedValue: s.observed ?? s.value,
-            causeTag: "gap-omission" as CauseTag,
-          }));
-
-  let causeTagCounts: Partial<Record<CauseTag, number>> | undefined;
-  if (exceptions.length > 0) {
-    const tag = tagExceptionSet(exceptions, ctx, input.predicates) ?? "gap-omission";
-    causeTagCounts = { [tag]: exceptions.length };
-  }
-
+          .map((s): ExceptionSite => ({ location: s.location, observedValue: s.observed ?? s.value, causeTag: "gap-omission" }));
+  const matching = dominant === undefined ? 0 : sites.length - exceptions.length;
+  const consistency = sites.length === 0 ? 1 : matching / sites.length;
+  const tag = tagExceptionSet(exceptions, ctx, input.predicates);
   // A facet with an explicit `mixed` member reports it when the sites disagree;
   // the consistency/causeTagCounts above still describe the split (FR-001).
-  const distinctValues = new Set(sites.map((s) => s.value)).size;
-  const value = input.mixedValue !== undefined && distinctValues > 1 ? input.mixedValue : dominant;
-
-  const status = ir.raw.length > 0 ? ImportStatus.CleanWithOpaque : ImportStatus.Clean;
-
+  const split = input.mixedValue !== undefined && new Set(sites.map((s) => s.value)).size > 1;
   return {
-    value,
-    confidence: null, // consistency carries the likelihood for a single value
-    confidenceClass: classifyConfidence(consistency, analyzedSites),
+    value: split ? input.mixedValue : dominant,
+    confidence: null,
+    confidenceClass: sites.length === 0 ? "undetermined" : consistency >= CONFIDENT_CONSISTENCY ? "confident" : "mixed",
     provenanceTier: "content-derived",
-    evidenceSize: analyzedSites,
+    evidenceSize: sites.length,
     analyzedCoverage: computeAnalyzedCoverage(ir),
-    analysisOutcome: mapImportStatus(status),
+    analysisOutcome: mapImportStatus(ir.raw.length > 0 ? ImportStatus.CleanWithOpaque : ImportStatus.Clean),
     consistency,
-    ...(causeTagCounts ? { causeTagCounts } : {}),
+    ...(tag ? { causeTagCounts: { [tag]: exceptions.length } } : {}),
     ...(input.notes ? { notes: input.notes } : {}),
   };
 }
@@ -219,8 +177,10 @@ export function neutralContext(ir: KeyboardIR): ClassifierContext {
  * this classifier and the studio can never disagree on a keyboard's casing.
  */
 export function deriveScriptContext(ir: KeyboardIR, scriptDef: FacetDefinition): ClassifierContext {
-  const scriptResult = classifyScript(ir, scriptDef);
-  const scriptFamily = typeof scriptResult?.value === "string" ? scriptResult.value : null;
-
-  return { scriptFamily, casing: deriveCasingFacet(ir), analyzedCoverage: computeAnalyzedCoverage(ir) };
+  const script = classifyScript(ir, scriptDef)?.value;
+  return {
+    scriptFamily: typeof script === "string" ? script : null,
+    casing: deriveCasingFacet(ir),
+    analyzedCoverage: computeAnalyzedCoverage(ir),
+  };
 }

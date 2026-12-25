@@ -27,32 +27,12 @@
  * (task T061) repointed it at the pinned `data/iso15924-script-family.json`.
  */
 
-import type { KeyboardIR } from "@keyboard-studio/contracts";
-import { buildProducedSet } from "@keyboard-studio/contracts";
-
+import { buildProducedSet, type KeyboardIR } from "@keyboard-studio/contracts";
 import { notApplicableMeasurement, undeterminedFallback } from "./measurement.js";
 import { deriveScriptFamily } from "./script-family-classifier.js";
 import { computeAnalyzedCoverage } from "./outcome.js";
 import type { Categorization, FacetDefinition } from "./types.js";
 import type { ScannedKeyboard } from "./scan.js";
-
-const COMBINING_MARK = /\p{M}/u;
-
-/**
- * The script families for which a combining-mark repertoire does not apply: their
- * glyphs encode whole syllables/morphemes, with no combining-mark layer to
- * enumerate. Every other family (alphabet/abjad/abugida) reports its `\p{M}` set.
- */
-const NOT_APPLICABLE_FAMILIES = new Set(["syllabary", "logographic"]);
-
-/** The sorted set of Unicode combining marks in the base's produced set. */
-function combiningMarksOf(ir: KeyboardIR): string[] {
-  const marks = new Set<string>();
-  for (const ch of buildProducedSet(ir)) {
-    if (COMBINING_MARK.test(ch)) marks.add(ch);
-  }
-  return [...marks].sort();
-}
 
 /**
  * Content-derived combining-mark repertoire. Returns `not-applicable` for
@@ -65,14 +45,13 @@ function combiningMarksOf(ir: KeyboardIR): string[] {
 export function classifyCombiningMarkRepertoire(ir: KeyboardIR, def: FacetDefinition): Categorization | null {
   const family = deriveScriptFamily(ir, def);
   if (family === null) return null; // no determinable script family — fall through.
-
-  if (NOT_APPLICABLE_FAMILIES.has(family)) {
+  // Only syllabary/logographic have no combining-mark layer; abjad/abugida marks are \p{M}.
+  if (family === "syllabary" || family === "logographic") {
     return notApplicableMeasurement(
       `script family ${family} composes whole syllables/morphemes; a combining-mark repertoire does not apply`,
     );
   }
-
-  const marks = combiningMarksOf(ir);
+  const marks = [...new Set(buildProducedSet(ir))].filter((ch) => /\p{M}/u.test(ch)).sort();
   return {
     value: marks,
     confidence: null,

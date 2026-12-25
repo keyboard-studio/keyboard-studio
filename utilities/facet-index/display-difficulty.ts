@@ -25,9 +25,9 @@ export type DisplayDifficulty = "well-supported" | "partially-supported" | "poor
  * Era boundaries (Unicode MAJOR version) that split first-assigned block age
  * into the three support tiers. Mirrored as derivation params in
  * content/facets/orth/display-difficulty.yaml (FR-031):
- *   well-supported      first assigned ≤ Unicode 5.x   (major < 6)
- *   partially-supported first assigned 6.0 – 10.0      (6 ≤ major < 11)
- *   poorly-supported    first assigned ≥ Unicode 11.0  (major ≥ 11)
+ *   well-supported      first assigned <= Unicode 5.x   (major < 6)
+ *   partially-supported first assigned 6.0 - 10.0      (6 <= major < 11)
+ *   poorly-supported    first assigned >= Unicode 11.0  (major >= 11)
  */
 export const DISPLAY_DIFFICULTY_ERA_BOUNDARIES = {
   /** First MAJOR version that is no longer "well-supported". */
@@ -38,7 +38,9 @@ export const DISPLAY_DIFFICULTY_ERA_BOUNDARIES = {
 
 /**
  * Display-support difficulty for a target script (ISO-15924 short code, e.g.
- * "Latn", "Adlm"). `puaObserved` overrides block age to poorly-supported.
+ * "Latn", "Adlm"). `puaObserved` overrides block age to poorly-supported: heavy
+ * PUA reliance signals no mainstream rendering even for a long-assigned block
+ * (script-level granularity, per the clarification).
  * An unknown script (no assigned codepoints in the pinned UCD) falls back to the
  * conservative middle tier rather than over- or under-claiming support.
  */
@@ -46,13 +48,9 @@ export function displayDifficultyOfScript(
   script: string,
   { puaObserved }: { puaObserved: boolean },
 ): DisplayDifficulty {
+  const { partiallyFromMajor, poorlyFromMajor } = DISPLAY_DIFFICULTY_ERA_BOUNDARIES;
   if (puaObserved) return "poorly-supported";
-
   const version = firstVersionOfScript(script);
-  if (!version) return "partially-supported";
-
-  const major = version[0];
-  if (major >= DISPLAY_DIFFICULTY_ERA_BOUNDARIES.poorlyFromMajor) return "poorly-supported";
-  if (major >= DISPLAY_DIFFICULTY_ERA_BOUNDARIES.partiallyFromMajor) return "partially-supported";
-  return "well-supported";
+  if (!version || (version[0] >= partiallyFromMajor && version[0] < poorlyFromMajor)) return "partially-supported";
+  return version[0] < partiallyFromMajor ? "well-supported" : "poorly-supported";
 }

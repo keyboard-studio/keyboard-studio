@@ -1,8 +1,6 @@
-/**
- * Small shared IR-traversal helpers for the construction classifiers (spec 041).
- * Kept in one place so "iterate the keyboard's rules" and "which vkeys does a
- * rule touch" mean the same thing across the nine desktop classifiers.
- */
+// Small shared IR-traversal helpers for the construction classifiers (spec 041).
+// Kept in one place so "iterate the keyboard's rules" and "which vkeys does a
+// rule touch" mean the same thing across the nine desktop classifiers.
 
 import type { KeyboardIR, IRGroup, IRRule, ContextElement } from "@keyboard-studio/contracts";
 
@@ -21,22 +19,14 @@ export interface RuleRef {
  * is stable under comment/whitespace-only edits (FR-006).
  */
 export function eachRule(ir: KeyboardIR): RuleRef[] {
-  const out: RuleRef[] = [];
-  for (const group of ir.groups) {
-    group.rules.forEach((rule, index) => {
-      out.push({ group, rule, location: `group(${group.name})#${index}` });
-    });
-  }
-  return out;
+  return ir.groups.flatMap((group) =>
+    group.rules.map((rule, index) => ({ group, rule, location: `group(${group.name})#${index}` })),
+  );
 }
 
 /** The distinct virtual-key names a rule's context matches (positional keys). */
 export function ruleVkeys(rule: IRRule): string[] {
-  const names: string[] = [];
-  for (const el of rule.context) {
-    if (el.kind === "vkey") names.push(el.name);
-  }
-  return names;
+  return rule.context.flatMap((el) => (el.kind === "vkey" ? [el.name] : []));
 }
 
 /**
@@ -55,9 +45,6 @@ export function ruleContextPrefix(rule: IRRule): ContextElement[] {
   return rule.context.slice(0, -1);
 }
 
-/** Context-element kinds that can stand in the struck-key position of a `using keys` rule. */
-const KEY_MATCH_KINDS = new Set<ContextElement["kind"]>(["vkey", "char", "any", "notany"]);
-
 /**
  * True if the rule is a keystroke rule — i.e. it lives in a `using keys` group
  * and its struck key (last context element) is a key-matcher: a positional
@@ -69,7 +56,6 @@ const KEY_MATCH_KINDS = new Set<ContextElement["kind"]>(["vkey", "char", "any", 
  * never keystrokes, so the group gate is required once char keys are accepted.
  */
 export function isKeystrokeRule(rule: IRRule, group: IRGroup): boolean {
-  if (!group.usingKeys) return false;
-  const key = ruleKey(rule);
-  return key !== undefined && KEY_MATCH_KINDS.has(key.kind);
+  const kind = ruleKey(rule)?.kind;
+  return !!group.usingKeys && (kind === "vkey" || kind === "char" || kind === "any" || kind === "notany");
 }

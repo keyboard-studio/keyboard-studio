@@ -13,21 +13,10 @@
  */
 
 import type { KeyboardIR } from "@keyboard-studio/contracts";
-
 import { notApplicableMeasurement } from "./measurement.js";
 import { readTouchLayout, classifyNumberRow, touchCategorization } from "./touch-layout.js";
 import type { Categorization, FacetDefinition } from "./types.js";
 import type { ScannedKeyboard } from "./scan.js";
-
-const NO_TOUCH = "no .keyman-touch-layout; touch-number-row not applicable";
-
-function deriveTouchNumberRow(kb: ScannedKeyboard): Categorization {
-  const model = readTouchLayout(kb);
-  if (model === null) return notApplicableMeasurement(NO_TOUCH);
-
-  const value = classifyNumberRow(model);
-  return touchCategorization({ value, evidenceSize: 1, consistency: 1 });
-}
 
 export function classifyTouchNumberRow(
   ir: KeyboardIR,
@@ -35,11 +24,13 @@ export function classifyTouchNumberRow(
   kb: ScannedKeyboard,
 ): Categorization | null {
   void ir;
-  void def;
-  return deriveTouchNumberRow(kb);
+  return touchNumberRowFallback(kb, def);
 }
 
+/** Both the content and fallback tiers read the same touch layout, so they share this path. */
 export function touchNumberRowFallback(kb: ScannedKeyboard, def: FacetDefinition): Categorization {
   void def;
-  return deriveTouchNumberRow(kb);
+  const model = readTouchLayout(kb);
+  if (model === null) return notApplicableMeasurement("no .keyman-touch-layout; touch-number-row not applicable");
+  return touchCategorization({ value: classifyNumberRow(model), evidenceSize: 1, consistency: 1 });
 }

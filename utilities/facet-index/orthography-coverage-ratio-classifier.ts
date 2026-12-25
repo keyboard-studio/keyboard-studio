@@ -1,34 +1,29 @@
-/**
- * Orthography-coverage-ratio classifier (spec 043 US2, T032) — character-content
- * archetype.
- *
- * How much of a target orthography's everyday letters the base can already
- * produce: the fraction of the CLDR main `exemplarCharacters` set (for the base's
- * declared BCP47 tag) that appears in the base's produced-character set (FR-023,
- * data-model). A `keyboard.*` facet (no session mirror).
- *
- * The exemplar reference is the pinned in-repo snapshot `data/cldr-exemplars.json`
- * (research Decision 5), sha256-pinned in `data/SOURCES.json` — no network, no
- * npm CLDR dependency (FR-004). When the declared tag's language has NO entry in
- * the snapshot, the facet records the honest `not-derivable` sentinel — DISTINCT
- * from a 0.0 ratio (which means "reference exists, base covers none"): never a
- * guessed coverage (SC-004).
- *
- * `value` is the summary ratio (0.0–1.0) or the `not-derivable` string; the
- * missing-character set is recorded in `notes` (the per-site enumeration is
- * recomputable and never a stored value). Comparison is on NFC-normalized single
- * characters; a base that inputs a letter only as base+combining (never the
- * precomposed exemplar form) will read as not covering it — a known, documented
- * limitation of a character-set measure.
- */
+// Orthography-coverage-ratio classifier (spec 043 US2, T032) — character-content
+// archetype.
+//
+// How much of a target orthography's everyday letters the base can already
+// produce: the fraction of the CLDR main `exemplarCharacters` set (for the base's
+// declared BCP47 tag) that appears in the base's produced-character set (FR-023,
+// data-model). A `keyboard.*` facet (no session mirror).
+//
+// The exemplar reference is the pinned in-repo snapshot `data/cldr-exemplars.json`
+// (research Decision 5), sha256-pinned in `data/SOURCES.json` — no network, no
+// npm CLDR dependency (FR-004). When the declared tag's language has NO entry in
+// the snapshot, the facet records the honest `not-derivable` sentinel — DISTINCT
+// from a 0.0 ratio (which means "reference exists, base covers none"): never a
+// guessed coverage (SC-004).
+//
+// `value` is the summary ratio (0.0–1.0) or the `not-derivable` string; the
+// missing-character set is recorded in `notes` (the per-site enumeration is
+// recomputable and never a stored value). Comparison is on NFC-normalized single
+// characters; a base that inputs a letter only as base+combining (never the
+// precomposed exemplar form) will read as not covering it — a known, documented
+// limitation of a character-set measure.
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-import type { KeyboardIR } from "@keyboard-studio/contracts";
-import { buildProducedSet } from "@keyboard-studio/contracts";
-
+import { buildProducedSet, type KeyboardIR } from "@keyboard-studio/contracts";
 import { hasBaseLayerRuleSurface, leakedChars } from "./base-layout.js";
 import { readKpsPackage } from "./kps-reader.js";
 import { undeterminedFallback } from "./measurement.js";
@@ -36,47 +31,13 @@ import { computeAnalyzedCoverage } from "./outcome.js";
 import type { Categorization, FacetDefinition } from "./types.js";
 import type { ScannedKeyboard } from "./scan.js";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const EXEMPLARS_PATH = resolve(HERE, "data", "cldr-exemplars.json");
-
 /** The honest sentinel for "no CLDR exemplar set exists for this tag" (≠ 0.0). */
 export const NOT_DERIVABLE = "not-derivable";
 
-interface ExemplarSnapshot {
-  cldrVersion: string;
-  locales: Record<string, string[]>;
-}
+// data/cldr-exemplars.json: exemplar characters per lower-cased locale.
+let snapshot: { cldrVersion: string; locales: Record<string, string[]> } | undefined;
 
-let cachedExemplars: ExemplarSnapshot | undefined;
-
-function loadExemplars(): ExemplarSnapshot {
-  if (cachedExemplars !== undefined) return cachedExemplars;
-  cachedExemplars = JSON.parse(readFileSync(EXEMPLARS_PATH, "utf8")) as ExemplarSnapshot;
-  return cachedExemplars;
-}
-
-/**
- * The exemplar character set for a declared BCP47 tag, or null when the snapshot
- * has no entry. Tries the full tag lowercased, then the language subtag alone
- * (e.g. `fr-FR` → `fr`), so a region/script-qualified tag still resolves.
- */
-function exemplarsFor(tag: string, snapshot: ExemplarSnapshot): string[] | null {
-  const lower = tag.toLowerCase();
-  if (snapshot.locales[lower]) return snapshot.locales[lower];
-  const lang = lower.split("-")[0]!;
-  if (snapshot.locales[lang]) return snapshot.locales[lang];
-  return null;
-}
-
-/** The base's produced-character set, NFC-normalized, with the spec-040 fall-through fold. */
-function producedNfcSet(ir: KeyboardIR): Set<string> {
-  const produced = new Set<string>();
-  for (const ch of buildProducedSet(ir)) produced.add(ch.normalize("NFC"));
-  if (hasBaseLayerRuleSurface(ir)) {
-    for (const ch of leakedChars(ir)) produced.add(ch.normalize("NFC"));
-  }
-  return produced;
-}
+const nfcSet = (chars: Iterable<string>): Set<string> => new Set([...chars].map((ch) => ch.normalize("NFC")));
 
 /**
  * Content-derived orthography coverage ratio, or `not-derivable` when no declared
@@ -90,65 +51,50 @@ export function classifyOrthographyCoverageRatio(
   kb: ScannedKeyboard,
 ): Categorization | null {
   void def;
-
-  const produced = producedNfcSet(ir);
+  // The base's produced-character set, NFC-normalized, with the spec-040 fall-through fold.
+  const produced = nfcSet([...buildProducedSet(ir), ...(hasBaseLayerRuleSurface(ir) ? leakedChars(ir) : [])]);
   if (produced.size === 0) return null; // nothing produced — fall through.
-
-  const snapshot = loadExemplars();
+  const { cldrVersion, locales } = (snapshot ??= JSON.parse(
+    readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "data/cldr-exemplars.json"), "utf8"),
+  ));
   const tags = readKpsPackage(kb).languageTags;
-
-  let matchedTag: string | null = null;
-  let exemplars: string[] | null = null;
-  for (const tag of tags) {
-    const found = exemplarsFor(tag, snapshot);
-    if (found) {
-      matchedTag = tag;
-      exemplars = found;
-      break;
-    }
-  }
-
-  const baseFields = {
+  // The exemplar set for a declared tag, or undefined when the snapshot has no
+  // entry. Tries the full tag lowercased, then the language subtag alone
+  // (e.g. `fr-FR` → `fr`), so a region/script-qualified tag still resolves.
+  const exemplarsOf = (tag: string): string[] | undefined =>
+    locales[tag.toLowerCase()] || locales[tag.toLowerCase().split("-")[0]!] || undefined;
+  const matchedTag = tags.find(exemplarsOf);
+  const base = {
     confidence: null,
-    provenanceTier: "content-derived" as const,
+    provenanceTier: "content-derived",
     analyzedCoverage: computeAnalyzedCoverage(ir),
-    analysisOutcome: (ir.raw.length > 0 ? "partially" : "fully") as Categorization["analysisOutcome"],
-  };
-
-  if (exemplars === null) {
+    analysisOutcome: ir.raw.length > 0 ? "partially" : "fully",
+  } as const;
+  if (matchedTag === undefined) {
     // No exemplar set for any declared tag — honest not-derivable (≠ 0.0).
     return {
-      ...baseFields,
+      ...base,
       value: NOT_DERIVABLE,
       confidenceClass: "undetermined",
       evidenceSize: 0,
       notes:
         tags.length > 0
-          ? `no CLDR exemplar set (v${snapshot.cldrVersion}) for declared tag(s) ${tags.join(", ")}; coverage not-derivable`
+          ? `no CLDR exemplar set (v${cldrVersion}) for declared tag(s) ${tags.join(", ")}; coverage not-derivable`
           : `no declared BCP47 tag; coverage not-derivable`,
     };
   }
-
-  const exemplarSet = new Set(exemplars.map((c) => c.normalize("NFC")));
-  const missing: string[] = [];
-  let covered = 0;
-  for (const ch of exemplarSet) {
-    if (produced.has(ch)) covered += 1;
-    else missing.push(ch);
-  }
-  const ratio = covered / exemplarSet.size;
-  missing.sort();
-
+  const exemplars = nfcSet(exemplarsOf(matchedTag)!);
+  const missing = [...exemplars].filter((ch) => !produced.has(ch)).sort();
+  const covered = exemplars.size - missing.length;
   return {
-    ...baseFields,
-    value: ratio,
+    ...base,
+    value: covered / exemplars.size,
     confidenceClass: "confident",
-    evidenceSize: exemplarSet.size,
+    evidenceSize: exemplars.size,
     consistency: 1,
     notes:
-      missing.length > 0
-        ? `${covered}/${exemplarSet.size} of ${matchedTag} exemplars covered (CLDR v${snapshot.cldrVersion}); missing: ${missing.join("")}`
-        : `${covered}/${exemplarSet.size} of ${matchedTag} exemplars covered (CLDR v${snapshot.cldrVersion}); full coverage`,
+      `${covered}/${exemplars.size} of ${matchedTag} exemplars covered (CLDR v${cldrVersion}); ` +
+      (missing.length > 0 ? `missing: ${missing.join("")}` : "full coverage"),
   };
 }
 

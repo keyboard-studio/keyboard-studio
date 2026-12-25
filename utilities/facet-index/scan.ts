@@ -18,32 +18,26 @@
  * sibling checkout. NOT a packages/* member.
  */
 
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, type Dirent } from "node:fs";
 import { execSync } from "node:child_process";
 import { join, dirname, basename, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import { parseKmnHeaderStores } from "../../packages/engine/src/compiler/parseKmnHeaderStores.js";
 import {
   dedupeKpsPathsById,
   matchKeyboardScopePath,
 } from "../../packages/engine/src/start-browser/corpus-scope.js";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = resolve(HERE, "..", "..");
-
 /** Default sibling corpus root — the keymanapp/keyboards checkout. */
-export const DEFAULT_CORPUS_ROOT = resolve(REPO_ROOT, "..", "keyboards");
+export const DEFAULT_CORPUS_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../keyboards");
 
-/** Matches either scoped layout, returning the captured `<id>` or null. */
-function matchKpsScope(relPath: string): string | null {
-  return matchKeyboardScopePath(relPath)?.id ?? null;
-}
+const SKIPPED_DIRS = [".git", "node_modules", "build"];
+const DEFAULT_LICENSE_FILES = ["..\\LICENSE.md", "LICENSE.md", "..\\LICENSE", "LICENSE"];
 
 /** Normalize Windows path separators to forward slashes for stable ids. */
-function toPosix(p: string): string {
-  return p.replace(/\\/g, "/");
-}
+const toPosix = (p: string): string => p.replace(/\\/g, "/");
+/** Matches either scoped layout, returning the captured `<id>` or null. */
+const scopeId = (relPath: string): string | null => matchKeyboardScopePath(relPath)?.id ?? null;
 
 /** One discovered source file: its corpus-relative path and raw bytes. */
 export interface ScannedSource {
@@ -65,8 +59,8 @@ export interface ScannedKeyboard {
   /**
    * Every discovered source file (the `.kps`, the `.kmn` if present, and the
    * `.kmn` header-store siblings that exist), keyed by corpus-relative path.
-   * This is the exact file set freshness hashes over (FR-005).
    */
+  // This is the exact file set freshness hashes over (FR-005).
   sources: ScannedSource[];
 }
 
@@ -89,31 +83,27 @@ export interface ScanResult {
 
 /** Recursively collect corpus-relative paths of files matching `matchKeyboardScopePath`. */
 function findScopedKps(corpusRoot: string): string[] {
-  const releaseDir = join(corpusRoot, "release");
-  const out: string[] = [];
+  const found: string[] = [];
   const walk = (dir: string): void => {
-    let entries: import("node:fs").Dirent[];
+    let entries: Dirent[] = [];
     try {
       entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const full = join(dir, e.name);
-      if (e.isDirectory()) {
-        if (e.name === ".git" || e.name === "node_modules" || e.name === "build") continue;
-        walk(full);
-      } else if (e.isFile() && e.name.toLowerCase().endsWith(".kps")) {
+    } catch {}
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIPPED_DIRS.includes(entry.name)) walk(full);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".kps")) {
         const relPath = toPosix(relative(corpusRoot, full));
-        if (matchKpsScope(relPath) !== null) out.push(relPath);
+        if (scopeId(relPath) !== null) found.push(relPath);
       }
     }
   };
-  walk(releaseDir);
+  walk(join(corpusRoot, "release"));
   // Collapse transitional-duplicate ids (present under both the
   // source/ and legacy flat-root layouts at once) to a single kps path,
   // preferring source/ — see corpus-scope.ts's dedupeKpsPathsById doc.
-  return dedupeKpsPathsById(out).sort();
+  return dedupeKpsPathsById(found).sort();
 }
 
 /** Read a corpus-relative file's bytes, or null if it cannot be read. */
@@ -131,14 +121,8 @@ function readBytes(corpusRoot: string, relPath: string): Buffer | null {
  * github.com remote shape. Mirrors supportability-scanner's normalizer.
  */
 export function normalizeGithubRemote(remoteUrl: string): string | null {
-  const trimmed = remoteUrl.trim();
-  // https://github.com/<org>/<repo>(.git)
-  let m = /^(?:https?:\/\/)?github\.com\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(trimmed);
-  if (m) return `${m[1]}/${m[2]}`;
-  // git@github.com:<org>/<repo>(.git)
-  m = /^git@github\.com:([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(trimmed);
-  if (m) return `${m[1]}/${m[2]}`;
-  return null;
+  const m = /^(?:(?:https?:\/\/)?github\.com\/|git@github\.com:)([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(remoteUrl.trim());
+  return m ? `${m[1]}/${m[2]}` : null;
 }
 
 /**
@@ -151,30 +135,15 @@ export function normalizeGithubRemote(remoteUrl: string): string | null {
  * supportability-scanner's provenance helper.
  */
 export function resolveCorpusCommit(corpusRoot: string): string {
-  let sha = "";
-  try {
-    sha = execSync("git rev-parse HEAD", {
-      cwd: corpusRoot,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    sha = "";
-  }
-
-  let label = "unknown/unknown";
-  try {
-    const remoteUrl = execSync("git remote get-url origin", {
-      cwd: corpusRoot,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    label = normalizeGithubRemote(remoteUrl) ?? "unknown/unknown";
-  } catch {
-    label = "unknown/unknown";
-  }
-
-  return `${label}@${sha || "unknown"}`;
+  const git = (args: string): string => {
+    try {
+      return execSync(`git ${args}`, { cwd: corpusRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    } catch {
+      return "";
+    }
+  };
+  const sha = git("rev-parse HEAD") || "unknown";
+  return `${normalizeGithubRemote(git("remote get-url origin")) ?? "unknown/unknown"}@${sha}`;
 }
 
 /**
@@ -182,54 +151,34 @@ export function resolveCorpusCommit(corpusRoot: string): string {
  * and the `.kmn` header-store siblings (touch layout, visual keyboard, etc.)
  * that actually exist on disk. Paths are corpus-relative and de-duplicated.
  */
-function collectSources(
-  corpusRoot: string,
-  kpsPath: string,
-  kmnPath: string | null,
-  kmnText: string | null,
-): ScannedSource[] {
-  const sourceDir = toPosix(dirname(kpsPath)); // release/<vendor>/<id>/source
-  const relPaths = new Set<string>([kpsPath]);
+function collectSources(corpusRoot: string, kpsPath: string, kmnPath: string | null, kmnText: string | null): ScannedSource[] {
+  const relPaths = new Set([kpsPath]);
+  // Adds a file named relative to the keyboard's source dir when it exists inside the corpus.
+  const addExisting = (ref: string): boolean => {
+    const rel = toPosix(relative(corpusRoot, resolve(corpusRoot, toPosix(dirname(kpsPath)), ref)));
+    const found = !rel.startsWith("..") && existsSync(join(corpusRoot, rel));
+    if (found) relPaths.add(rel);
+    return found;
+  };
   if (kmnPath) relPaths.add(kmnPath);
-
-  if (kmnText) {
-    for (const store of parseKmnHeaderStores(kmnText)) {
-      // Header-store paths are relative to source/. Resolve, re-relativize to
-      // the corpus root, and keep only files inside the corpus that exist.
-      const abs = resolve(corpusRoot, sourceDir, store.path);
-      const rel = toPosix(relative(corpusRoot, abs));
-      if (rel.startsWith("..")) continue; // outside the corpus — ignore
-      if (existsSync(join(corpusRoot, rel))) relPaths.add(rel);
-    }
-  }
+  // Header-store paths are relative to source/; files outside the corpus or
+  // missing on disk are ignored.
+  if (kmnText) for (const store of parseKmnHeaderStores(kmnText)) addExisting(store.path);
 
   // The LICENSE file the .kps names (or the keymanapp-convention parent-dir
   // LICENSE.md), so license-fork-eligibility (spec 043 US3) can read its text
   // (research Decision 8: the license is reachable from ScannedKeyboard). Kept
   // in the source set so it participates in freshness hashing like any other.
-  const kpsBytesForLicense = readBytes(corpusRoot, kpsPath);
-  if (kpsBytesForLicense) {
-    const kpsXml = kpsBytesForLicense.toString("utf8");
+  const kpsXml = readBytes(corpusRoot, kpsPath)?.toString("utf8");
+  if (kpsXml !== undefined) {
     const declared = /<LicenseFile>\s*([^<]+?)\s*<\/LicenseFile>/i.exec(kpsXml)?.[1];
-    const candidates = declared ? [declared] : ["..\\LICENSE.md", "LICENSE.md", "..\\LICENSE", "LICENSE"];
-    for (const candidate of candidates) {
-      const abs = resolve(corpusRoot, sourceDir, candidate.replace(/\\/g, "/"));
-      const rel = toPosix(relative(corpusRoot, abs));
-      if (rel.startsWith("..")) continue; // outside the corpus — ignore
-      if (existsSync(join(corpusRoot, rel))) {
-        relPaths.add(rel);
-        break;
-      }
-    }
+    (declared ? [declared] : DEFAULT_LICENSE_FILES).some((candidate) => addExisting(toPosix(candidate)));
   }
 
-  return [...relPaths]
-    .sort()
-    .map((path) => {
-      const bytes = readBytes(corpusRoot, path);
-      return bytes === null ? null : { path, bytes };
-    })
-    .filter((s): s is ScannedSource => s !== null);
+  return [...relPaths].sort().flatMap((path) => {
+    const bytes = readBytes(corpusRoot, path);
+    return bytes ? [{ path, bytes }] : [];
+  });
 }
 
 /**
@@ -246,36 +195,18 @@ export function scanCorpus(opts: ScanOptions = {}): ScanResult {
         "  or pass an explicit corpusRoot.",
     );
   }
-
   let kpsPaths = findScopedKps(corpusRoot);
   if (opts.limit != null) kpsPaths = kpsPaths.slice(0, opts.limit);
-
-  const keyboards: ScannedKeyboard[] = kpsPaths.map((kpsPath) => {
-    const id = matchKpsScope(kpsPath) ?? basename(kpsPath, ".kps");
-
+  const keyboards = kpsPaths.map((kpsPath): ScannedKeyboard => {
+    const id = scopeId(kpsPath) ?? basename(kpsPath, ".kps");
     // Primary .kmn is the sibling source/<id>.kmn (may be absent for LDML/model keyboards).
     const kmnRel = toPosix(join(dirname(kpsPath), `${id}.kmn`));
-    const kmnExists = existsSync(join(corpusRoot, kmnRel));
-    const kmnPath = kmnExists ? kmnRel : null;
-    const kmnText = kmnExists ? (readBytes(corpusRoot, kmnRel)?.toString("utf8") ?? null) : null;
-
-    return {
-      id,
-      kpsPath,
-      kmnPath,
-      kmnText,
-      sources: collectSources(corpusRoot, kpsPath, kmnPath, kmnText),
-    };
+    const kmnPath = existsSync(join(corpusRoot, kmnRel)) ? kmnRel : null;
+    const kmnText = kmnPath === null ? null : (readBytes(corpusRoot, kmnPath)?.toString("utf8") ?? null);
+    return { id, kpsPath, kmnPath, kmnText, sources: collectSources(corpusRoot, kpsPath, kmnPath, kmnText) };
   });
-
   // Sort by id for deterministic output (the scoped-kps walk is path-sorted,
   // which is vendor-then-id; re-sort purely by id to match the artifact order).
   keyboards.sort((a, b) => a.id.localeCompare(b.id));
-
-  return {
-    corpusRoot,
-    corpusScope: "release/**",
-    corpusCommit: resolveCorpusCommit(corpusRoot),
-    keyboards,
-  };
+  return { corpusRoot, corpusScope: "release/**", corpusCommit: resolveCorpusCommit(corpusRoot), keyboards };
 }

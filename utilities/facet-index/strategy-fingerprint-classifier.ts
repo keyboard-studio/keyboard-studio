@@ -1,34 +1,31 @@
-/**
- * Strategy-fingerprint classifier (spec 037 US2, T018/T019) — rule-structure
- * archetype. Fingerprints a keyboard by the spec-§7 input-method strategies its
- * rules realize, as a prevalence distribution over recognized `StrategyId`s,
- * plus a DISTINCT unrecognized-`residue` share.
- *
- * Two independent axes, deliberately not conflated (data-model Entity 3b):
- *   - `analyzedCoverage` = parse-opacity: how much of the source the codec could
- *     model at all (`1 - opaqueShare`) — the SAME definition the script facet
- *     uses (via `computeAnalyzedCoverage`), so it means the same thing across
- *     classifiers.
- *   - `residue` = recognizer-gap: of the rules the parser DID model, the share
- *     matching no recognized strategy (`1 - recognizedRatio`). A fully-parsed
- *     keyboard using an unrecognized strategy has `analyzedCoverage ≈ 1` and a
- *     high `residue`.
- *
- * `residue` is a first-class field, never a distribution key (037 FR-012): the
- * facet never presents partial recognition as full coverage. As of classifier
- * v1 the recognizer covers S-01 (simple swap) and S-02 (deadkey single-tap);
- * everything else lands in `residue`.
- *
- * Stability (FR-013): the fingerprint is a function of the PARSED rule
- * structure, so comment/whitespace-only edits to a `.kmn` leave it unchanged.
- */
+// Strategy-fingerprint classifier (spec 037 US2, T018/T019) — rule-structure
+// archetype. Fingerprints a keyboard by the spec-§7 input-method strategies its
+// rules realize, as a prevalence distribution over recognized `StrategyId`s,
+// plus a DISTINCT unrecognized-`residue` share.
+//
+// Two independent axes, deliberately not conflated (data-model Entity 3b):
+//   - `analyzedCoverage` = parse-opacity: how much of the source the codec could
+//     model at all (`1 - opaqueShare`) — the SAME definition the script facet
+//     uses (via `computeAnalyzedCoverage`), so it means the same thing across
+//     classifiers.
+//   - `residue` = recognizer-gap: of the rules the parser DID model, the share
+//     matching no recognized strategy (`1 - recognizedRatio`). A fully-parsed
+//     keyboard using an unrecognized strategy has `analyzedCoverage ~ 1` and a
+//     high `residue`.
+//
+// `residue` is a first-class field, never a distribution key (037 FR-012): the
+// facet never presents partial recognition as full coverage. As of classifier
+// v1 the recognizer covers S-01 (simple swap) and S-02 (deadkey single-tap);
+// everything else lands in `residue`.
+//
+// Stability (FR-013): the fingerprint is a function of the PARSED rule
+// structure, so comment/whitespace-only edits to a `.kmn` leave it unchanged.
 
-import type { KeyboardIR } from "@keyboard-studio/contracts";
-import { ImportStatus } from "@keyboard-studio/contracts";
-
+import { ImportStatus, type KeyboardIR } from "@keyboard-studio/contracts";
 import { mapImportStatus, computeAnalyzedCoverage } from "./outcome.js";
+import { undeterminedFallback } from "./measurement.js";
 import { CONFIDENT_DOMINANT_SHARE, strategyRuleTally } from "./strategy-tally.js";
-import type { Categorization, ConfidenceClass, FacetDefinition } from "./types.js";
+import type { Categorization, FacetDefinition } from "./types.js";
 import type { ScannedKeyboard } from "./scan.js";
 
 /** Residue at or above this share means recognition is too partial to call a dominant strategy `confident`. */
@@ -39,13 +36,18 @@ const EPSILON = 1e-9;
 /**
  * Content-derived strategy fingerprint, or `null` when there is nothing to
  * fingerprint (no rules at all) — the caller falls through to
- * `strategyFingerprintFallback`. Never divides by zero.
+ * `strategyFingerprintFallback`. Never divides by zero. `confidenceClass` is
+ * `confident` when a single strategy holds >=80% of the rules and residue is low
+ * (<=20%); `undetermined` when nothing was recognized; `mixed` otherwise
+ * (strategies split, or recognition too partial). The dominant strategy is the
+ * highest share (lexicographic tie-break for determinism), omitted when residue
+ * dominates or nothing was recognized.
  */
 export function classifyStrategyFingerprint(ir: KeyboardIR, def: FacetDefinition): Categorization | null {
-  void def; // every key emitted is a StrategyId within limits by construction (recognizer output).
-
-  const totalRules = ir.groups.reduce((sum, g) => sum + g.rules.length, 0);
-  if (totalRules === 0) return null; // no rule population to fingerprint — fall through.
+  void def;
+  let totalRules = 0;
+  for (const group of ir.groups) totalRules += group.rules.length;
+  if (totalRules === 0) return null;
 
   // Precondition: `ir.recognizedPatterns` is already populated. The build runs
   // `recognizePatterns` ONCE, centrally, in `buildKeyboardRecord` before the
@@ -54,48 +56,41 @@ export function classifyStrategyFingerprint(ir: KeyboardIR, def: FacetDefinition
   // recognition across the full corpus on every build. We re-derive the
   // recognized share from the owned-rule tally below so the distribution +
   // residue sum is numerically exact for the build-time X2 check.
-
+  //
   // Per-strategy owned-rule tally (shared with primary-strategy — see
   // strategy-tally.ts). Each recognized rule is owned by exactly one pattern
-  // (ownership-consistency invariant), so summing per-pattern owned-rule counts
-  // grouped by strategy never double-counts a rule.
-  const strategyRuleCount = strategyRuleTally(ir);
-
+  // (ownership-consistency invariant), so summing never double-counts a rule.
+  const tally = strategyRuleTally(ir);
   const distribution: Record<string, number> = {};
-  let recognizedShare = 0;
-  for (const strategyId of [...strategyRuleCount.keys()].sort()) {
-    const share = strategyRuleCount.get(strategyId)! / totalRules;
-    distribution[strategyId] = share;
-    recognizedShare += share;
-  }
-  // residue = recognizer-gap. Derived from the same tally so distribution + residue == 1 exactly.
-  const residue = Math.max(0, 1 - recognizedShare);
-
-  // Dominant recognized strategy (highest share; lexicographic tie-break for
-  // determinism). Omitted when residue dominates or nothing was recognized.
-  let dominant: string | undefined;
+  let recognized = 0;
+  let value: string | undefined;
   let dominantShare = 0;
-  for (const strategyId of Object.keys(distribution)) {
-    const share = distribution[strategyId]!;
+  for (const strategyId of [...tally.keys()].sort()) {
+    const share = tally.get(strategyId)! / totalRules;
+    distribution[strategyId] = share;
+    recognized += share;
     if (share > dominantShare + EPSILON) {
-      dominant = strategyId;
+      value = strategyId;
       dominantShare = share;
     }
   }
-  const residueDominates = residue > dominantShare + EPSILON;
-  const value = dominant !== undefined && !residueDominates ? dominant : undefined;
-
-  const status = ir.raw.length > 0 ? ImportStatus.CleanWithOpaque : ImportStatus.Clean;
-
+  // residue = recognizer-gap. Derived from the same tally so distribution + residue == 1 exactly.
+  const residue = Math.max(0, 1 - recognized);
+  if (residue > dominantShare + EPSILON) value = undefined;
   return {
     value,
     distribution,
-    confidence: null, // the distribution carries the likelihood
-    confidenceClass: classifyConfidence(dominantShare, residue),
+    confidence: null,
+    confidenceClass:
+      dominantShare === 0
+        ? "undetermined"
+        : dominantShare >= CONFIDENT_DOMINANT_SHARE && residue <= CONFIDENT_MAX_RESIDUE
+          ? "confident"
+          : "mixed",
     provenanceTier: "content-derived",
     evidenceSize: totalRules,
     analyzedCoverage: computeAnalyzedCoverage(ir),
-    analysisOutcome: mapImportStatus(status),
+    analysisOutcome: mapImportStatus(ir.raw.length > 0 ? ImportStatus.CleanWithOpaque : ImportStatus.Clean),
     residue,
     notes: "recognizer covers S-01/S-02 as of strategy-fingerprint v1; other strategies land in residue",
   };
@@ -112,26 +107,5 @@ export function classifyStrategyFingerprint(ir: KeyboardIR, def: FacetDefinition
 export function strategyFingerprintFallback(kb: ScannedKeyboard, def: FacetDefinition): Categorization {
   void kb;
   void def;
-  const confidenceClass: ConfidenceClass = "undetermined";
-  return {
-    value: undefined,
-    confidence: null,
-    confidenceClass,
-    provenanceTier: "default-fallback",
-    evidenceSize: 0,
-    analyzedCoverage: 0,
-    analysisOutcome: "fallback-only",
-    notes: "no recognizable rule structure (no rules or parse failure); strategy fingerprint undetermined",
-  };
-}
-
-/**
- * `confident` when a single strategy holds ≥80% of the recognized share and the
- * unrecognized residue is low (≤20%); `undetermined` when nothing was
- * recognized; `mixed` otherwise (strategies split, or recognition too partial).
- */
-function classifyConfidence(dominantShare: number, residue: number): ConfidenceClass {
-  if (dominantShare === 0) return "undetermined";
-  if (dominantShare >= CONFIDENT_DOMINANT_SHARE && residue <= CONFIDENT_MAX_RESIDUE) return "confident";
-  return "mixed";
+  return undeterminedFallback("no recognizable rule structure (no rules or parse failure); strategy fingerprint undetermined");
 }

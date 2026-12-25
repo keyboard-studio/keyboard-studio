@@ -22,13 +22,10 @@
  */
 
 import type { KeyboardIR } from "@keyboard-studio/contracts";
-
 import { readKpsPackage } from "./kps-reader.js";
 import { findTouchLayoutSource } from "./touch-layout.js";
-import type { Categorization, ConfidenceClass, FacetDefinition } from "./types.js";
+import type { Categorization, FacetDefinition } from "./types.js";
 import type { ScannedKeyboard } from "./scan.js";
-
-type Modality = "desktop" | "web" | "touch";
 
 /**
  * Content tier is intentionally empty — modality is bundled-file metadata, not
@@ -48,37 +45,26 @@ export function classifyPlatformCoverage(ir: KeyboardIR, def: FacetDefinition): 
  */
 export function platformCoverageFallback(kb: ScannedKeyboard, def: FacetDefinition): Categorization {
   void def;
-
-  const pkg = readKpsPackage(kb);
-  const modalities = new Set<Modality>();
-
-  if (pkg.fileExtensions.has(".kmx") || pkg.fileExtensions.has(".kmn")) modalities.add("desktop");
-  if (pkg.fileExtensions.has(".js")) modalities.add("web");
+  const { present, fileExtensions: exts } = readKpsPackage(kb);
   // `.keyman-touch-layout` from the <Files> list OR the collected source sibling.
-  if (pkg.fileExtensions.has(".keyman-touch-layout") || findTouchLayoutSource(kb) !== null) {
-    modalities.add("touch");
-  }
-
-  const value = [...modalities].sort();
-
+  const value = [
+    ...(exts.has(".kmx") || exts.has(".kmn") ? ["desktop"] : []),
+    ...(exts.has(".keyman-touch-layout") || findTouchLayoutSource(kb) !== null ? ["touch"] : []),
+    ...(exts.has(".js") ? ["web"] : []),
+  ];
   // Provenance: any readable package with file entries is declared metadata; a
   // missing/unreadable `.kps` (no signal at all) is the default-fallback tier.
-  const hasSignal = pkg.present && pkg.fileExtensions.size > 0;
-  const provenanceTier: Categorization["provenanceTier"] = hasSignal ? "declared-metadata" : "default-fallback";
-  const confidenceClass: ConfidenceClass = hasSignal && value.length > 0 ? "confident" : "undetermined";
-
-  const notes = hasSignal
-    ? `modality inferred from bundled file types: [${[...pkg.fileExtensions].sort().join(" ")}]`
-    : "no readable .kps <Files>; platform coverage undetermined";
-
+  const hasSignal = present && exts.size > 0;
   return {
     value,
     confidence: null,
-    confidenceClass,
-    provenanceTier,
+    confidenceClass: hasSignal && value.length > 0 ? "confident" : "undetermined",
+    provenanceTier: hasSignal ? "declared-metadata" : "default-fallback",
     evidenceSize: value.length,
     analyzedCoverage: 1, // declared metadata is read in full; nothing opaque to miss
     analysisOutcome: hasSignal ? "fully" : "fallback-only",
-    notes,
+    notes: hasSignal
+      ? `modality inferred from bundled file types: [${[...exts].sort().join(" ")}]`
+      : "no readable .kps <Files>; platform coverage undetermined",
   };
 }
