@@ -4,345 +4,87 @@
 // the touch upgrade can add it to a layout that has none (spec 111 T059c).
 // Plain JSON-compatible data: `addTouchSymbolsLayerRaw` deep-copies it per use.
 
+type Key = Record<string, unknown>;
+const key = (id: string, text: string, extra: Key = {}): Key => ({ id, text, ...extra });
+/** Longpress keys as [text, id] pairs; each returns to `default`. */
+const longpress = (...pairs: Array<[text: string, id: string]>): Key[] =>
+  pairs.map(([text, id]) => ({ text, id, nextlayer: "default" }));
+
 export const SYMBOLS_LAYER: { id: string; row: Array<{ id: number | string; key: Array<Record<string, unknown>> }> } = {
-  "id": "symbol",
-  "row": [
+  id: "symbol",
+  row: [
     {
-      "id": 1,
-      "key": [
-        {
-          "id": "T_0031",
-          "text": "1"
-        },
-        {
-          "id": "T_0032",
-          "text": "2"
-        },
-        {
-          "id": "T_0033",
-          "text": "3"
-        },
-        {
-          "id": "T_0034",
-          "text": "4"
-        },
-        {
-          "id": "T_0035",
-          "text": "5"
-        },
-        {
-          "id": "T_0036",
-          "text": "6"
-        },
-        {
-          "id": "T_0037",
-          "text": "7"
-        },
-        {
-          "id": "T_0038",
-          "text": "8"
-        },
-        {
-          "id": "T_0039",
-          "text": "9"
-        },
-        {
-          "id": "T_0030",
-          "text": "0"
-        },
-        {
-          "id": "K_BKSP",
-          "text": "*BkSp*",
-          "sp": 1
-        }
-      ]
+      id: 1,
+      key: [
+        key("T_0031", "1"),
+        key("T_0032", "2"),
+        key("T_0033", "3"),
+        key("T_0034", "4"),
+        key("T_0035", "5"),
+        key("T_0036", "6"),
+        key("T_0037", "7"),
+        key("T_0038", "8"),
+        key("T_0039", "9"),
+        key("T_0030", "0"),
+        key("K_BKSP", "*BkSp*", { sp: 1 }),
+      ],
     },
     {
-      "id": 2,
-      "key": [
-        {
-          "id": "U_002A",
-          "text": "*"
-        },
-        {
-          "id": "U_0023",
-          "text": "#"
-        },
-        {
-          "id": "U_0025",
-          "text": "%"
-        },
-        {
-          "id": "U_005F",
-          "text": "_",
-          "nextlayer": "default"
-        },
-        {
-          "id": "U_0026",
-          "text": "&",
-          "nextlayer": "default"
-        },
-        {
-          "id": "U_002D",
-          "text": "-"
-        },
-        {
-          "id": "U_002B",
-          "text": "+"
-        },
-        {
-          "id": "U_0028",
-          "text": "(",
-          "sk": [
-            {
-              "text": "[",
-              "id": "U_005B",
-              "nextlayer": "default"
-            },
-            {
-              "text": "{",
-              "id": "U_007B",
-              "nextlayer": "default"
-            }
-          ]
-        },
-        {
-          "id": "U_0029",
-          "text": ")",
-          "sk": [
-            {
-              "text": "]",
-              "id": "U_005D",
-              "nextlayer": "default"
-            },
-            {
-              "text": "}",
-              "id": "U_007D",
-              "nextlayer": "default"
-            }
-          ]
-        },
-        {
-          "id": "U_003C",
-          "text": "<"
-        },
-        {
-          "id": "U_003E",
-          "text": ">"
-        }
-      ]
+      id: 2,
+      key: [
+        key("U_002A", "*"),
+        key("U_0023", "#"),
+        key("U_0025", "%"),
+        key("U_005F", "_", { nextlayer: "default" }),
+        key("U_0026", "&", { nextlayer: "default" }),
+        key("U_002D", "-"),
+        key("U_002B", "+"),
+        key("U_0028", "(", { sk: longpress(["[", "U_005B"], ["{", "U_007B"]) }),
+        key("U_0029", ")", { sk: longpress(["]", "U_005D"], ["}", "U_007D"]) }),
+        key("U_003C", "<"),
+        key("U_003E", ">"),
+      ],
     },
     {
-      "id": 3,
-      "key": [
-        {
-          "id": "U_0040",
-          "text": "@",
-          "nextlayer": "default"
-        },
-        {
-          "id": "U_0022",
-          "text": "\"",
-          "nextlayer": "default",
-          "sk": [
-            {
-              "text": "“",
-              "id": "U_201C",
-              "nextlayer": "default"
-            },
-            {
-              "text": "”",
-              "id": "U_201D",
-              "nextlayer": "default"
-            }
-          ]
-        },
-        {
-          "id": "U_0027",
-          "text": "'",
-          "nextlayer": "default",
-          "sk": [
-            {
-              "text": "‘",
-              "id": "U_2018",
-              "nextlayer": "default"
-            },
-            {
-              "text": "’",
-              "id": "U_2019",
-              "nextlayer": "default"
-            }
-          ]
-        },
-        {
-          "id": "T_003A",
-          "text": ":",
-          "layer": "default"
-        },
-        {
-          "id": "T_003B",
-          "text": ";",
-          "layer": "default"
-        },
-        {
-          "id": "T_0021",
-          "text": "!",
-          "nextlayer": "default",
-          "layer": "default",
-          "sk": [
-            {
-              "text": "¡",
-              "id": "U_00A1",
-              "nextlayer": "default"
-            }
-          ]
-        },
-        {
-          "id": "T_003F",
-          "text": "?",
-          "nextlayer": "default",
-          "layer": "default",
-          "sk": [
-            {
-              "text": "¿",
-              "id": "U_00BF",
-              "nextlayer": "default"
-            }
-          ]
-        },
-        {
-          "id": "U_00AB",
-          "text": "«",
-          "nextlayer": "default",
-          "sk": [
-            {
-              "text": "‹",
-              "id": "U_2039",
-              "nextlayer": "default"
-            }
-          ]
-        },
-        {
-          "id": "U_00BB",
-          "text": "»",
-          "nextlayer": "default",
-          "sk": [
-            {
-              "text": "›",
-              "id": "U_203A",
-              "nextlayer": "default"
-            }
-          ]
-        },
-        {
-          "id": "U_003D",
-          "text": "="
-        },
-        {
-          "id": "U_007C",
-          "text": "|",
-          "nextlayer": "default"
-        }
-      ]
+      id: 3,
+      key: [
+        key("U_0040", "@", { nextlayer: "default" }),
+        key("U_0022", "\"", { nextlayer: "default", sk: longpress(["“", "U_201C"], ["”", "U_201D"]) }),
+        key("U_0027", "'", { nextlayer: "default", sk: longpress(["‘", "U_2018"], ["’", "U_2019"]) }),
+        key("T_003A", ":", { layer: "default" }),
+        key("T_003B", ";", { layer: "default" }),
+        key("T_0021", "!", { nextlayer: "default", layer: "default", sk: longpress(["¡", "U_00A1"]) }),
+        key("T_003F", "?", { nextlayer: "default", layer: "default", sk: longpress(["¿", "U_00BF"]) }),
+        key("U_00AB", "«", { nextlayer: "default", sk: longpress(["‹", "U_2039"]) }),
+        key("U_00BB", "»", { nextlayer: "default", sk: longpress(["›", "U_203A"]) }),
+        key("U_003D", "="),
+        key("U_007C", "|", { nextlayer: "default" }),
+      ],
     },
     {
-      "id": 4,
-      "key": [
-        {
-          "id": "U_007E",
-          "text": "~"
-        },
-        {
-          "id": "U_00A9",
-          "text": "©",
-          "nextlayer": "default",
-          "sk": [
-            {
-              "text": "®",
-              "id": "U_00AE",
-              "nextlayer": "default"
-            },
-            {
-              "text": "™",
-              "id": "U_2122",
-              "nextlayer": "default"
-            }
-          ]
-        },
-        {
-          "id": "U_002F",
-          "text": "/",
-          "nextlayer": "default"
-        },
-        {
-          "id": "U_005C",
-          "text": "\\",
-          "nextlayer": "default"
-        },
-        {
-          "id": "T_002C",
-          "text": ",",
-          "layer": "default"
-        },
-        {
-          "id": "U_0024",
-          "text": "$"
-        },
-        {
-          "id": "U_20AC",
-          "text": "€"
-        },
-        {
-          "id": "U_00A3",
-          "text": "£"
-        },
-        {
-          "id": "U_00A5",
-          "text": "¥"
-        },
-        {
-          "id": "T_FCFA",
-          "text": "FCFA",
-          "width": 205,
-          "fontsize": ".6em"
-        }
-      ]
+      id: 4,
+      key: [
+        key("U_007E", "~"),
+        key("U_00A9", "©", { nextlayer: "default", sk: longpress(["®", "U_00AE"], ["™", "U_2122"]) }),
+        key("U_002F", "/", { nextlayer: "default" }),
+        key("U_005C", "\\", { nextlayer: "default" }),
+        key("T_002C", ",", { layer: "default" }),
+        key("U_0024", "$"),
+        key("U_20AC", "€"),
+        key("U_00A3", "£"),
+        key("U_00A5", "¥"),
+        key("T_FCFA", "FCFA", { width: 205, fontsize: ".6em" }),
+      ],
     },
     {
-      "id": 5,
-      "key": [
-        {
-          "id": "K_LOWER",
-          "text": "*abc*",
-          "sp": 2,
-          "nextlayer": "default"
-        },
-        {
-          "id": "K_LOPT",
-          "text": "*Menu*",
-          "width": 100,
-          "sp": 1
-        },
-        {
-          "id": "K_SPACE",
-          "text": "",
-          "width": 625,
-          "sp": 0,
-          "layer": "default"
-        },
-        {
-          "id": "T_002E",
-          "text": ".",
-          "width": 150,
-          "layer": "default"
-        },
-        {
-          "id": "K_ENTER",
-          "text": "*Enter*",
-          "width": 155,
-          "sp": 1
-        }
-      ]
-    }
-  ]
+      id: 5,
+      key: [
+        key("K_LOWER", "*abc*", { sp: 2, nextlayer: "default" }),
+        key("K_LOPT", "*Menu*", { width: 100, sp: 1 }),
+        key("K_SPACE", "", { width: 625, sp: 0, layer: "default" }),
+        key("T_002E", ".", { width: 150, layer: "default" }),
+        key("K_ENTER", "*Enter*", { width: 155, sp: 1 }),
+      ],
+    },
+  ],
 };

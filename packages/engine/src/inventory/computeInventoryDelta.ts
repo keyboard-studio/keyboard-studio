@@ -23,10 +23,6 @@
 import type { KeyboardIR, InventoryChar } from "@keyboard-studio/contracts";
 import { producedGlyphs } from "./producedGlyphs.js";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export interface InventoryDelta {
   /** Needed chars NOT produced by the base — the worklist. Each retains its source `method` tag. */
   missing: InventoryChar[];
@@ -41,10 +37,6 @@ export interface InventoryDelta {
   coverageComplete: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Internal helpers
-// ---------------------------------------------------------------------------
-
 /**
  * True when `ir.raw` contains at least one opaque fragment whose codec-
  * extracted `producedOutput` sketch is absent or empty — its actual output is
@@ -56,18 +48,12 @@ export interface InventoryDelta {
  * base's output is fully known", never two that can drift apart.
  */
 export function hasUnaccountedOpaqueFragment(ir: KeyboardIR): boolean {
-  return ir.raw.some(
-    (frag) => frag.producedOutput === undefined || frag.producedOutput.length === 0,
-  );
+  return ir.raw.some((frag) => frag.producedOutput === undefined || frag.producedOutput.length === 0);
 }
-
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
 
 /**
  * Diff a needed-character inventory against what a base keyboard already
- * produces.
+ * produces (spec §8 Phase B coverage diff).
  *
  * @param needed  - The confirmed target inventory (from any Phase B discovery
  *                  method). Not mutated; the returned `covered`/`missing`
@@ -91,29 +77,21 @@ export function computeInventoryDelta(
   options: { includeSpace?: boolean } = {},
 ): InventoryDelta {
   const produced = new Set(producedGlyphs(startIr, options));
-
-  const missing: InventoryChar[] = [];
-  const covered: InventoryChar[] = [];
-
+  const delta: InventoryDelta = {
+    missing: [],
+    covered: [],
+    coverageComplete: !hasUnaccountedOpaqueFragment(startIr),
+  };
   for (const item of needed) {
     // producedGlyphs output is already NFC; normalize the needed char to match
     // before the Set membership test (ad-hoc convention — no shared NFC helper).
     // Only used for the membership check — the returned `char` is the item's
     // original, un-normalized form.
-    const normalized = item.char.normalize("NFC");
     // Source-agnostic by design: `method` is preserved as-is on the returned
     // char, unchanged. The richer 4-way CLDR main/aux/harvest/author source
     // split is a deferred need-side concern, out of scope for this pure delta.
-    if (produced.has(normalized)) {
-      covered.push({ ...item, inBaseOutput: true });
-    } else {
-      missing.push({ ...item, inBaseOutput: false });
-    }
+    const inBaseOutput = produced.has(item.char.normalize("NFC"));
+    delta[inBaseOutput ? "covered" : "missing"].push({ ...item, inBaseOutput });
   }
-
-  return {
-    missing,
-    covered,
-    coverageComplete: !hasUnaccountedOpaqueFragment(startIr),
-  };
+  return delta;
 }

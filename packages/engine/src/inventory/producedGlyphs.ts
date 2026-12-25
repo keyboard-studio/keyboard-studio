@@ -16,10 +16,6 @@
 import type { KeyboardIR, IRStore, OutputElement } from "@keyboard-studio/contracts";
 import { buildProducedSet, collectFromElements } from "@keyboard-studio/contracts";
 
-// ---------------------------------------------------------------------------
-// Options (re-exported for backward compatibility)
-// ---------------------------------------------------------------------------
-
 export interface ProducedGlyphsOptions {
   /**
    * When true, U+0020 SPACE is included in the output set.
@@ -28,13 +24,9 @@ export interface ProducedGlyphsOptions {
   includeSpace?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
-
 /**
  * Extract the distinct set of glyphs the keyboard can produce, derived
- * statically from the in-memory `KeyboardIR`.
+ * statically from the in-memory `KeyboardIR` (spec §8).
  *
  * Delegates to `buildProducedSet` from @keyboard-studio/contracts for the
  * core logic (including the NFC run-merge fix for base+combining sequences).
@@ -54,12 +46,7 @@ export function producedGlyphs(
   ir: KeyboardIR,
   options: ProducedGlyphsOptions = {},
 ): string[] {
-  const set = buildProducedSet(ir, options);
-  return [...set].sort((a, b) => {
-    const cpA = a.codePointAt(0) ?? 0;
-    const cpB = b.codePointAt(0) ?? 0;
-    return cpA - cpB;
-  });
+  return [...buildProducedSet(ir, options)].sort((a, b) => (a.codePointAt(0) ?? 0) - (b.codePointAt(0) ?? 0));
 }
 
 /**

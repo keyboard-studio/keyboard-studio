@@ -16,8 +16,16 @@ import { encodeIconSet, type RgbaImage } from "./icoEncoder.js";
  */
 const BITMAP_STORE_RE = /^[ \t]*store\s*\(\s*&BITMAP\s*\)\s*'[^']*'[ \t]*\r?$/gim;
 
+function rewriteKmn(caller: string, vfs: VirtualFS, kmnPath: string, edit: (kmn: string) => string): string {
+  const entry = vfs.get(kmnPath);
+  if (entry === undefined) throw new Error(`${caller}: ${kmnPath} not found in VFS`);
+  const updated = edit(typeof entry.content === "string" ? entry.content : new TextDecoder().decode(entry.content));
+  vfs.set(kmnPath, updated);
+  return updated;
+}
+
 /**
- * Set the keyboard's icon from RGBA pixel data.
+ * Set the keyboard's icon from RGBA pixel data (#1550).
  *
  * Encodes a multi-size .ico (16/32/48px), writes it to
  * `source/<keyboardId>.ico` as a binary VFS entry, and ensures the .kmn
@@ -35,18 +43,8 @@ export function setKeyboardIcon(
   keyboardId: string,
   image: RgbaImage,
 ): string {
-  const icoBytes = encodeIconSet(image);
-  const icoPath = `source/${keyboardId}.ico`;
-  vfs.set(icoPath, icoBytes, true);
-
-  const entry = vfs.get(kmnPath);
-  if (entry === undefined) {
-    throw new Error(`setKeyboardIcon: ${kmnPath} not found in VFS`);
-  }
-  const kmn = typeof entry.content === "string" ? entry.content : new TextDecoder().decode(entry.content);
-  const updated = ensureBitmapStore(kmn, `${keyboardId}.ico`);
-  vfs.set(kmnPath, updated);
-  return updated;
+  vfs.set(`source/${keyboardId}.ico`, encodeIconSet(image), true);
+  return rewriteKmn("setKeyboardIcon", vfs, kmnPath, (kmn) => ensureBitmapStore(kmn, `${keyboardId}.ico`));
 }
 
 /**
@@ -57,15 +55,9 @@ export function setKeyboardIcon(
  */
 export function removeKeyboardIcon(vfs: VirtualFS, kmnPath: string, keyboardId: string): string {
   vfs.delete(`source/${keyboardId}.ico`);
-
-  const entry = vfs.get(kmnPath);
-  if (entry === undefined) {
-    throw new Error(`removeKeyboardIcon: ${kmnPath} not found in VFS`);
-  }
-  const kmn = typeof entry.content === "string" ? entry.content : new TextDecoder().decode(entry.content);
-  const updated = kmn.replace(BITMAP_STORE_RE, "").replace(/\n{3,}/g, "\n\n");
-  vfs.set(kmnPath, updated);
-  return updated;
+  return rewriteKmn("removeKeyboardIcon", vfs, kmnPath, (kmn) =>
+    kmn.replace(BITMAP_STORE_RE, "").replace(/\n{3,}/g, "\n\n"),
+  );
 }
 
 /**
@@ -82,35 +74,17 @@ export function removeKeyboardIcon(vfs: VirtualFS, kmnPath: string, keyboardId: 
 export function ensureBitmapStore(kmn: string, file: string): string {
   const line = `store(&BITMAP) '${file}'`;
   let next: string;
-  if (BITMAP_STORE_RE.test(kmn)) {
-    BITMAP_STORE_RE.lastIndex = 0;
+  if (kmn.search(BITMAP_STORE_RE) >= 0) {
     next = kmn.replace(BITMAP_STORE_RE, line);
   } else {
-    BITMAP_STORE_RE.lastIndex = 0;
-
     const lines = kmn.split("\n");
-    const beginIdx = lines.findIndex((l) => /^\s*begin\s+/i.test(l) || /^\s*begin\s*$/i.test(l));
-    const headerEnd = beginIdx === -1 ? lines.length : beginIdx;
-
-    let insertAt = -1;
-    for (let i = headerEnd - 1; i >= 0; i--) {
-      if (/^[ \t]*store\s*\(/i.test(lines[i]!)) {
-        insertAt = i + 1;
-        break;
-      }
-    }
-    if (insertAt === -1) {
-      // No store lines: insert after the header's first non-comment line
-      // (typically `c` keyboard metadata), else at the very top.
-      insertAt = 0;
-      for (let i = 0; i < headerEnd; i++) {
-        if (lines[i]!.trim() !== "" && !/^[ \t]*c\b/i.test(lines[i]!)) {
-          insertAt = i;
-          break;
-        }
-      }
-    }
-    lines.splice(insertAt, 0, line);
+    const begin = lines.findIndex((l) => /^\s*begin(\s|$)/i.test(l));
+    const header = begin < 0 ? lines : lines.slice(0, begin);
+    let at = header.reduce((last, l, i) => (/^[ \t]*store\s*\(/i.test(l) ? i + 1 : last), 0);
+    // No store lines: insert after the header's first non-comment line
+    // (typically `c` keyboard metadata), else at the very top.
+    if (at === 0) at = Math.max(0, header.findIndex((l) => l.trim() !== "" && !/^[ \t]*c\b/i.test(l)));
+    lines.splice(at, 0, line);
     next = lines.join("\n");
   }
   // A CRLF input must come back CRLF throughout: the replace above eats the

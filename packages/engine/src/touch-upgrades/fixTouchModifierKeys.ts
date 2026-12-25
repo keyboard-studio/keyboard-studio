@@ -20,15 +20,14 @@ import {
 } from "../touch-layout/touchLayoutDocument.js";
 
 function patchKey(layerId: string, key: RawKey, ids: ReadonlySet<string>): boolean {
-  let changed = false;
   const patch = touchModifierKeyPatch(layerId, key, ids);
   if (patch.id !== undefined) key.id = patch.id;
   if (patch.text !== undefined) key.text = patch.text;
   if (patch.sp !== undefined) key.sp = patch.sp;
   if (patch.nextlayer !== undefined) key.nextlayer = patch.nextlayer;
-  if (Object.keys(patch).length > 0) changed = true;
+  let changed = Object.keys(patch).length > 0;
   for (const sub of [...(key.sk ?? []), ...(key.multitap ?? [])]) {
-    if (patchKey(layerId, sub as RawKey, ids)) changed = true;
+    changed = patchKey(layerId, sub as RawKey, ids) || changed;
   }
   return changed;
 }
@@ -36,12 +35,12 @@ function patchKey(layerId: string, key: RawKey, ids: ReadonlySet<string>): boole
 export function fixTouchModifierKeysRaw(rawJson: string): { json: string; changed: boolean } {
   return spliceTouchLayoutText(rawJson, (doc) => {
     let changed = false;
-    for (const [, platform] of touchPlatforms(doc)) {
-      const ids = new Set(platform.layer.flatMap((l) => (typeof l.id === "string" ? [l.id] : [])));
-      for (const layer of platform.layer) {
+    for (const [, { layer: layers }] of touchPlatforms(doc)) {
+      const ids = new Set(layers.flatMap((l) => (typeof l.id === "string" ? [l.id] : [])));
+      for (const layer of layers) {
         if (typeof layer.id !== "string") continue;
         for (const key of touchLayerKeys(layer)) {
-          if (patchKey(layer.id, key, ids)) changed = true;
+          changed = patchKey(layer.id, key, ids) || changed;
         }
       }
     }

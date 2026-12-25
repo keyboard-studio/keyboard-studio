@@ -38,24 +38,16 @@ export function historyEntryHeading(version: string, dateIso: string): string {
 // character-discovery batch doesn't produce an unreadable one-line bullet.
 const INLINE_LIST_CAP = 10;
 
-/** Isolate a combining mark on a dotted-circle carrier for inline HISTORY text. */
-function formatCharacterForHistory(ch: string): string {
-  const first = [...ch][0] ?? "";
-  if (isCombiningMarkChar(first)) return `${DOTTED_CIRCLE}${ch}`;
-  return ch;
+// Combining marks are isolated on a dotted-circle carrier for inline HISTORY text.
+function inlineList(items: readonly string[]): string {
+  const shown = items
+    .slice(0, INLINE_LIST_CAP)
+    .map((item) => (isCombiningMarkChar([...item][0] ?? "") ? DOTTED_CIRCLE + item : item))
+    .join(", ");
+  return items.length > INLINE_LIST_CAP ? `${shown}, and ${items.length - INLINE_LIST_CAP} more` : shown;
 }
 
-function formatList(items: readonly string[]): string {
-  const formatted = items.map(formatCharacterForHistory);
-  if (formatted.length <= INLINE_LIST_CAP) return formatted.join(", ");
-  const shown = formatted.slice(0, INLINE_LIST_CAP);
-  const remaining = formatted.length - INLINE_LIST_CAP;
-  return `${shown.join(", ")}, and ${remaining} more`;
-}
-
-function plural(count: number, singular: string, pluralForm: string): string {
-  return count === 1 ? singular : pluralForm;
-}
+const characters = (count: number): string => `${count} ${count === 1 ? "character" : "characters"}`;
 
 /**
  * The proposed first HISTORY entry (FR-010): the base it started from (when
@@ -72,27 +64,14 @@ export function buildHistoryProposal(
   version: string,
   dateIso: string,
 ): HistoryProposal {
+  const { base, charactersAdded, mechanismsAssigned, charactersRemoved } = seed;
   const bullets: string[] = [];
-
-  if (seed.base !== null) {
-    bullets.push(adaptedFromBullet(seed.base.id, seed.base.version));
+  if (base !== null) bullets.push(adaptedFromBullet(base.id, base.version));
+  if (charactersAdded.length > 0) {
+    bullets.push(`Added ${characters(charactersAdded.length)}: ${inlineList(charactersAdded)}.`);
   }
-  if (seed.charactersAdded.length > 0) {
-    const n = seed.charactersAdded.length;
-    bullets.push(
-      `Added ${n} ${plural(n, "character", "characters")}: ${formatList(seed.charactersAdded)}.`,
-    );
-  }
-  if (seed.mechanismsAssigned.length > 0) {
-    bullets.push(`Assigned mechanisms: ${formatList(seed.mechanismsAssigned)}.`);
-  }
-  if (seed.charactersRemoved > 0) {
-    const n = seed.charactersRemoved;
-    bullets.push(`Removed ${n} ${plural(n, "character", "characters")}.`);
-  }
-  if (bullets.length === 0) {
-    bullets.push(HISTORY_INITIAL_RELEASE_BULLET);
-  }
-
+  if (mechanismsAssigned.length > 0) bullets.push(`Assigned mechanisms: ${inlineList(mechanismsAssigned)}.`);
+  if (charactersRemoved > 0) bullets.push(`Removed ${characters(charactersRemoved)}.`);
+  if (bullets.length === 0) bullets.push(HISTORY_INITIAL_RELEASE_BULLET);
   return { version, dateIso, bullets };
 }
